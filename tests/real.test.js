@@ -102,6 +102,23 @@ try {
     tally.dashes = 'refused with "---", verified once filled';
   }
 } catch (e) { note('dashes', e); }
+// 2c. the All beats table is kept until something is saved: the second answer is the kept one, the same; after a save it is made again
+try {
+  let t = Date.now(); const b1 = ok(T.post({ action: 'beats', token: adm })), first = Date.now() - t;
+  t = Date.now(); const b2 = ok(T.post({ action: 'beats', token: adm })), second = Date.now() - t;
+  if (!b2.kept) note('beats', 'the second answer was not the kept one');
+  if (JSON.stringify(b1.rows) !== JSON.stringify(b2.rows)) note('beats', 'the kept table differs');
+  const L0 = ok(T.post({ action: 'locations', token: adm, division: 'Bankura (N)' })), any = L0.rows.find(r => r.level === 'Beat');
+  ok(T.post({ action: 'locSave', token: adm, division: 'Bankura (N)', op: 'edit', row: { id: any.id, detail: 'checked' } }));
+  const b3 = ok(T.post({ action: 'beats', token: adm }));
+  if (!b3.stale) note('beats', 'after a save the last table should come at once, marked stale');
+  const b4 = ok(T.post({ action: 'beats', token: adm, fresh: true }));
+  if (b4.kept) note('beats', 'fresh: true still gave the kept table');
+  const b5 = ok(T.post({ action: 'beats', token: adm }));
+  if (!b5.kept || b5.stale) note('beats', 'the fresh table was not kept');
+  tally.beatsKept = 'made in ' + first + ' ms, kept answer in ' + second + ' ms; after a save the last one at once, then a fresh one';
+} catch (e) { note('beats kept', e); }
+
 // 3. posting places: add, rename, remove in one division
 try {
   const d = 'S.T.R', s = (op, row) => ok(T.post({ action: 'locSave', token: adm, division: d, op, row }));
@@ -137,6 +154,7 @@ try {
 
 console.log('Loaded: ' + real.loaded().join(', '));
 console.log('Explorer: beats given ' + tally.beatsGiven + ', in the division\'s list ' + tally.beatsListed + ' (' + Math.round(100 * tally.beatsListed / tally.beatsGiven) + '%)');
+console.log('All beats: ' + (tally.beatsKept || 'not tried'));
 console.log('Posting places: ' + (tally.places2 || 'not tried'));
 console.log('Blank written as dashes: ' + (tally.dashes || 'not tried'));
 console.log('Divisions opened: ' + tally.divisions + ' of ' + lists.reduce((a, c) => a + c.divisions.length, 0) + ' · people: ' + tally.people

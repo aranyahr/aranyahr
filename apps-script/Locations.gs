@@ -293,6 +293,12 @@ function beats_(body, user) {
   let list = divs_().filter(x => (!body.circle || x.circle === body.circle) && (!body.division || x.division === body.division));
   if (!user.isAdmin && user.level === 'Division') list = [{ circle: user.circle, division: user.division }];
   else if (!user.isAdmin && user.level === 'Circle') list = list.filter(x => x.circle === user.circle);
+  // the finished table, as long as nothing was saved since it was made
+  const scope = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, list.map(d => d.division).join('|'))).slice(0, 16);
+  const key = 'hr:beats|' + hrDataVer_() + '|' + scope, last = 'hr:beatsLast|' + scope;
+  const kept = hrCacheGet_(key); if (kept) return Object.assign(kept, { kept: true });
+  // something was saved since: the last table at once (the page then asks for a fresh one with body.fresh, without waiting)
+  if (!body.fresh) { const old = hrCacheGet_(last); if (old) return Object.assign(old, { kept: true, stale: true }); }
   const rows = [];
   HR_MEMO_ = {};
   try {
@@ -311,7 +317,9 @@ function beats_(body, user) {
         rows.push(names[rg] ? ['odd', d.circle, d.division, rg, bt, '', n[k]] : ['nm', d.circle, d.division, rg, bt, '', n[k]]); });
     });
   } finally { HR_MEMO_ = null; }
-  return { rows, divisions: list.length };
+  const out = { rows, divisions: list.length, made: hrNow_() };
+  hrCachePut_(key, out); hrCachePut_(last, out);
+  return out;
 }
 function explore_(body, user, home) {
   const d = locScope_(body, user);

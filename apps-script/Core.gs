@@ -74,7 +74,9 @@ function doPost(e) {
     // everyone: home, overview and posting places (each checks the user's own division or circle)
     if (['home', 'overview', 'locations', 'locSave', 'explore', 'profile', 'beats'].indexOf(a) < 0 && !user.isAdmin) throw new Error('Only administrators can do this.');
     if ((a === 'userCreate' || a === 'userRole') && !user.isSuper) throw new Error('Only the superadmin can create users and admins.');
-    return hrJson_({ ok: true, data: fn(body, user) });
+    const data = fn(body, user);
+    if (a === 'locSave' || a === 'rangeAlias') hrDataChanged_();
+    return hrJson_({ ok: true, data });
   } catch (err) {
     return hrJson_({ ok: false, error: String(err && err.message || err), conflict: !!(err && err.conflict) });
   }
@@ -105,7 +107,30 @@ function callModule_(a, body, user) {
       if (!canon || canon.circle !== user.circle) throw new Error('Your account is for ' + user.circle + ' circle only.');
     }
   }
-  return mod.actions[act](body, mu);
+  const out = mod.actions[act](body, mu);
+  if (write || admin) hrDataChanged_();
+  return out;
+}
+
+/* ============================================================ finished answers kept until the data changes */
+// A stamp that changes with every save; a finished answer (the All beats table) is kept under it, so it is rebuilt only after a change.
+function hrDataVer_() { return CacheService.getScriptCache().get('hr:dv') || '0'; }
+function hrDataChanged_() { CacheService.getScriptCache().put('hr:dv', String(Date.now()), 21600); }
+// any size: zipped, then cut into pieces of 90 KB (a cache value may be 100 KB at most); kept 6 hours
+function hrCachePut_(key, obj) {
+  try {
+    const z = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify(obj))).getBytes()), parts = {}, n = Math.ceil(z.length / 90000);
+    if (n > 30) return;
+    for (let i = 0; i < n; i++) parts[key + '#' + i] = z.slice(i * 90000, (i + 1) * 90000);
+    parts[key] = String(n);
+    CacheService.getScriptCache().putAll(parts, 21600);
+  } catch (e) { /* too big or busy: it is built again next time */ }
+}
+function hrCacheGet_(key) {
+  const c = CacheService.getScriptCache(), n = +c.get(key); if (!n) return null;
+  const keys = []; for (let i = 0; i < n; i++) keys.push(key + '#' + i);
+  const got = c.getAll(keys); if (keys.some(k => !got[k])) return null;
+  try { return JSON.parse(Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(keys.map(k => got[k]).join('')), 'application/x-gzip')).getDataAsString()); } catch (e) { return null; }
 }
 
 /* ============================================================ sheet and helpers */
@@ -537,7 +562,7 @@ function hrSetup() {
   Object.keys(modules_()).forEach(m => { modules_()[m].setup(); Logger.log(m + ': ready'); });
   locTabs_();
   if (hrTab_(HR.DIVS).getLastRow() < 2) seedDivisions_();
-  CacheService.getScriptCache().removeAll(['hr:divs', 'hr:ranges', 'hr:settings']);
+  CacheService.getScriptCache().removeAll(['hr:divs', 'hr:ranges', 'hr:settings']); hrDataChanged_();
   if (hrTab_(HR.RANGES).getLastRow() < 2) seedRanges_();
   if (hrTab_(HR.USERS).getLastRow() < 2) moveCdlUsers_();
   if (!ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'warm')) ScriptApp.newTrigger('warm').timeBased().everyMinutes(10).create();
