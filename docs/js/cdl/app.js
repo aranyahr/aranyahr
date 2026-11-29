@@ -43,7 +43,8 @@
     const t = $('#toast'); t.textContent = msg; t.classList.add('on');
     clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2600);
   }
-  const pill = (s, p) => `<span class="pill ${s}">${STATUS[s]}</span>${p && p.state === 'add-pending' ? ' <span class="pill added">New · awaiting approval</span>' : ''}`;
+  const earlier = p => p && p.prevVer ? ` <span class="pill earlier" title="${esc('Verified in the earlier round' + (p.prevOn ? ' on ' + p.prevOn : '') + (p.prevBy ? ' by ' + p.prevBy : '') + '. Verify again for this round.')}">Verified earlier${p.prevOn ? ' · ' + esc(String(p.prevOn).slice(0, 10)) : ''}</span>` : '';
+  const pill = (s, p) => `<span class="pill ${s}">${STATUS[s]}</span>${s !== 'confirmed' && s !== 'removed' ? earlier(p) : ''}${p && p.state === 'add-pending' ? ' <span class="pill added">New · awaiting approval</span>' : ''}`;
   function bar(c) {
     const t = c.active || 1, w = n => (n / t * 100).toFixed(1) + '%';
     return `<div class="bar"><i class="c" style="width:${w(c.confirmed)}"></i><i class="r" style="width:${w(c.ready)}"></i><i class="m" style="width:${w(c.missing)}"></i><i class="p" style="width:${w(c.problem)}"></i></div>`;

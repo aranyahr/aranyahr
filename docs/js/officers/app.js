@@ -14,6 +14,12 @@
     remove: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 4 1.5M16 17h6"/></svg>',
   };
   const S = { meta: null, div: null, filter: 'all', cadre: 'all', q: '', open: null, editSecs: new Set(), edits: {} };
+  // verified in an earlier round (Round.gs) and not yet in this one: yellow, with when and by whom
+  const earlierPill = (o, long) => { const d = o.data || {}, v = d['Earlier verification'];
+    if (!v || o.status === 'verified' || o.status === 'removed') return '';
+    const on = d['Earlier verified on'] || '', by = String(d['Earlier verified by'] || '').split(' · ')[0];
+    return long ? `<span class="pill earlier">Verified earlier${on ? ' on ' + esc(on.slice(0, 10)) : ''}${by ? ' by ' + esc(by) : ''}</span>`
+      : `<span class="pill earlier" title="${esc('Verified earlier (' + v + ')' + (on ? ' on ' + on : '') + (by ? ' by ' + by : ''))}">Verified earlier${on ? ' · ' + esc(on.slice(0, 10)) : ''}</span>`; };
   const STATUS_TXT = { verified: 'All details verified', partial: 'Posting verified · rest pending', pending: 'Awaiting approval', unverified: 'Not verified', removed: 'Removed from cadre' };
   const V_ALL = 'Verified - All correct', V_POSTING = 'Verified - Posting and home district';
   const fullyVerified = d => d.Verification === V_ALL || d.Verification === 'Corrected';
@@ -353,7 +359,7 @@
         <div><div class="nm">${esc(FL.cleanName(d.Name))}${tickOf(o)}</div><div class="id">HRMS ${esc(o.id)}</div></div></div>
       <div class="meta"><span class="tag">${esc(d.Designation || o.cadre)}</span> ${esc(rng + beat) || '<span class="faint">Range not recorded</span>'}</div>
       ${o.incoming ? `<div class="faint">From ${esc(o.from || '')}</div>` : ''}
-      <div class="foot">${sv.kind !== 'working' ? `<span class="pill svc-${sv.kind}">${esc(sv.short)}</span>` : ''}${o.incoming ? '<span class="pill pending">Transfer in · awaiting approval</span>' : o.isNew ? '<span class="pill pending">New · awaiting approval</span>' : `<span class="pill ${o.status}">${STATUS_TXT[o.status]}</span>${attn ? '<span class="pill attn">Needs attention</span>' : ''}`}</div>
+      <div class="foot">${sv.kind !== 'working' ? `<span class="pill svc-${sv.kind}">${esc(sv.short)}</span>` : ''}${o.incoming ? '<span class="pill pending">Transfer in · awaiting approval</span>' : o.isNew ? '<span class="pill pending">New · awaiting approval</span>' : `<span class="pill ${o.status}">${STATUS_TXT[o.status]}</span>${earlierPill(o)}${attn ? '<span class="pill attn">Needs attention</span>' : ''}`}</div>
     </div>`;
   }
   function removedCard(o, i) {
@@ -698,7 +704,7 @@
       <div class="dhead"><div class="initials ${o.cadre}">${esc(FL.initials(d.Name))}</div>
         <div><h2>${esc(FL.cleanName(d.Name))}${tickOf(o)}</h2>
           <div class="sub"><b>${esc(d.Designation || o.cadre)}</b> · HRMS ID <b class="num">${esc(o.id)}</b> · ${esc(d.Division)}, ${esc(d.Circle)}</div>
-          <div class="pills"><span class="pill ${o.status}">${STATUS_TXT[o.status]}</span>${d['Last Updated By'] && (o.status === 'verified' || o.status === 'partial') ? `<span class="faint" style="align-self:center">by ${esc(d['Last Updated By'].split(' · ')[0])} on ${esc(d['Last Updated On'])}</span>` : ''}
+          <div class="pills"><span class="pill ${o.status}">${STATUS_TXT[o.status]}</span>${earlierPill(o, true)}${d['Last Updated By'] && (o.status === 'verified' || o.status === 'partial') ? `<span class="faint" style="align-self:center">by ${esc(d['Last Updated By'].split(' · ')[0])} on ${esc(d['Last Updated On'])}</span>` : ''}
             <button class="tc-switch${S.track ? ' on' : ''}" id="tcSwitch" role="switch" aria-checked="${S.track}"><span class="knob" aria-hidden="true"></span>Track changes</button></div></div>
         <button class="x" id="dClose" aria-label="Close">×</button></div>
       <div class="dbody">

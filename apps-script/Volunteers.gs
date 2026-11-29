@@ -20,6 +20,8 @@ const COLS = [
   ['placeType', 'Posted at (Div HQ / Range)'], ['placeName', 'Range name'], ['placeSub', 'Within the range (Range HQ / Beat / Camp)'],
   ['works', 'Nature of Works assigned'], ['ver', 'Verification'], ['verOn', 'Verified On'], ['verBy', 'Verified By'],
   ['updOn', 'Last Updated On'], ['updBy', 'Last Updated By'],
+  // the verification of an earlier round (Round.gs), shown in yellow until the volunteer is verified again
+  ['verPrev', 'Earlier verification'], ['verPrevOn', 'Earlier verified on'], ['verPrevBy', 'Earlier verified by'],
 ];
 const LABEL = COLS.reduce((a, c) => (a[c[0]] = c[1], a), {});
 // what a division fills, in the order of the on-screen table
@@ -206,7 +208,7 @@ function ver_(circle, division) {
   return s ? JSON.parse(s) : { n: 0, on: '', by: '' };
 }
 function setVer_(circle, division, v) { PropertiesService.getScriptProperties().setProperty('ver|' + circle + '|' + division, JSON.stringify(v)); }
-function pub_(r) { const o = { id: r.id }; FIELDS.concat(['ver', 'verOn', 'verBy']).forEach(k => o[k] = r[k] || ''); return o; }
+function pub_(r) { const o = { id: r.id }; FIELDS.concat(['ver', 'verOn', 'verBy', 'verPrev', 'verPrevOn', 'verPrevBy']).forEach(k => o[k] = r[k] || ''); return o; }
 
 /* ============================================================ actions */
 

@@ -25,6 +25,8 @@ const COLS = [
   ['placeName', 'Name of the place'], ['duty', 'Main duty'], ['other', 'Other duties'], ['details', 'Duty details'], ['pay', 'Monthly pay (Rs)'],
   ['remarks', 'Remarks'], ['ver', 'Verification'], ['state', 'Status'], ['flag', 'Problem'], ['removal', 'Removal request'],
   ['updOn', 'Last updated on'], ['updBy', 'Last updated by'], ['orig', 'As in the return (do not edit)'],
+  // the verification of an earlier round (Round.gs), shown in yellow until the person is verified again
+  ['prevVer', 'Earlier verification'], ['prevOn', 'Earlier verified on'], ['prevBy', 'Earlier verified by'],
 ];
 const LABEL = { name: 'Name', hrms: 'HRMS ID', mode: 'Mode of engagement', agency: 'Agency name', date: 'Engagement date', district: 'District', range: 'Range',
   beat: 'Beat', place: 'Place of work', placeName: 'Name of the place', duty: 'Main duty', other: 'Other duties', details: 'Duty details',

@@ -152,8 +152,44 @@ try {
   tally.places2 = 'removal refused with staff; duplicate joined, ' + before + ' staff moved; "to check" answered';
 } catch (e) { note('posting places 2', e); }
 
+// 4. a new verification round (Round.gs, last: it changes everyone): earlier verification kept, everyone to be verified again
+try {
+  const done = o => o.rows.reduce((n, r) => n + ['FR', 'DFR', 'FG', 'FV', 'CDL', 'BS', 'AS', 'DEO'].reduce((m, c) => m + (r.c[c] ? r.c[c].done : 0), 0), 0);
+  const before = done(ok(T.post({ action: 'overview', token: adm })));
+  const cdlVer = books.CDL.getSheetByName('DL-CDL').v, vi = cdlVer[0].indexOf('Verification'), verRow = cdlVer.findIndex((r, i) => i && r[vi]);
+  const out = T.run('hrNewRound()');
+  const after = done(ok(T.post({ action: 'overview', token: adm })));
+  if (after !== 0) note('round', after + ' still counted verified after the round started');
+  const off = books.OFF.getSheetByName('FR').v, h = off[0], e = h.indexOf('Earlier verification'), eo = h.indexOf('Earlier verified on'), eb = h.indexOf('Earlier verified by');
+  const kept = off.slice(1).filter(r => r[e]).length;
+  if (!kept || !off.slice(1).some(r => r[e] && r[eo] && r[eb])) note('round', 'FR: earlier verification not kept with on / by');
+  if (off.slice(1).some(r => /^(Verified|Corrected)/.test(r[h.indexOf('Verification')]))) note('round', 'FR: still verified');
+  const fv = books.FV.getSheetByName('Volunteers').v, fh = fv[0];
+  if (!fv.slice(1).some(r => r[fh.indexOf('Earlier verification')] && r[fh.indexOf('Earlier verified by')])) note('round', 'FV: earlier verification not kept');
+  if (verRow > 0) { const c = books.CDL.getSheetByName('DL-CDL').v, ch = c[0];
+    if (c[verRow][ch.indexOf('Verification')] || !c[verRow][ch.indexOf('Earlier verification')]) note('round', 'DL/CDL: the verified worker did not move to earlier'); }
+  // what the pages get: the earlier fields on a person
+  const d0 = ok(T.post({ action: 'off.division', token: adm, circle: 'Wild Life North', division: 'Jaldapara WL' }));
+  const o0 = d0.officers.find(o => o.data['Earlier verification']);
+  if (!o0 || o0.status !== 'unverified') note('round', 'an officer verified earlier is not shown as to verify, with the earlier one');
+  const r2 = (() => { try { T.run('hrNewRound()'); return 'ran'; } catch (e) { return e.message; } })();
+  if (!/already been started/.test(r2)) note('round', 'a second run was not refused: ' + r2);
+  // verifying again in the round: green, and the earlier one stays; a save keeps it too
+  const fvH = fv[0], fr = fv.find((r, i) => i && r[fvH.indexOf('Earlier verification')]), fc = fr[fvH.indexOf('Circle')], fd = fr[fvH.indexOf('Division')];
+  const F = ok(T.post({ action: 'fv.load', token: adm, circle: fc, division: fd }));
+  const tgt = F.rows.find(x => x.verPrev);
+  if (!tgt || tgt.ver) note('round', 'FV: the page does not get the earlier verification');
+  const rows = F.rows.map((x, i) => Object.assign({}, x, { key: 'k' + i }, x.id === tgt.id ? { ver: 'Verified' } : {}));
+  const sv = T.post({ action: 'fv.save', token: adm, circle: fc, division: fd, base: F.ver.n, rows });
+  const F2 = ok(T.post({ action: 'fv.load', token: adm, circle: fc, division: fd })), t2 = F2.rows.find(x => x.id === tgt.id);
+  if (sv.ok && (!t2.ver || !t2.verPrev)) note('round', 'FV: verified again, but ' + (!t2.ver ? 'not verified' : 'the earlier one was lost'));
+  if (F2.rows.filter(x => x.verPrev).length !== F.rows.filter(x => x.verPrev).length) note('round', 'FV: a save lost earlier verifications');
+  tally.round = before + ' verified before → ' + after + ' after; FR kept ' + kept + ' earlier verifications with on / by';
+} catch (e) { note('round', e); }
+
 console.log('Loaded: ' + real.loaded().join(', '));
 console.log('Explorer: beats given ' + tally.beatsGiven + ', in the division\'s list ' + tally.beatsListed + ' (' + Math.round(100 * tally.beatsListed / tally.beatsGiven) + '%)');
+console.log('December round: ' + (tally.round || 'not tried'));
 console.log('All beats: ' + (tally.beatsKept || 'not tried'));
 console.log('Posting places: ' + (tally.places2 || 'not tried'));
 console.log('Blank written as dashes: ' + (tally.dashes || 'not tried'));

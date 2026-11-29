@@ -378,7 +378,8 @@
       const tip = ks.map(k => p[k]).filter(Boolean)[0], t = cellText(r, c);
       const txt = t ? esc(t) : gap ? '<span class="empty miss">missing</span>' : '<span class="empty">—</span>';
       if (c.k === 'name') {   // the Edit button sits right after the name, so it stays in view when the sheet scrolls sideways
-        const vt = verOn() && r.ver && !r.del ? `<span class="vtick${cellChanged(r, 'ver') ? ' pend' : ''}" title="${esc(cellChanged(r, 'ver') ? 'Will be verified when you save' : verLine(r))}" aria-label="Verified">${icon.tick}</span>` : '';
+        const vt = verOn() && r.ver && !r.del ? `<span class="vtick${cellChanged(r, 'ver') ? ' pend' : ''}" title="${esc(cellChanged(r, 'ver') ? 'Will be verified when you save' : verLine(r))}" aria-label="Verified">${icon.tick}</span>`
+          : verOn() && r.verPrev && !r.del ? `<span class="vtick earlier" title="${esc('Verified earlier' + (r.verPrevOn ? ' on ' + shortWhen(r.verPrevOn) : '') + (r.verPrevBy ? ' by ' + r.verPrevBy : '') + '. Verify again for this round.')}" aria-label="Verified earlier">${icon.tick}</span>` : '';
         return `<td class="${cl}" data-f="name"${tip ? ` title="${esc(tip)}"` : ''}><div class="cv nmv">${vt}<span class="nmt">${txt}</span>
           <button type="button" class="ebtn" data-e="${i}" aria-label="Edit ${esc(r.name || 'this volunteer')}">${r.del ? icon.undo + '<span>Removed</span>' : icon.edit + '<span>Edit</span>'}</button></div></td>`;
       }
@@ -414,7 +415,7 @@
         <table class="grid" id="grid" style="width:${54 + COLS.reduce((a, c) => a + c.w, 0)}px"><colgroup><col style="width:54px">${COLS.map(c => `<col style="width:${c.w}px">`).join('')}</colgroup>
           <thead><tr><th class="sl">Sl No</th>${COLS.map(c => `<th class="${c.cls || ''}">${esc(c.label)}${c.req ? ' <span class="req">*</span>' : ''}</th>`).join('')}</tr></thead>
           <tbody>${G.rows.map((r, i) => rowHtml(r, i, r.del || isBlank(r) ? (r.del ? '—' : '') : ++sl)).join('')}</tbody></table></div>
-      <div class="gridfoot">${verOn() ? `<span><span class="vtick">${icon.tick}</span>verified</span>` : ''}<span><i class="legend-sq" style="background:var(--chg)"></i>changed, not saved</span><span><i class="legend-sq" style="background:var(--bad);border-color:var(--danger)"></i>needs fixing</span>
+      <div class="gridfoot">${verOn() ? `<span><span class="vtick">${icon.tick}</span>verified</span><span><span class="vtick earlier">${icon.tick}</span>verified earlier · verify again</span>` : ''}<span><i class="legend-sq" style="background:var(--chg)"></i>changed, not saved</span><span><i class="legend-sq" style="background:var(--bad);border-color:var(--danger)"></i>needs fixing</span>
         <span>· Click any row to open it and make changes.</span></div>`;
     const grid = $('#grid');
     const rowOf = e => e.target.closest('tbody tr[data-r]');

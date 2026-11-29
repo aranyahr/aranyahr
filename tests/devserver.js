@@ -36,6 +36,7 @@ if (REAL) {   // a test division user for every division, so each division's own
     post({ action: 'signup', level, circle, division, email, name: 'Test ' + level + ' viewer', desig: 'Test', phone: '9000000000', password: 'testpass1' });
     post({ action: 'userDecide', token: adm, email, approve: true }); made.unshift(email + '  ' + level + (circle ? ' · ' + circle : '') + ' (view only)');
   });
+  if (process.argv.includes('--round')) console.log(T.run('hrNewRound()'));   // try the December round on the in-memory copy
   console.log('Loaded from private/import: ' + require('./realseed.js').loaded().join(', '));
   console.log('Admin: ' + ADMIN_USER + ' (password as in Config.local.gs), or admin@test.local. Test users, password testpass1:\n  ' + made.join('\n  '));
 }

@@ -156,7 +156,9 @@
       const d = PROF[k] || (PROF[k] = await API.call('profile', { circle: ci, division: dv, mod, id }));
       if (!el.classList.contains('on')) return;
       const st = STATUS[d.status] || (d.status ? [d.status, ''] : null);
-      el.querySelector('.ex-pbody').innerHTML = `${st ? `<span class="ex-st ${st[1]}">${esc(st[0])}</span>` : ''}
+      const fv = k => (d.fields.find(f => f[0].toLowerCase() === k) || [])[1] || '';
+      const earlier = fv('earlier verification') && !/^(verified|confirmed)$/.test(d.status) ? `<span class="ex-st early">Verified earlier${fv('earlier verified on') ? ' on ' + esc(fv('earlier verified on').slice(0, 10)) : ''}${fv('earlier verified by') ? ' by ' + esc(String(fv('earlier verified by')).split(' · ')[0]) : ''}</span>` : '';
+      el.querySelector('.ex-pbody').innerHTML = `${st ? `<span class="ex-st ${st[1]}">${esc(st[0])}</span>` : ''}${earlier}
         <dl class="ex-dl">${d.fields.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`;
     } catch (e) { delete PROF[k]; el.querySelector('.ex-pbody').innerHTML = `<p class="faint">${esc(e.message)}</p>`; }
   }
