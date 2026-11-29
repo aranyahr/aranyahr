@@ -29,7 +29,7 @@
     ['reference', 'From the posting list and gradation list (read only)', ['Posting List Match', 'Name in Posting List',
       'Posting List: Circle / Division', 'Posting List Remarks', 'Home District (as in Gradation)', 'Remarks in Gradation List']],
   ];
-  const HIDDEN = ['Employee ID', 'Verification', 'Last Updated On', 'Last Updated By'];   // shown in the header instead
+  const HIDDEN = ['Employee ID', 'Verification', 'Last Updated On', 'Last Updated By', 'Earlier verification', 'Earlier verified on', 'Earlier verified by'];   // shown in the header instead
 
   function sections(schema) {
     const names = schema.map(f => f.name), used = new Set(HIDDEN);
