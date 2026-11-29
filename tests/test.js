@@ -149,4 +149,53 @@ bad(T.post({ action: 'home', token: madeTok }), /sign in again/);
 assert(ok(T.post({ action: 'login', username: 'made@x.in', password: 'madepass1' })).user.isAdmin);
 assert.strictEqual(ok(T.post({ action: 'userRole', token: adm, email: 'made@x.in', admin: false })).rows.find(r => r.email === 'made@x.in').level, 'Division');
 assert(!ok(T.post({ action: 'login', username: 'made@x.in', password: 'madepass1' })).user.isAdmin);
+
+// posting places (Locations.gs): before the tab has rows, ranges come from the Ranges tab; after, from Locations
+const kt = ok(T.post({ action: 'login', username: 'old@x.in', password: 'oldpassword' })).token;   // Kurseong's division user
+const L0 = ok(T.post({ action: 'locations', token: kt, withStaff: true }));
+assert.strictEqual(L0.division, 'Kurseong'); assert(L0.canEdit && !L0.rows.length, 'empty list, own division, may edit');
+const ls = (op, row, tok = kt) => T.post({ action: 'locSave', token: tok, op, row, withStaff: true });
+let L = ok(ls('add', { level: 'Range', range: 'Sukna Range' }));
+L = ok(ls('add', { level: 'Beat', range: 'Sukna Range', beat: 'Rohini' }));
+L = ok(ls('add', { level: 'Place', range: 'Sukna Range', beat: 'Rohini', type: 'Protection tower', name: 'Rohini Tower' }));
+L = ok(ls('add', { level: 'Place', type: 'Office', name: 'DFO Office' }));   // at the Division HQ
+bad(ls('add', { level: 'Beat', range: 'Nowhere', beat: 'X' }), /range of the beat/);
+bad(ls('add', { level: 'Range', range: 'sukna' }), /already in the list/);
+bad(ls('remove', { id: L.rows.find(r => r.level === 'Range').id }), /First remove or move/);
+// renaming the range carries its beat and place along and keeps the old name as a spelling
+L = ok(ls('edit', { id: L.rows.find(r => r.level === 'Range').id, range: 'Sukna' }));
+assert(L.rows.filter(r => r.range === 'Sukna').length === 4, JSON.stringify(L.rows));   // the range, its HQ beat, the beat, the tower
+assert(L.rows.some(r => r.level === 'Beat' && r.beat === 'Sukna HQ Beat'), 'a new range gets its HQ beat: ' + JSON.stringify(L.rows.filter(r => r.level === 'Beat').map(r => r.range + '/' + r.beat)));
+assert(/Sukna Range/.test(L.rows.find(r => r.level === 'Range').aliases));
+// people's "Sukna R." matches Sukna as it is ("R." is ignored); a short form joins the range as a spelling
+assert(!L.unmatched, 'a quick save does not read the staff lists');
+const Ls = ok(T.post({ action: 'locations', token: kt, withStaff: true }));
+assert(!Ls.unmatched.length && Ls.staff.Sukna >= 1, JSON.stringify([Ls.unmatched, Ls.staff]));
+// a pasted list: all added in one go; one bad name and nothing is added
+L = ok(T.post({ action: 'locSave', token: kt, op: 'addMany', rows: ['Camp A', 'Camp B', 'Camp C'].map(n => ({ level: 'Place', range: 'Sukna', beat: 'Rohini', type: 'Protection camp', name: n })) }));
+assert.strictEqual(L.rows.filter(r => /^Camp [ABC]$/.test(r.name)).length, 3);
+bad(T.post({ action: 'locSave', token: kt, op: 'addMany', rows: [{ level: 'Place', range: 'Sukna', name: 'Camp D' }, { level: 'Place', range: 'Sukna', name: 'Camp A', beat: 'Rohini' }] }), /already listed/);
+assert(!ok(T.post({ action: 'locations', token: kt })).rows.some(r => r.name === 'Camp D'), 'nothing written when one row is wrong');
+// written while filling in a person: what is listed already is skipped, the rest added (the FV page names the division "Kurseong Dn.")
+L = ok(T.post({ action: 'locSave', token: kt, mod: 'fv', circle: 'Hill', division: 'Kurseong Dn.', op: 'addMany', skipExisting: true,
+  rows: [{ level: 'Range', range: 'Sukna' }, { level: 'Range', range: 'Mirik' }, { level: 'Beat', range: 'Mirik', beat: 'Mirik Lake' }, { level: 'Place', range: 'Sukna', beat: 'Rohini', type: 'Protection camp', name: 'Camp A' }] }));
+assert(L.rows.some(r => r.range === 'Mirik' && r.beat === 'Mirik Lake') && L.rows.filter(r => r.name === 'Camp A').length === 1 && L.rows.filter(r => r.level === 'Range' && r.range === 'Sukna').length === 1);
+assert(ok(T.post({ action: 'home', token: kt })).people.filter(p => p.range === 'Sukna').length >= 1, 'Sukna R. counts as Sukna');
+L = ok(ls('alias', { range: 'Sukna', value: 'SKN' }));
+assert(/SKN/.test(L.rows.find(r => r.level === 'Range').aliases));
+L = ok(ls('alias', { range: 'Bagdogra', value: 'BGD' }));   // not in the list yet: a new range
+assert(Array.isArray(L.unmatched), 'joining a spelling reads the staff lists again');
+assert(L.rows.some(r => r.level === 'Range' && r.range === 'Bagdogra' && /BGD/.test(r.aliases)));
+L = ok(ls('confirm', {})); assert(L.confirmed && /Old User/.test(L.confirmed.by));
+// FV names the division "Kurseong Dn.": the same list
+assert.strictEqual(ok(T.post({ action: 'locations', token: adm, mod: 'fv', circle: 'Hill', division: 'Kurseong Dn.' })).rows.length, 13);
+// another division's user may read only their own; circle users only view
+const ct = ok(T.post({ action: 'login', username: 'ccf@x.in', password: 'password12' })).token;
+assert.strictEqual(ok(T.post({ action: 'locations', token: ct, division: 'Kurseong' })).canEdit, false);
+bad(T.post({ action: 'locSave', token: ct, division: 'Kurseong', op: 'add', row: { level: 'Range', range: 'X' } }), /only view/);
+assert(books.HR.getSheetByName('Location changes').v.length >= 7, 'every change logged');
+assert(ok(T.post({ action: 'locations', token: adm })).divisions.length > 1, 'an admin without a division gets the list of divisions');
+// the admin Ranges page joins a spelling into Locations once Locations has rows
+ok(T.post({ action: 'rangeAlias', token: adm, division: 'Kurseong', range: 'Sukna', value: 'Sukna Rng.' }));
+assert(/Sukna Rng\./.test(ok(T.post({ action: 'locations', token: adm, division: 'Kurseong' })).rows.find(r => r.level === 'Range' && r.range === 'Sukna').aliases));
 console.log('All checks passed.');

@@ -2,7 +2,7 @@
  * AranyaHR — one JSON API for FR, DR/Fr, FG/HFG (Officers.gs), FV (Volunteers.gs) and DL/CDL, BS, AS, DEO (Cdlbs.gs).
  * Each module is the code of the earlier app (UPMC2, FV, CDL+BS) inside one wrapper, reading its own Google Sheet.
  * This file: sign-in, sign-up, users, divisions, ranges, settings, and the router that keeps every user to their own division.
- * Data: the "AranyaHR · Users" sheet — tabs Users, Divisions, Ranges, Settings.
+ * Data: the "AranyaHR · Users" sheet — tabs Users, Divisions, Ranges, Settings, and Locations and Location changes (Locations.gs).
  * Private settings (sheet IDs, admin accounts) live in Config.local.gs, which is NOT in GitHub.
  * Deploy: Web app · Execute as: Me · Who has access: Anyone.
  */
@@ -67,10 +67,12 @@ function doPost(e) {
     const user = hrAuth_(body.token);
     if (a.indexOf('.') > 0) return hrJson_({ ok: true, data: callModule_(a, body, user) });
     const core = { home: home_, overview: overview_, users: users_, userDecide: userDecide_, userStatus: userStatus_, userPassword: userPassword_,
-      sendVerify: sendVerify_, settings: settings_, setSetting: setSetting_, ranges: ranges_, rangeAlias: rangeAlias_, userCreate: userCreate_, userRole: userRole_ };
+      sendVerify: sendVerify_, settings: settings_, setSetting: setSetting_, ranges: ranges_, rangeAlias: rangeAlias_, userCreate: userCreate_, userRole: userRole_,
+      locations: locations_, locSave: locSave_, explore: explore_, profile: profile_, beats: beats_ };
     const fn = core[a];
     if (!fn) throw new Error('Unknown action: ' + a);
-    if (a !== 'home' && a !== 'overview' && !user.isAdmin) throw new Error('Only administrators can do this.');
+    // everyone: home, overview and posting places (each checks the user's own division or circle)
+    if (['home', 'overview', 'locations', 'locSave', 'explore', 'profile', 'beats'].indexOf(a) < 0 && !user.isAdmin) throw new Error('Only administrators can do this.');
     if ((a === 'userCreate' || a === 'userRole') && !user.isSuper) throw new Error('Only the superadmin can create users and admins.');
     return hrJson_({ ok: true, data: fn(body, user) });
   } catch (err) {
@@ -109,6 +111,7 @@ function callModule_(a, body, user) {
 /* ============================================================ sheet and helpers */
 
 let HR_SS_ = null;
+var HR_MEMO_ = null;   // read-once store for one request that reads every division (beats_), else null
 function hrSs_() { return HR_SS_ || (HR_SS_ = SpreadsheetApp.openById(sheetId_('HR'))); }
 function hrTab_(name) { return hrSs_().getSheetByName(name); }
 function hrIsDate_(v) { return Object.prototype.toString.call(v) === '[object Date]'; }
@@ -198,10 +201,12 @@ function lists_() {
  * Each person's range (as written in their cadre's sheet) is matched to one of these. */
 
 const normRange_ = s => String(s || '').toLowerCase().replace(/\b(range|rng|r|forest|office)\b/g, ' ').replace(/[^a-z0-9]+/g, '');
-const isHq_ = s => /^\s*(div(ision)?\.?\s*(hq|h\.q\.?|head\s*quarters?)|hq|dfo\s*office)\s*$/i.test(String(s || ''));
+// the Division HQ, however a list writes it: "Div HQ", "DFO office", "Attached to Division Office", "Leave Reserve", "On training at SFTI"…
+const isHq_ = s => /^\s*(div(ision|n|isional)?\.?\s*(hq|h\.q\.?|head\s*quarters?|(forest\s+)?office\b.*)|hq|h\.q\.?|dfo\s*office|head\s*quarters?|circle\s*hq|division office head\s*quarters?|apccf office|awlw( office)?|attach(ed)?\s+(officer\s+)?(to|with)\s+(the\s+)?(division|div\.?|h\.?\s*q|office of the awlw|awlw)\b.*|attach(ed)?\s+(to|with)\s+.*\bdivision|div\.?\s*attached|leave reserve.*|.*\btraining\b.*|.*,\s*hq|hq\s*\/.*|.*\bwildlife division)\s*$/i.test(String(s || ''));
 function rangesAll_() {
   const c = CacheService.getScriptCache(), s = c.get('hr:ranges');
   if (s) return JSON.parse(s);
+  if (locHas_()) { const o = locRanges_(); c.put('hr:ranges', JSON.stringify(o), 3600); return o; }   // Locations.gs; the Ranges tab until it is filled
   const out = {};
   hrTab_(HR.RANGES).getDataRange().getValues().slice(1).forEach(r => {
     const d = hrFmt_(r[1]), name = hrFmt_(r[2]); if (!d || !name) return;
@@ -212,8 +217,9 @@ function rangesAll_() {
   return out;
 }
 /** The AranyaHR range for a raw value in a division: a range name, Div HQ, or Range not matched. */
+const noRange_ = s => /^\s*(n\.?\s*a\.?|n\/a|nil+|none|-+|\.+)\s*$/i.test(String(s || ''));   // "NA", "nil", "-": no range written
 function canonRange_(division, raw, ranges) {
-  if (!String(raw || '').trim() || isHq_(raw)) return DIV_HQ;
+  if (!String(raw || '').trim() || noRange_(raw) || isHq_(raw)) return DIV_HQ;
   const k = normRange_(raw), hit = ((ranges || rangesAll_())[division] || []).find(x => x.keys.indexOf(k) >= 0);
   return hit ? hit.range : NOT_MATCHED;
 }
@@ -456,6 +462,16 @@ function home_(body, user) {
   });
   return { circle: d.circle, division: d.division, own: ownAll_(d.circle, d.division), people, ranges: (ranges[d.division] || []).map(x => x.range), lists: lists_() };
 }
+/** One person's details, from the cadre's own list (Explorer). body: circle, division, mod (off / fv / cdl), id. */
+function profile_(body, user) {
+  const d = scopeDiv_(body, user); if (!d) throw new Error('Choose a division.');
+  const mod = modules_()[body.mod]; if (!mod || !mod.profile) throw new Error('Unknown list.');
+  const own = nameIn_(body.mod, d.circle, d.division), p = mod.profile(own.circle, own.division, body.id);
+  if (!p) throw new Error('This person is no longer in the list.');
+  const show = v => v instanceof Date ? Utilities.formatDate(v, 'Asia/Kolkata', 'dd-MM-yyyy') : String(v == null ? '' : v).trim();
+  p.fields = p.fields.map(([k, v]) => [k, show(v)]).filter(f => f[1]);
+  return Object.assign(p, { circle: d.circle, division: d.division, mod: body.mod });
+}
 /**
  * One division's counts for one cadre, as every module reports them: total = done + mid + wait + todo.
  * done verified (FV: complete) · mid partly verified / ready to verify · wait awaiting the admin · todo not yet;
@@ -486,9 +502,10 @@ function ranges_(body) {
   return { circle: d.circle, division: d.division, ranges: h.ranges, unmatched: Object.keys(odd).map(k => ({ value: k, count: odd[k] })) };
 }
 /** Admins: adds a spelling to a range (or makes a new range when `range` is not in the list yet). */
-function rangeAlias_(body) {
+function rangeAlias_(body, user) {
   const d = divs_().find(x => x.division === String(body.division || '')), range = String(body.range || '').trim(), alias = String(body.value || '').trim();
   if (!d || !range) throw new Error('Choose a division and a range.');
+  if (locHas_()) { locSave_({ division: d.division, circle: d.circle, op: 'alias', row: { range, value: alias } }, user); return ranges_({ division: d.division }); }
   hrLock_(() => {
     const sh = hrTab_(HR.RANGES), v = sh.getDataRange().getValues();
     const i = v.findIndex((r, j) => j > 0 && hrFmt_(r[1]) === d.division && hrFmt_(r[2]) === range);
@@ -518,6 +535,7 @@ function hrSetup() {
     if (name === HR.SETTINGS) sh.getRange(2, 1, 1, 2).setValues([['Email code at sign-up', 'No']]);
   });
   Object.keys(modules_()).forEach(m => { modules_()[m].setup(); Logger.log(m + ': ready'); });
+  locTabs_();
   if (hrTab_(HR.DIVS).getLastRow() < 2) seedDivisions_();
   CacheService.getScriptCache().removeAll(['hr:divs', 'hr:ranges', 'hr:settings']);
   if (hrTab_(HR.RANGES).getLastRow() < 2) seedRanges_();

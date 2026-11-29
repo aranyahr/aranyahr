@@ -156,7 +156,7 @@
       ${ui.steps && !lock ? `<div class="steps">
         ${bs ? '<div class="step"><b><span class="n">1</span>Add your ' + NAMES[ui.cadre][1] + '</b>“+ Add ' + NAMES[ui.cadre][3] + '”. “Add &amp; next” keeps the form open for the next one.</div>'
           : '<div class="step"><b><span class="n">1</span>Pick a range</b>Work one range at a time.</div>'}
-        <div class="step"><b><span class="n">2</span>Fill what is orange</b>Press Edit on a row, fill it in the table, then Save.</div>
+        <div class="step"><b><span class="n">2</span>Fill what is orange</b>Press ✎ (or the name) to open the form, fill it, then Save.</div>
         <div class="step"><b><span class="n">3</span>Verify</b>Press Verify on the row. It works once everything is filled.</div>
         <div class="step"><b><span class="n">4</span>Certify</b>When everyone is verified, the DFO certifies the division. <a href="#" data-act="hide-steps">Hide tips</a></div></div>` : ''}
       <div class="tools">
@@ -174,11 +174,28 @@
         ${!lock && readyHere.length ? `<button class="btn good" data-act="confirm-ready">Verify all ${readyHere.length} ready${ui.range ? ' in ' + esc(ui.range) : ''}</button>` : ''}</div>
       `;
   }
-  // Range picker: the division's ranges, or type a new one
+  // Range picker: the division's ranges, or (last) add a new one; a new name goes into Posting places when the person is saved
   function rangeCtl(attr, ranges, val, isNew, dis = '') {
     return isNew || (val && !ranges.includes(val))
       ? `<input type="text" ${attr} value="${esc(val)}" placeholder="Name of the new range" ${dis}>`
-      : `<select ${attr} ${dis}><option value="">— Choose —</option>${ranges.map(r => `<option ${r === val ? 'selected' : ''}>${esc(r)}</option>`).join('')}<option value="__new">+ New range…</option></select>`;
+      : `<select ${attr} ${dis}><option value="">— Choose —</option>${ranges.map(r => `<option ${r === val ? 'selected' : ''}>${esc(r)}</option>`).join('')}<option value="__new">＋ Add a new range…</option></select>`;
+  }
+  // the same for a beat or the name of a place: the division's list, the person's own value, and (last) add a new one
+  function listCtl(f, list, val, isNew, none, add, ph, dis = '') {
+    const all = H.merge(list, val ? [val] : []);
+    return isNew || !all.length
+      ? `<input type="text" data-f="${f}" value="${esc(val)}" placeholder="${ph}" autocomplete="off" ${dis}>`
+      : `<select data-f="${f}" ${dis}><option value="">${none}</option>${all.map(x => `<option ${x === val ? 'selected' : ''}>${esc(x)}</option>`).join('')}<option value="__new">${add}</option></select>`;
+  }
+  // "New": a name the division's Posting places do not have yet (it is added when the person is saved)
+  const newNote = (L, list, val) => L && L.canEdit && val && !H.inList(list, val) ? '<div class="new-note">New: added to Posting places when you save</div>' : '';
+  /** After a save: a range, beat or place written for this person that the list does not have goes into Posting places. */
+  function learnFrom(d) {
+    if (!H.learn || !d || !d.range) return;
+    const hq = d.range === S.HQ;
+    H.learn('cdl', '', d.division || ui.div, { hq, range: hq ? '' : d.range, beat: hq ? '' : d.beat, kind: d.place, name: d.place && d.place !== 'Beat' ? d.placeName : '' })
+      .then(n => { if (n) { toast(n === 1 ? 'Also added to Posting places' : `Also added ${n} names to Posting places`); if (dr) drawRerender(); else render(); } })
+      .catch(e => toast('Posting places: ' + e.message));
   }
   const ICON = {
     edit: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
@@ -211,7 +228,7 @@
       ${td(['name'], `<button class="nm linkish" data-act="open" data-id="${id}">${esc(p.name)}</button>${pill(s, p)}`)}${acts}
       ${bs ? '' : td(['mode', 'agency'], `${p.mode ? esc(p.mode) : fill('mode')}${p.agency ? `<div class="sub">${esc(p.agency)}</div>` : ''}`)}${td(['date'], date, 'num')}${td(['district'], p.district ? esc(p.district) : fill('district'))}
       ${td(['range', 'beat'], `${p.range ? esc(p.range) : fill('range')}<div class="sub">${esc(p.beat)}</div>`)}
-      ${td(['place', 'placeName'], `${p.place ? esc(p.place) : fill('place')}${p.placeName ? `<div class="sub">${esc(p.placeName)}</div>` : ''}`)}
+      ${td(['place', 'placeName'], `${p.place ? esc(placeLabel(p.place)) : fill('place')}${p.placeName ? `<div class="sub">${esc(p.placeName)}</div>` : m.includes('placeName') ? ' ' + fill('placeName') : ''}`)}
       ${td(['duty', 'details'], `${p.duty ? esc(short(p.duty)) : fill('duty')}${p.duty === 'Others' ? (m.includes('details') ? '<div class="sub" style="color:var(--warn-ink)">Write the duty details</div>' : `<div class="sub">${esc(p.details)}</div>`) : ''}`)}
       ${td(['other'], (p.other || []).map(x => `<span class="tag">${esc(short(x))}</span>`).join(''))}
       ${td(['pay'], p.pay != null ? Number(p.pay).toLocaleString('en-IN') : fill('pay'), 'num', 'text-align:right')}
@@ -220,11 +237,11 @@
   // The row in edit mode: every field right in the table
   function rowEditHtml(p, ed) {
     const d = ed.d, m = S.missing(d), id = esc(p.id), mc = f => m.includes(f) ? 'miss' : '';
-    const all = S.people(ui.div, null);
-    const ranges = [...new Set(all.map(x => x.range).filter(r => r && r !== S.HQ))].sort();
-    const beats = [...new Set(all.filter(x => x.range === d.range).map(x => x.beat).filter(Boolean))].sort();
+    const all = S.people(ui.div, null), L = locs(ui.div);
+    const ranges = pick(L && L.ranges, all.map(x => x.range).filter(r => r && r !== S.HQ), d.range !== S.HQ && d.range);
+    const beats = pick(L && L.beats(d.range), all.filter(x => x.range === d.range).map(x => x.beat).filter(Boolean), d.beat);
     const at = atOf(d, ed);
-    const sel = (f, opts, ph = '— Choose —') => `<select data-r="${f}" class="${mc(f)}"><option value="">${ph}</option>${opts.map(o => `<option ${o === d[f] ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+    const sel = (f, opts, ph = '— Choose —') => `<select data-r="${f}" class="${mc(f)}"><option value="">${ph}</option>${opts.map(o => `<option value="${esc(o)}" ${o === d[f] ? 'selected' : ''}>${esc(f === 'place' ? placeLabel(o) : o)}</option>`).join('')}</select>`;
     const inp = (f, ph, extra = '') => `<input type="text" data-r="${f}" value="${esc(d[f])}" placeholder="${ph}" class="${mc(f)}" ${extra}>`;
     return `<tr data-id="${id}" class="editing">
       <td><button class="nm linkish" data-act="open" data-id="${id}" disabled>${esc(p.name)}</button>${pill(S.status(p), p)}</td>
@@ -237,7 +254,7 @@
       <td>${sel('district', S.DISTRICTS)}</td>
       <td><select data-r="at" class="${mc('range')}"><option value="">— Posted at —</option>${['Division HQ', 'Range'].map(o => `<option ${o === at ? 'selected' : ''}>${o}</option>`).join('')}</select>
         ${at === 'Range' ? `${rangeCtl(`data-r="range" class="${mc('range')}"`, ranges, d.range, ed.newRange)}${inp('beat', 'Beat (if any)', 'list="dl-rbeat"')}<datalist id="dl-rbeat">${beats.map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : ''}</td>
-      <td>${sel('place', placesOf(d.range, at))}${d.place && d.place !== 'Beat' ? inp('placeName', 'Name of the place') : ''}</td>
+      <td>${L && d.range ? placePicker(L, d, ed, 'data-r') : ''}${sel('place', placesOf(d.range, at))}${!L && d.place && d.place !== 'Beat' ? inp('placeName', 'Name of the place', 'list="dl-rplace"') + opts('dl-rplace', placeNames(L, d)) : ''}</td>
       <td>${sel('duty', S.DUTIES, '— Main duty —')}${d.duty === 'Others' ? inp('details', 'Write the actual work') : ''}</td>
       <td>${(d.other || []).map(o => `<span class="tag">${esc(short(o))}</span>`).join('')}<div class="sub">Change in the full details</div></td>
       <td class="num" style="text-align:right">${p.cadre === 'BS' ? S.BS_PAY.toLocaleString('en-IN') + '<div class="sub">fixed</div>' : `<input type="number" data-r="pay" value="${d.pay == null ? '' : esc(d.pay)}" class="${mc('pay')}" min="0" style="width:90px;text-align:right">`}</td>
@@ -246,6 +263,101 @@
   // Posted at: Division HQ is kept as the range value; "Range" waits for a range to be picked
   const atOf = (d, h) => d.range === S.HQ ? 'Division HQ' : d.range || h.at === 'Range' ? 'Range' : '';
   const placesOf = (range, at) => range === S.HQ ? S.DIV_PLACES : at === 'Range' ? S.RANGE_PLACES : S.PLACES;
+  // the division's posting places (AranyaHR · Posting places): offered in the range, beat and place fields; typing a new name still works
+  const H = window.HR_API, locs = div => H && H.places ? H.places('cdl', '', div, () => { if (dr) drawRerender(); else render(); }) : null;
+  const opts = (id, list) => `<datalist id="${id}">${list.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
+  function placeNames(L, d) {   // the beat's places first, then the rest of the range (or the Division HQ's)
+    if (!L) return [];
+    const rg = d.range === S.HQ ? '' : d.range, a = rg && d.beat ? L.places(rg, d.beat) : [];
+    return a.concat(L.places(rg, '').filter(x => !a.includes(x)));
+  }
+  // the division's own list when it has one (plus what the person already has); else what others in the division have
+  const pick = (fromList, fromPeople, current) => fromList && fromList.length ? H.merge(fromList, current ? [current] : []) : H.merge(fromPeople, []);
+  /** "Find the place": one pick fills Posted at, range, beat, place of work and the name of the place. */
+  function fillFromList(d, h, label) {
+    const L = locs(d.division || ui.div), o = L && L.option(label); if (!o) return false;
+    const fit = (k, list) => list.includes(k) ? k : 'Other';
+    if (o.kind === 'hq') Object.assign(d, { range: S.HQ, beat: '', place: 'Division office', placeName: '' });
+    else if (!o.range) Object.assign(d, { range: S.HQ, beat: '', place: o.type === 'Office' ? 'Division office' : fit(L.placeOf(o.type), S.DIV_PLACES), placeName: o.name });
+    else if (o.kind === 'range') Object.assign(d, { range: o.range, beat: '', place: 'Range office', placeName: '' });
+    else if (o.kind === 'beat') Object.assign(d, { range: o.range, beat: o.beat, place: 'Beat', placeName: '' });
+    else Object.assign(d, { range: o.range, beat: o.beat, place: o.type === 'Office' ? 'Range office' : fit(L.placeOf(o.type), S.RANGE_PLACES), placeName: o.name });
+    if (d.place === 'Range office' || d.place === 'Division office') d.placeName = d.placeName && o.type !== 'Office' ? d.placeName : o.kind === 'place' ? o.name : '';
+    h.at = d.range === S.HQ ? '' : 'Range'; h.newRange = h.newBeat = h.newPlace = false;
+    return true;
+  }
+  const findBox = (L, dis, id) => L ? `<div class="field find-place"><label>Find the place <span class="faint">— type a few letters, then pick</span></label>
+    <input type="search" data-find="${id}" list="dl-find-${id}" placeholder="e.g. Dobanki, Sukna Range HQ, Division HQ" autocomplete="off" ${dis}>${opts('dl-find-' + id, L.options())}
+    <div class="faint find-hint">Fills Posted at, range, beat and place below. A place not in the list can still be written in by hand.</div></div>` : '';
+  /* Place: after the range and beat, every place right there (in the beat, else at the Range HQ, else at the Division HQ), "at the beat
+     itself", or a new place. Picking one fills the place of work from its kind; a new place asks for its kind. */
+  const atKind = d => d.range === S.HQ ? 'Division office' : d.beat ? 'Beat' : 'Range office';
+  const atLabel = d => d.range === S.HQ ? 'Division office' : d.beat ? 'Beat office' : 'Range office';
+  // "Beat" as a place of work is the beat office (kept as "Beat" in the sheet)
+  const placeLabel = k => k === 'Beat' ? 'Beat office' : k;
+  const whereLabel = d => d.range === S.HQ ? 'at the Division HQ' : d.beat ? 'in ' + d.beat : 'at the Range HQ of ' + d.range;
+  const choices = (L, d) => L ? L.at(d.range === S.HQ ? '' : d.range, d.range === S.HQ ? '' : d.beat) : [];
+  function placePicker(L, d, h, attr, dis = '') {
+    if (h.newPlace) return `<input type="text" ${attr}="placeName" value="${esc(d.placeName)}" placeholder="Name of the new place" autocomplete="off" ${dis}>
+      <button type="button" class="linkish pl-back" data-pickback="1">← back to the list</button>`;
+    const list = choices(L, d), same = x => String(x).toLowerCase() === String(d.placeName || '').toLowerCase();
+    const cur = d.placeName && !list.some(x => same(x.name)) ? [{ name: d.placeName, type: '', own: true }] : [];
+    const v = d.placeName ? 'p:' + d.placeName : d.place === atKind(d) ? '__at' : '';
+    return `<select ${attr}="pick" ${dis}><option value="">— Choose the place —</option><option value="__at" ${v === '__at' ? 'selected' : ''}>${atLabel(d)}</option>
+      ${list.concat(cur).map(x => `<option value="p:${esc(x.name)}" ${v === 'p:' + x.name || (x.own && d.placeName) && v === 'p:' + x.name ? 'selected' : ''}>${esc(x.name)}${x.type ? ' — ' + esc(x.type) : x.own ? ' — as written now' : ''}</option>`).join('')}
+      <option value="__new">＋ Add a new place ${esc(whereLabel(d))}…</option></select>`;
+  }
+  function applyPick(d, h, v) {
+    if (v === '__at') Object.assign(d, { place: atKind(d), placeName: '' });
+    else if (v === '__new') { h.newPlace = true; d.placeName = ''; if (['Beat', 'Range office', 'Division office'].includes(d.place)) d.place = ''; return; }
+    else if (v.indexOf('p:') === 0) { d.placeName = v.slice(2); d.place = ''; kindFromList(d); if (!d.place) d.place = 'Other'; }
+    else Object.assign(d, { place: '', placeName: '' });
+    h.newPlace = false;
+  }
+  /* ---- "Posted at" (locpick.js, the dropdowns): Posted at → Beat → Place, each with "＋ Add …"; Place of work follows ---- */
+  /** The person's range, beat, place of work and place name → the picker's value. */
+  function lpValue(d, L) {
+    const hit = d.placeName && L.place(d.range === S.HQ ? '' : d.range, d.placeName), type = hit ? hit.type : '';
+    if (d.range === S.HQ) return { at: 'hq', range: '', beat: '', name: ['Division office', ''].includes(d.place) ? '' : d.placeName, type };
+    if (!d.range) return { at: '', range: '', beat: '', name: '', type: '' };
+    if (d.beat) return d.placeName && d.place !== 'Beat' ? { at: 'place', range: d.range, beat: d.beat, name: d.placeName, type } : d.place === 'Beat' ? { at: 'beatoffice', range: d.range, beat: d.beat, name: '', type: '' } : { at: '', range: d.range, beat: d.beat, name: '', type: '' };
+    if (d.placeName && d.place !== 'Range office') return { at: 'place', range: d.range, beat: '', name: d.placeName, type };
+    return d.place === 'Range office' ? { at: 'rangehq', range: d.range, beat: '', name: '', type: '' } : { at: '', range: d.range, beat: '', name: '', type: '' };
+  }
+  /** A pick → the person's fields: Place of work from the kind of place (a tower is a Watch tower; an office is the Range or Division office). */
+  function lpApply(d, h, v, L) {
+    const kind = (type, hq) => type === 'Office' ? (hq ? 'Division office' : 'Range office') : ((k, ok) => ok.includes(k) ? k : 'Other')(L.placeOf(type), hq ? S.DIV_PLACES : S.RANGE_PLACES);
+    if (v.at === 'hq') Object.assign(d, { range: S.HQ, beat: '', place: v.name ? kind(v.type, true) : 'Division office', placeName: v.name || '' });
+    else if (v.at === 'rangehq') Object.assign(d, { range: v.range, beat: '', place: 'Range office', placeName: '' });
+    else if (v.at === 'beatoffice') Object.assign(d, { range: v.range, beat: v.beat, place: 'Beat', placeName: '' });
+    else if (v.at === 'place') Object.assign(d, { range: v.range, beat: v.beat, place: v.type ? kind(v.type, false) : d.place || 'Other', placeName: v.name });
+    else Object.assign(d, { range: v.range, beat: v.beat, place: '', placeName: '' });
+    h.at = d.range === S.HQ ? '' : d.range ? 'Range' : '';
+  }
+  function mountLp() {
+    const box = $('#lpBox', drawer); if (!box || !dr) return;
+    const d = dr.draft, L = locs(d.division); if (!L) return;
+    const p = d.id ? S.find(dr.id) : null, lock = S.locked(d.division, d.cadre) || (p && p.state === 'remove-pending') || !canEdit(d.division);
+    dr.lpst = dr.lpst || { step: '', q: '' };
+    const v = lpValue(d, L);
+    window.HR_LOCPICK.mountSelects(box, { L, value: v, st: dr.lpst, dis: lock ? 'disabled' : '', missing: false, kind: window.HR_LOCPICK.done(v) ? placeLabel(d.place) : '',
+      mod: 'cdl', circle: '', division: d.division, toast,
+      pick: nv => { lpApply(d, dr, nv, locs(d.division)); drawRerender(); }, redraw: () => drawRerender(), added: () => {} });
+  }
+  /** A new beat or range: the place starts again from "at the beat itself". */
+  function placeReset(d, h, rangeChanged) {
+    const L = locs(d.division || ui.div);
+    if (rangeChanged && d.beat && (!L || !H.inList(L.beats(d.range), d.beat))) d.beat = '';   // a beat of another range goes
+    h.newPlace = false; h.newBeat = h.newBeat && !rangeChanged; d.placeName = ''; d.place = d.range && d.range !== S.HQ ? atKind(d) : d.place;
+  }
+  /** A place picked from the list sets its kind ("Dobanki Watch Tower" → Watch tower). */
+  function kindFromList(d) {
+    const L = locs(d.division || ui.div), x = L && d.placeName && L.place(d.range === S.HQ ? '' : d.range, d.placeName);
+    if (x) {
+      const k = x.type === 'Office' ? (d.range === S.HQ ? 'Division office' : 'Range office') : L.placeOf(x.type);
+      if (placesOf(d.range, d.range === S.HQ ? 'Division HQ' : 'Range').includes(k)) d.place = k;
+    }
+  }
   function setAt(d, h, v) {
     if (v === 'Division HQ') { d.range = S.HQ; d.beat = ''; h.at = ''; }
     else { if (d.range === S.HQ) d.range = ''; h.at = v; }
@@ -257,12 +369,12 @@
     else if (f === 'date') { const x = v.trim(); d._dateRaw = x; d.date = DATE_OK.test(x) ? x : ''; }
     else if (f === 'pay') d.pay = v === '' ? null : Number(v);
     else if (f === 'duty') { d.duty = v; d.other = (d.other || []).filter(o => o !== v); }
-    else d[f] = v;
+    else { d[f] = v; if (f === 'placeName') kindFromList(d); }
   }
   function rowVerifyState() {
     const b = $('tr.editing [data-act=r-verify]'); if (b) b.disabled = !canVerify(S.find(ui.edit.id), ui.edit.d);
   }
-  const FIELDS = ['name', 'mode', 'agency', 'date', 'district', 'range', 'beat', 'place', 'placeName', 'duty', 'other', 'details', 'pay', 'remarks'];
+  const FIELDS = ['name', 'hrms', 'mode', 'agency', 'date', 'district', 'range', 'beat', 'place', 'placeName', 'duty', 'other', 'details', 'pay', 'remarks'];
   const REMARK_HINT = 'Add if you want to add anything here, otherwise leave it blank';
   function saveRow(thenVerify) {
     const ed = ui.edit, d = ed.d, id = ed.id;
@@ -273,6 +385,7 @@
     if (ch.place === 'Beat' || !ch.place) ch.placeName = '';
     if (ch.range) ch.range = ch.range.trim();
     const n = S.update(id, ch); ui.edit = null; ui.keep.add(id);
+    learnFrom(Object.assign({ division: ui.div }, ch));
     if (thenVerify) { verifyOne(id); return; }
     render(); toast(n ? 'Saved' : 'No changes');
     if (S.status(S.find(id)) === 'ready') askVerify(id);
@@ -303,7 +416,8 @@
   }
   function closeDrawer() { dr = null; drawer.classList.remove('on'); scrim.classList.remove('on'); drawer.setAttribute('aria-hidden', 'true'); }
 
-  function drawRender() {
+  function drawRender() { drawRender0(); mountLp(); }
+  function drawRender0() {
     const d = dr.draft, p = dr.id ? S.find(dr.id) : null, s = p ? S.status(Object.assign({}, p, d, { ver: p.ver })) : 'missing';
     const bs = d.cadre === 'BS', certified = S.locked(d.division, d.cadre);
     const lock = certified || (p && p.state === 'remove-pending') || !canEdit(d.division);
@@ -313,14 +427,14 @@
     const i = dr.list.indexOf(dr.id);
     const yearOnly = /^\d{4}$/.test(d.date || '');
     const isoDate = /^(\d{2})-(\d{2})-(\d{4})$/.exec(d.date || '');
-    const ranges = [...new Set(S.people(d.division, null).map(x => x.range).filter(r => r && r !== S.HQ))].sort();
+    const L = locs(d.division), ranges = pick(L && L.ranges, S.people(d.division, null).map(x => x.range).filter(r => r && r !== S.HQ), d.range !== S.HQ && d.range);
     const at = atOf(d, dr), o = p && S.original(p.id), chg = p && ui.track ? S.changed(Object.assign({}, p, d)) : [];
     const was = f => chg.includes(f) ? `<div class="was">Was: ${esc(S.show(f, o[f]) || '(blank)')}</div>` : '';
-    const beats = [...new Set(S.people(d.division, null).filter(x => x.range === d.range).map(x => x.beat).filter(Boolean))].sort();
+    const beats = pick(L && L.beats(d.range), S.people(d.division, null).filter(x => x.range === d.range).map(x => x.beat).filter(Boolean), d.beat);
     const sim = !p ? S.similar(d.division, d.name, d.cadre) : [];
     const field = (f, inner, extra = '') => `<div class="field ${miss(f)}"><label>${S.LABEL[f]}${req(f)}</label>${inner}${extra}${was(f)}</div>`;
     const text = (f, list) => `<input type="text" data-f="${f}" value="${esc(d[f])}" ${dis} ${list ? `list="dl-${f}"` : ''}>${list ? `<datalist id="dl-${f}">${list.map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : ''}`;
-    const sel = (f, opts) => `<select data-f="${f}" ${dis}><option value="">— Choose —</option>${opts.map(o => `<option ${o === d[f] ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+    const sel = (f, opts) => `<select data-f="${f}" ${dis}><option value="">— Choose —</option>${opts.map(o => `<option value="${esc(o)}" ${o === d[f] ? 'selected' : ''}>${esc(f === 'place' ? placeLabel(o) : o)}</option>`).join('')}</select>`;
 
     drawer.innerHTML = `
       <div class="dr-head"><div style="flex:1;min-width:0"><h2>${p ? esc(p.name) : 'Add ' + NAMES[d.cadre][3]}</h2>
@@ -337,6 +451,7 @@
 
         <div class="sec"><h3>Person</h3>
           ${field('name', text('name'), sim.length ? `<div class="sim banner warn">Already in this division? ${sim.slice(0, 4).map(x => `<b>${esc(x.name)}</b> (${esc(x.range)}${x.beat ? ', ' + esc(x.beat) : ''}, ${esc(x.date || 'date not known')})`).join('; ')}</div>` : '')}
+          ${field('hrms', text('hrms'))}
           ${bs ? '' : `<div class="field ${miss('mode')}"><span class="lab">${S.LABEL.mode}${req('mode')}</span><div class="seg">${S.MODES.map(o => `<button type="button" data-set="mode" data-v="${o}" class="${d.mode === o ? 'on' : ''}" ${dis}>${o}</button>`).join('')}</div>${was('mode')}</div>
           ${d.mode === 'Through agency' ? field('agency', text('agency')) : ''}`}
           <div class="field ${miss('date')}"><label>${S.LABEL.date}${req('date')}</label>
@@ -346,9 +461,16 @@
 
         <div class="sec"><h3>Place of work</h3>
           ${field('district', sel('district', S.DISTRICTS))}
+          ${L ? `<div class="field lp-field ${miss('range') || miss('place')}"><span class="lab">Posted at${req('range')} <span class="faint">— range, beat and place</span></span>
+            <div id="lpBox"></div>${was('range')}${was('beat')}${was('placeName')}</div>` : `          ${findBox(L, dis, 'dr')}
           <div class="field ${miss('range')}"><span class="lab">Posted at${req('range')}</span><div class="seg">${['Division HQ', 'Range'].map(x => `<button type="button" data-act="at" data-v="${x}" class="${at === x ? 'on' : ''}" ${dis}>${x}</button>`).join('')}</div>${at !== 'Range' ? was('range') : ''}</div>
-          ${at === 'Range' ? `<div class="two">${field('range', rangeCtl('data-f="range"', ranges, d.range, dr.newRange, dis))}${field('beat', text('beat', beats))}</div>` : ''}
-          ${at ? `<div class="two">${field('place', sel('place', placesOf(d.range, at)))}${d.place && d.place !== 'Beat' ? field('placeName', text('placeName')) : ''}</div>` : ''}
+          ${at === 'Range' ? `<div class="two">${field('range', rangeCtl('data-f="range"', ranges, d.range, dr.newRange, dis), newNote(L, L && L.ranges, d.range && L ? L.canon(d.range) : ''))}
+            ${field('beat', L ? listCtl('beat', L.beats(d.range), d.beat, dr.newBeat, '— No beat (Range Office) —', '＋ Add a new beat…', 'Name of the new beat', dis) : text('beat', beats), newNote(L, L && L.beats(d.range), d.beat))}</div>` : ''}
+          ${at && L && d.range ? `<div class="field place-pick ${miss('placeName')}"><label>Place <span class="faint">— ${esc(whereLabel(d))}</span></label>
+            ${placePicker(L, d, dr, 'data-f', dis)}${dr.newPlace ? newNote(L, [], d.placeName || ' ') : ''}</div>` : ''}
+          ${at ? `<div class="two">${field('place', sel('place', placesOf(d.range, at)), L && d.placeName && !dr.newPlace ? '<div class="faint autofill">Filled from the place chosen above; change it if it is not right.</div>' : dr.newPlace ? '<div class="faint autofill">What kind of place is the new one?</div>' : '')}
+            ${!L && d.place && d.place !== 'Beat' ? field('placeName', text('placeName', placeNames(L, d))) : ''}</div>` : ''}
+`}
         </div>
 
         <div class="sec duty-sec"><h3>Nature of duty</h3>
@@ -396,6 +518,7 @@
   function saveDrawer(andConfirm) {
     ui.keep.add(dr.id);
     const n = S.update(dr.id, changes());
+    learnFrom(Object.assign({}, dr.draft));
     let msg = n ? 'Saved' : 'No changes';
     if (andConfirm && !S.find(dr.id).ver) { const r = S.confirm([dr.id]); msg = r.done ? 'Verified' : 'Saved — fill the missing fields to verify'; }
     toast(msg);
@@ -411,7 +534,7 @@
   function help() {
     openModal(`<h2>How it works</h2><p class="muted">Each division checks its DLs / CDLs and enters its Ban Sahayaks. The DL / CDL list is already filled from the July 2026 returns; Ban Sahayaks are added by the division (pay is fixed at Rs 12,000).</p>
       <ol><li><b>Pick your division, then a range.</b></li>
-      <li><b>Orange means missing.</b> Press <b>Edit</b> on the row, fill it right in the table, then <b>Save</b>. Click a name to see all the details.</li>
+      <li><b>Orange means missing.</b> Press <b>✎</b> or the name to open the form, fill it, then <b>Save</b>.</li>
       <li><b>Verify.</b> Press <b>Verify</b> on the row. It works only when everything is filled. A range not in the list can be added with “+ New range”.</li>
       <li><b>Someone no longer working?</b> Open them and “Mark as not working”; the admin approves it. <b>A DL / CDL missing?</b> “Add a person”; the admin approves it too. Ban Sahayaks you add count straight away.</li>
       <li><b>Track changes</b> (DL / CDL tab) colours every cell changed from the return.</li>
@@ -612,10 +735,9 @@
       case 'cadre': if (ui.cadre !== t.dataset.v) { ui.cadre = t.dataset.v; remember(CKEY, ui.cadre); Object.assign(ui, { filter: 'all', range: '', q: '', edit: null, keep: new Set() }); render(); } break;
       case 'filter': ui.filter = t.dataset.v; ui.edit = null; ui.keep.clear(); render(); break;
       case 'hide-steps': e.preventDefault(); ui.steps = false; try { localStorage.setItem('cdl-steps', 'off'); } catch (x) { /* fine */ } render(); break;
-      case 'r-edit': {
+      case 'r-edit': {   // the pencil opens the full form (the pop-up), as clicking the name does
         if (ui.edit && ui.edit.id !== id) { toast('Save or cancel the row you are editing first'); break; }
-        const p = S.find(id); ui.edit = { id, d: JSON.parse(JSON.stringify(p)), newRange: false }; ui.keep.add(id); render();
-        const f = $(`tr[data-id="${CSS.escape(id)}"] [data-r]`); f && f.focus(); break;
+        ui.edit = null; ui.keep.add(id); openPerson(id); break;
       }
       case 'r-cancel': ui.edit = null; render(); break;
       case 'r-save': saveRow(false); break;
@@ -623,7 +745,7 @@
       case 'av-yes': { const vid = t.dataset.id; closeModal(); verifyOne(vid); if (dr && dr.id === vid) openPerson(vid, dr.list); break; }
       case 'confirm-ready': { const ids = visible().filter(p => S.status(p) === 'ready').map(p => p.id); ids.forEach(x => ui.keep.add(x)); const r = S.confirm(ids); toast(`${r.done} verified`); render(); break; }
       case 'open': if (!(ui.edit && ui.edit.id === id)) openPerson(id); break;
-      case 'range-new': dr.newRange = true; dr.draft.range = ''; drawRerender(); { const n = $('[data-f=range]', drawer); n && n.focus(); } break;
+      case 'range-new': dr.newRange = true; dr.at = 'Range'; dr.draft.range = ''; drawRerender(); { const n = $('[data-f=range]', drawer); n && n.focus(); } break;
       case 'add': openNew(); break;
       case 'certify': certifyModal(); break;
       case 'cert-ok': {
@@ -646,9 +768,9 @@
       case 'flag-dup': S.resolveFlag(dr.id, true); toast('Sent to the admin for removal'); render(); openPerson(dr.id, dr.list); break;
       case 'add-save': {
         const d = dr.draft; if (d.name.trim().length < 3) break;
-        const p = S.addPerson({ cadre: d.cadre, circle: d.circle, division: d.division, name: d.name.trim(), mode: d.mode, agency: d.mode === 'Through agency' ? d.agency : '', date: d.date, district: d.district,
+        const p = S.addPerson({ cadre: d.cadre, circle: d.circle, division: d.division, name: d.name.trim(), hrms: (d.hrms || '').trim(), mode: d.mode, agency: d.mode === 'Through agency' ? d.agency : '', date: d.date, district: d.district,
           range: d.range, beat: d.beat, place: d.place, placeName: d.place && d.place !== 'Beat' ? d.placeName : '', duty: d.duty, other: d.other, details: d.details, remarks: (d.remarks || '').trim(), pay: d.pay === '' || d.pay == null ? null : Number(d.pay) });
-        ui.keep.add(p.id);
+        ui.keep.add(p.id); learnFrom(Object.assign({}, d));
         if (d.cadre === 'CDL') { toast('Added. The admin will approve it.'); render(); openPerson(p.id, [p.id]); break; }
         toast(`${p.name} added`); render();
         if (t.dataset.v === 'next') openNew(); else { openPerson(p.id, [p.id]); if (S.status(p) === 'ready') askVerify(p.id); }
@@ -663,17 +785,30 @@
   modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (modal.classList.contains('on')) closeModal(); else if (dr) closeDrawer(); } });
 
+  document.addEventListener('click', e => {
+    if (!e.target.closest('[data-pickback]')) return;
+    if (dr && drawer.contains(e.target)) { dr.newPlace = false; drawRerender(); } else if (ui.edit) { ui.edit.newPlace = false; render(); }
+  });
   document.addEventListener('change', e => {
     const t = e.target, a = t.dataset.act;
+    if (t.dataset.find && dr) { if (fillFromList(dr.draft, dr, t.value)) { drawRerender(); toast('Filled from ' + t.value.split(' — ')[0]); } return; }
     if (a === 'track') { ui.track = t.checked; remember('cdl-track', ui.track ? 'on' : 'off'); if (!ui.track && ui.filter === 'changed') ui.filter = 'all'; render(); return; }
     if (a === 'range') { ui.range = t.value; ui.edit = null; ui.keep.clear(); render(); return; }
     if (ui.edit && t.dataset.r) {   // selects change what the row shows; typed fields are read on input
-      if (t.dataset.r === 'range' && t.value === '__new') { ui.edit.newRange = true; ui.edit.d.range = ''; render(); const n = $('tr.editing [data-r=range]'); n && n.focus(); return; }
-      readRow(t); if (t.tagName === 'SELECT') render(); return;
+      if (t.dataset.r === 'range' && t.value === '__new') { ui.edit.newRange = true; ui.edit.at = 'Range'; ui.edit.d.range = ''; render(); const n = $('tr.editing [data-r=range]'); n && n.focus(); return; }
+      if (t.dataset.r === 'pick') { applyPick(ui.edit.d, ui.edit, t.value); render(); if (ui.edit.newPlace) { const n = $('tr.editing [data-r=placeName]'); n && n.focus(); } return; }
+      if (t.dataset.r === 'range' || t.dataset.r === 'beat') { readRow(t); placeReset(ui.edit.d, ui.edit, t.dataset.r === 'range'); render(); return; }
+      readRow(t); if (t.tagName === 'SELECT' || t.dataset.r === 'placeName') render(); return;
     }
     if (dr && t.dataset.f) {
-      if (t.dataset.f === 'range' && t.value === '__new') { dr.newRange = true; dr.draft.range = ''; drawRerender(); const n = $('[data-f=range]', drawer); n && n.focus(); return; }
-      readField(t); if (t.tagName === 'SELECT' || t.type === 'checkbox') drawRerender();
+      if (t.dataset.f === 'range' && t.value === '__new') { dr.newRange = true; dr.at = 'Range'; dr.draft.range = ''; drawRerender(); const n = $('[data-f=range]', drawer); n && n.focus(); return; }
+      if ((t.dataset.f === 'beat' || t.dataset.f === 'placeName') && t.value === '__new') {
+        dr[t.dataset.f === 'beat' ? 'newBeat' : 'newPlace'] = true; dr.draft[t.dataset.f] = ''; drawRerender(); const n = $(`[data-f=${t.dataset.f}]`, drawer); n && n.focus(); return;
+      }
+      if (t.dataset.f === 'pick') { applyPick(dr.draft, dr, t.value); drawRerender(); if (dr.newPlace) { const n = $('[data-f=placeName]', drawer); n && n.focus(); } return; }
+      if (t.dataset.f === 'range') { dr.newBeat = false; readField(t); placeReset(dr.draft, dr, true); drawRerender(); return; }
+      if (t.dataset.f === 'beat') { readField(t); placeReset(dr.draft, dr); drawRerender(); return; }
+      readField(t); if (t.tagName === 'SELECT' || t.type === 'checkbox' || t.dataset.f === 'placeName') drawRerender();
     }
   });
   document.addEventListener('input', e => {
@@ -693,7 +828,7 @@
     if (f === 'isodate') { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); d.date = m ? `${m[3]}-${m[2]}-${m[1]}` : ''; }
     else if (f === 'year') d.date = /^\d{4}$/.test(v) ? v : '';
     else if (f === 'pay') d.pay = v === '' ? null : Number(v);
-    else d[f] = v;
+    else { d[f] = v; if (f === 'placeName') kindFromList(d); }
   }
 
   render();

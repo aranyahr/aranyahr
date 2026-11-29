@@ -5,7 +5,7 @@
     sunken: '#f1f0ee', primary: '#0b66c3', green: '#1d6b31', greenSoft: '#dff3e2', violet: '#51308f', violetSoft: '#efe6fb',
     orange: '#8a4510', orangeTint: '#fdf1e5', mainsSoft: '#dfeafb', mainsInk: '#1f4f9e', ifosSoft: '#dcefea', ifosInk: '#155e4d' };
   const STATUS = { verified: ['All details verified', C.green, C.greenSoft], partial: ['Posting and home district verified', C.mainsInk, C.mainsSoft], pending: ['Awaiting approval', C.violet, C.violetSoft],
-    unverified: ['Not verified', C.subtle, C.sunken] };
+    unverified: ['Not verified', C.subtle, C.sunken], removed: ['Removed from cadre', '#b42318', '#fde2e1'] };
   const AVATAR = { FR: [C.mainsSoft, C.mainsInk], DFR: [C.ifosSoft, C.ifosInk], FG: [C.sunken, C.ink] };
 
   let emblem = null;

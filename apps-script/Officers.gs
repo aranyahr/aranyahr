@@ -27,6 +27,7 @@ const LOG_HEADERS = ['Change ID', 'Submission ID', 'Submitted On', 'Submitted By
   'Field', 'Old Value', 'New Value', 'Status', 'Reviewed On', 'Review Note'];
 const VERIFIED = 'Verified - All correct';
 const VERIFIED_POSTING = 'Verified - Posting and home district';   // only the posting section checked
+const REMOVED = 'Removed from cadre';   // no longer in the WB FR / DFR / FG cadre (promoted, retired, deceased…): no required fields
 // Fields that must be filled before an officer can be verified (only those the cadre has).
 const REQUIRED = ['Present Range / Office', 'District in which Range lies', 'Division', 'Home District', 'Division Date', 'Since when in this Range'];
 // A charge or posting field that is filled needs its date too ("No", "Nil", "-" count as empty).
@@ -35,7 +36,8 @@ const PAIRS = [['Additional Charge of Range', 'Since when in A/charge'], ["In ch
   ['Present Beat', 'Since when in this Beat']];
 const NONE_ = /^(no|none|nil|na|n\/a|-|–)?$/i;
 function missingFor_(d) {
-  const has = f => Object.prototype.hasOwnProperty.call(d, f), blank = f => !String(d[f] || '').trim();
+  if (d['Verification'] === REMOVED) return [];
+  const has = f => Object.prototype.hasOwnProperty.call(d, f), blank = f => /^[\s\-–—_.,\/\\*#~=+:;|`'\"?]*$/.test(String(d[f] || ''));   // "-", "--", "---" are blank
   const out = REQUIRED.filter(f => has(f) && blank(f));
   PAIRS.forEach(([a, b]) => { if (has(a) && has(b) && !NONE_.test(String(d[a] || '').trim()) && blank(b)) out.push(b); });
   return out;
@@ -139,6 +141,7 @@ function statusOf_(r, pendingIds) {
   if (pendingIds[r[CONFIG.KEY]]) return 'pending';
   if (r['Verification'] === VERIFIED || r['Verification'] === 'Corrected') return 'verified';
   if (r['Verification'] === VERIFIED_POSTING) return 'partial';
+  if (r['Verification'] === REMOVED) return 'removed';
   return 'unverified';
 }
 
@@ -215,7 +218,7 @@ function search_(body) {
   const code = body.cadre; cadre_(code);
   const q = String(body.q || '').toLowerCase().replace(/\s+/g, ' ').trim();
   if (q.length < 3) throw new Error('Type at least 3 letters or digits.');
-  const meta = getMeta_(), keys = Object.keys(meta.counts).filter(k => meta.counts[k].total).map(k => 'div|' + k);
+  const meta = getMeta_(), keys = Object.keys(meta.counts).filter(k => hasOfficers_(meta.counts[k])).map(k => 'div|' + k);
   const got = CacheService.getScriptCache().getAll(keys);
   const divs = Object.keys(got).length < keys.length ? buildAll_().divs : keys.reduce((a, k) => (a[k] = ungz_(got[k]), a), {});
   const toks = q.split(' '), out = [];
@@ -231,16 +234,18 @@ function search_(body) {
 }
 
 function countsOf_(d) {
-  const c = { total: 0, verified: 0, partial: 0, pending: 0 };
-  d.officers.forEach(o => { if (o.incoming) return; c.total++; if (c[o.status] != null) c[o.status]++; });
+  // officers removed from the cadre are counted apart and left out of the total
+  const c = { total: 0, verified: 0, partial: 0, pending: 0, removed: 0 };
+  d.officers.forEach(o => { if (o.incoming) return; if (o.status === 'removed' || (o.pending || []).some(p => p.field === 'Verification' && p.value === REMOVED)) { c.removed++; return; } c.total++; if (c[o.status] != null) c[o.status]++; });
   return c;
 }
+const hasOfficers_ = c => !!(c && (c.total || c.removed));
 function getMeta_() { return cget_('meta') || buildAll_().meta; }
 function getSchema_() { return cget_('schema') || buildAll_().schema; }
 function getDiv_(circle, division) {
   const k = divKey_(circle, division), meta = getMeta_();
   const known = meta.counts[circle + '|' + division];
-  if (!known || !known.total) return { officers: [] };
+  if (!hasOfficers_(known)) return { officers: [] };
   return cget_(k) || buildAll_().divs[k] || { officers: [] };
 }
 /** After a write: store the patched division and its new counts. */
@@ -292,6 +297,7 @@ function verify_(body, user) {
     mayEdit_(user, rec);
     if (posting && (rec['Verification'] === VERIFIED || rec['Verification'] === 'Corrected'))
       return { level: 'all', unchanged: true, verification: rec['Verification'], verifiedBy: rec['Last Updated By'], verifiedOn: rec['Last Updated On'] };
+    if (rec['Verification'] === REMOVED) throw new Error('This officer has been removed from the cadre. Restore them first.');
     const miss = missingFor_(rec);
     if (miss.length) throw new Error('Fill these before verifying: ' + miss.join(', ') + '.');
     if (posting) listValue_('Verification', VERIFIED_POSTING);
@@ -354,8 +360,9 @@ function submit_(body, user) {
     // "Corrected" counts as verified, so it is kept only when the corrected record has every required field
     const merged = Object.assign({}, rec); rows.forEach(r => merged[r[13]] = r[15]);
     const incomplete = missingFor_(merged).length > 0;
-    if (incomplete) rows.splice(0, rows.length, ...rows.filter(r => r[13] !== 'Verification'));
+    if (incomplete) rows.splice(0, rows.length, ...rows.filter(r => !(r[13] === 'Verification' && r[15] === 'Corrected')));
     if (!rows.length) throw new Error('Nothing was changed.');
+    if (rows.some(r => r[13] === 'Verification' && r[15] === REMOVED)) listValue_('Verification', REMOVED);
     const chg = f => rows.some(r => r[13] === f);
     if (chg('Division') && !chg('Division Date')) throw new Error('This is a transfer: enter the date of joining the new division (Division date).');
     if (chg('Circle') && !chg('Circle Date')) throw new Error('This is a transfer to another circle: enter the date of joining the new circle (Circle date).');
@@ -481,7 +488,7 @@ function adminQueue_(body) {
 /** Current sheet values for the conflict check, taken from the cache (the sheet is checked again when approving). */
 function cachedIndex_() {
   const meta = cget_('meta'); if (!meta) return null;
-  const keys = Object.keys(meta.counts).filter(k => meta.counts[k].total).map(k => 'div|' + k);
+  const keys = Object.keys(meta.counts).filter(k => hasOfficers_(meta.counts[k])).map(k => 'div|' + k);
   const got = CacheService.getScriptCache().getAll(keys);
   if (Object.keys(got).length < keys.length) return null;
   const idx = {};
@@ -551,7 +558,7 @@ function adminDecide_(body, user) {
         if (!rec) throw new Error('Officer not found ' + l['Employee ID']);
         const cur = rec[l['Field']], isVer = l['Field'] === 'Verification';
         // nothing to write: the sheet already has this value, or the officer is already fully verified
-        if (cur === l['New Value'] || (isVer && (cur === VERIFIED || cur === 'Corrected'))) {
+        if (cur === l['New Value'] || (isVer && l['New Value'] === 'Corrected' && (cur === VERIFIED || cur === 'Corrected'))) {
           mark(l, 'Approved', 'No change needed: the sheet already had this');
           touch(code, l['Employee ID']); res.applied++; return;
         }
@@ -585,7 +592,7 @@ function adminDecide_(body, user) {
  * instead of re-reading every sheet (that full rebuild is what made approvals slow). */
 function refreshOfficers_(touched, masters, log) {
   const meta = cget_('meta'); if (!meta) { buildAll_(); return; }
-  const keys = Object.keys(meta.counts).filter(k => meta.counts[k].total).map(k => 'div|' + k);
+  const keys = Object.keys(meta.counts).filter(k => hasOfficers_(meta.counts[k])).map(k => 'div|' + k);
   const got = CacheService.getScriptCache().getAll(keys);
   if (Object.keys(got).length < keys.length) { buildAll_(); return; }
   const divs = {}; keys.forEach(k => divs[k] = ungz_(got[k]));
@@ -626,7 +633,7 @@ function refreshOfficers_(touched, masters, log) {
 function adminData_(body) {
   const code = body.cadre; cadre_(code);
   const meta = getMeta_(), schema = getSchema_();
-  const keys = Object.keys(meta.counts).filter(k => meta.counts[k].total).map(k => 'div|' + k);
+  const keys = Object.keys(meta.counts).filter(k => hasOfficers_(meta.counts[k])).map(k => 'div|' + k);
   const got = CacheService.getScriptCache().getAll(keys);
   let divs = {};
   if (Object.keys(got).length < keys.length) divs = buildAll_().divs;
@@ -660,7 +667,7 @@ function keepWarm() {
 /** Run once from the editor to authorise and check the sheet. */
 function setup() {
   Logger.log('Sheet: ' + ss_().getName());
-  readLists_(); logSheet_(); listValue_('Verification', VERIFIED_POSTING);
+  readLists_(); logSheet_(); listValue_('Verification', VERIFIED_POSTING); listValue_('Verification', REMOVED);
   listValue_('Deceased/Retired/Absconding etc', 'Promoted'); statusValidation_();
   const all = buildAll_(); Logger.log('Cache ready: ' + Object.keys(all.divs).length + ' divisions');
   Object.keys(CADRES).forEach(c => Logger.log(c + ': ' + readSheet_(c).rows.length + ' officers'));
@@ -675,13 +682,21 @@ function allDivs_() {
   const divs = {}; keys.forEach(k => divs[k] = ungz_(got[k])); return divs;
 }
 function people_(circle, division) {
-  return getDiv_(circle, division).officers.filter(o => !o.incoming).map(o => ({ cadre: o.cadre, id: o.id, name: o.data['Name'] || '',
-    desig: o.data['Designation'] || '', range: o.data['Present Range / Office'] || '', place: o.data['Present Beat'] || '', status: o.status }));
+  // officers removed from the cadre are not on the AranyaHR home page or in its counts (as UPMC2 leaves them out of its totals)
+  return getDiv_(circle, division).officers.filter(o => !o.incoming && o.status !== 'removed').map(o => ({ cadre: o.cadre, id: o.id, name: o.data['Name'] || '',
+    desig: o.data['Designation'] || '', range: o.data['Present Range / Office'] || '', place: o.data['Present Beat'] || '', status: o.status,
+    beat: o.data['Present Beat'] || '', spot: o.data['Camp / Checkpost (if any)'] || '' }));   // beat, spot: for the Explorer
+}
+/** One officer, every filled column, for the Explorer's profile panel. */
+function profile_(circle, division, id) {
+  const o = getDiv_(circle, division).officers.find(x => !x.incoming && String(x.id) === String(id) && x.status !== 'removed');
+  if (!o) return null;
+  return { name: o.data['Name'] || '', fields: Object.keys(o.data).filter(k => !/^(Circle|Division|Name|_.*)$/.test(k)).map(k => [k, o.data[k]]), status: o.status };
 }
 function counts_() {
   const divs = allDivs_(), out = {};
   Object.keys(divs).forEach(k => divs[k].officers.forEach(o => {
-    if (o.incoming) return;
+    if (o.incoming || o.status === 'removed') return;
     const c = o.data['Circle'], d = o.data['Division'], key = c + '|' + d + '|' + o.cadre;
     const x = out[key] = out[key] || countRow_(c, d, o.cadre);
     x.total++; x[{ verified: 'done', partial: 'mid', pending: 'wait' }[o.status] || 'todo']++;
@@ -698,6 +713,6 @@ return {
     adminSummary: body => adminSummary_(body), adminChanges: body => adminChanges_(body), adminQueue: adminQueue_, adminDecide: adminDecide_, adminRefresh: adminRefresh_, adminData: adminData_ },
   admin: ['adminSummary', 'adminChanges', 'adminQueue', 'adminDecide', 'adminRefresh', 'adminData'],
   writes: ['verify', 'submit', 'addOfficer'],
-  people: people_, counts: counts_, divisions: divisions_, setup, warm: keepWarm,
+  people: people_, profile: profile_, counts: counts_, divisions: divisions_, setup, warm: keepWarm,
 };
 })();

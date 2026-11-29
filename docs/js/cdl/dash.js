@@ -96,14 +96,14 @@
   function heat(rows, cols) {
     if (!rows.length) return empty('Nothing to show for this choice.');
     const step = s => s <= 0 ? null : SEQ[Math.min(SEQ.length - 1, Math.floor(s * 100 / 9))];
-    return `<div class="heat" style="--cols:${cols.length}">
-      <div class="hh"></div>${cols.map(c => `<div class="hh" title="${esc(c)}"><span>${esc(DUTY_SHORT[c] || c)}</span></div>`).join('')}
+    return `<div class="heat" style="--cols:${cols.length + 1}">
+      <div class="hh"></div>${cols.map(c => `<div class="hh" title="${esc(c)}"><span>${esc(DUTY_SHORT[c] || c)}</span></div>`).join('')}<div class="hh"><span><b>Total</b></span></div>
       ${rows.map(r => `<div class="hr" title="${esc(r.label)}">${esc(r.label)}</div>${cols.map(c => {
         const n = r.v[c] || 0, s = r.total ? n / r.total : 0, bg = step(s), dark = s * 100 >= 27;
-        return `<div class="hc" style="${bg ? `background:${bg};color:${dark ? '#fff' : '#0b0b0b'}` : ''}" ${tip(r.label + ' · ' + c, [[bg || '#e1e0d9', fmt(n) + ' (' + Math.round(s * 100) + '%)', 'of ' + fmt(r.total) + ' with a main duty']])}>${s >= .15 ? Math.round(s * 100) + '%' : ''}</div>`;
-      }).join('')}`).join('')}
+        return `<div class="hc" style="${bg ? `background:${bg};color:${dark ? '#fff' : '#0b0b0b'}` : ''}" ${tip(r.label + ' · ' + c, [[bg || '#e1e0d9', fmt(n) + ' (' + Math.round(s * 100) + '%)', 'of ' + fmt(r.total) + ' with a main duty']])}>${n ? fmt(n) : ''}</div>`;
+      }).join('')}<div class="hc" style="font-weight:800">${fmt(r.total)}</div>`).join('')}
     </div>
-    <div class="heatkey"><span>Share of the row's people</span>${SEQ.map((c, i) => `<i style="background:${c}" title="${i * 9}–${i * 9 + 9}%"></i>`).join('')}<span>0%</span><span>54%+</span></div>`;
+    <div class="heatkey"><span>Number of people; the shade is the share of the row</span>${SEQ.map((c, i) => `<i style="background:${c}" title="${i * 9}–${i * 9 + 9}%"></i>`).join('')}<span>0%</span><span>54%+</span></div>`;
   }
   /** A thin 100% bar of parts [[label, n, colour]] with its own legend */
   function split(parts) {
@@ -207,7 +207,7 @@
 
       <div class="dgrid">
         ${card('Main duty', 'What they do most' + (blank ? ` · <b>${fmt(blank)}</b> not filled yet` : '') + '. Point at a bar for those who do it as an other duty.', legend(cs) + hbars(dutyItems))}
-        ${card('Duty mix', 'Share of each ' + (f.circle || f.division ? 'division' : 'circle') + '’s people by main duty', heat(heatRows, S.DUTIES))}
+        ${card('Duty mix', 'People in each ' + (f.circle || f.division ? 'division' : 'circle') + ' by main duty', heat(heatRows, S.DUTIES))}
         ${card('When they were engaged', engaged ? `<b>${pct(since2017, engaged)}%</b> engaged in 2017 or later` : '', legend(cs) + columns(yearCats, { every: 5, peak: true, empty: 'No engagement dates yet.' }))}
         ${card('Monthly pay', vp.length ? vp.map(k => NAME[k]).join(' and ') + (payN ? ` · average <b>Rs ${fmt(paySum / payN)}</b>` : '') + (cs.includes('BS') ? ' · Ban Sahayaks are fixed at Rs 12,000' : '') : 'Ban Sahayaks',
           vp.length ? legend(vp) + columns(PAY.map(b => ({ key: b, label: b.replace('-', '–'), title: 'Rs ' + PAY_LABEL[b], v: Object.fromEntries(vp.map(k => [k, pay[k][b] || 0])) })), { cadres: vp, cls: 'wide', empty: 'No pay filled yet.' })

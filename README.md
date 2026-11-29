@@ -109,7 +109,7 @@ The sheets are already made, in Drive → **AranyaHR** (owned by aranyahr.pmc@gm
 
 ### 1. Apps Script API
 1. Go to https://script.google.com, signed in as aranyahr.pmc@gmail.com. Click **New project** and rename it `AranyaHR API`. Move it into the AranyaHR folder in Drive (optional).
-2. Add five script files and paste in the contents of `apps-script/`: `Core.gs` (replace the default `Code.gs` with it), `Officers.gs`, `Volunteers.gs`, `Cdlbs.gs`, and the private `Config.local.gs` from this computer (`Config.example.gs` is the blank template).
+2. Add the script files and paste in the contents of `apps-script/`: `Core.gs` (replace the default `Code.gs` with it), `Locations.gs`, `Officers.gs`, `Volunteers.gs`, `Cdlbs.gs`, `Refresh.gs`, and the private `Config.local.gs` from this computer (`Config.example.gs` is the blank template).
 3. In **Project Settings (⚙)**, tick **Show "appsscript.json" manifest file in editor**, then replace it with `apps-script/appsscript.json`.
 4. Select **hrSetup** and click **Run**. Allow the permissions (Sheets, sending email, the timer). For "Google hasn't verified this app", click **Advanced → Go to AranyaHR API (unsafe)**; it is your own script. The log shows each sheet, the number of divisions and users, and sets up the 10-minute `warm` timer.
 5. Check the **Divisions** and **Ranges** tabs of AranyaHR · Users (see above).
@@ -125,6 +125,41 @@ Paste the changed files, run **hrSetup** once, then **Deploy → Manage deployme
 
 ### Admin password
 In `Config.local.gs`, set `password: '…'` in the admin's entry (or keep the `salt` and `hash` copied from UPMC2, which still work). No redeploy is needed.
+
+## Posting places
+
+Each division's ranges, beats and places (towers, camps, check posts, rest houses, nurseries, depots, research sites…) are in the **Locations** tab of AranyaHR · Users, with every change in **Location changes** (`apps-script/Locations.gs`).
+- **Posting places page** (`#/places`; home page button, and the Lists ▾ / user menu): the division's Division HQ, ranges (with how many staff are posted in each), Range HQs, beats and places. The division keeps it right:
+  - **add** right where a thing belongs (“+ Add a place” under a beat): Enter adds it and the box stays open for the next; **paste a list**, one per line, to add many at once;
+  - **rename** in place (✎); renaming a range or beat moves its beats and places with it, and the old name stays as a spelling of the range;
+  - **remove** (×) with **Undo**; **⋯** changes a place's kind and details, or moves it to another beat or range;
+  - every change shows at once and is saved in the background (“Saving…” / “All changes saved”);
+  - **confirm** the list is correct. Circle and state accounts view; admins can change any division's list.
+- **Ranges in the staff lists that are not in the list** are shown on that page: the division says which range each is, or adds it as a new range. (This is what the admin's Ranges page did; it now writes to Locations too.)
+- **Matching:** each person's range is matched to a Locations range by its name or one of its other spellings. Until the Locations tab has rows, the Ranges tab is used as before.
+- **Cadre pages:** where a person is posted is one line of three dropdowns (`docs/js/locpick.js`): **Posted at** (Division HQ, or a range) → **Beat** (Range HQ, or a beat) → **Place** (Beat office, or a place in the beat, shown with its kind). Each ends with **＋ Add …**, which opens a pop-up (Division › Range › Beat › kind of place › name) listing **similar names already in the division** with a "Use this one" button, so nothing is added twice; the similarity is a fixed formula (generic words left out, spelling variations evened out, letter pairs and edit distance), not AI. The new entry goes into Posting places at once. On the DL / BS / AS / DEO form the place of work follows from the kind of place; the FV form keeps Div HQ, Range HQ, "Beat: …", "Camp: …" or "Place: …". A value not in the list yet is shown "as written now". `posted-at.html` shows the picker on its own (and three other layouts) to try.
+
+## Rebuilding the lists from the November 2026 returns
+
+`python3 scripts/make_locations.py` then `python3 scripts/make_import.py` make `private/import/` (never in GitHub): one CSV per tab, each with its heading row, and `Import check.xlsx` (counts by division, range spellings not in Locations, possible double entries, FV app vs return). Posting places use the division's names from the location mapping where they match; everyone starts unverified (FV keeps the verification done in the FV app).
+
+**Test everything on this computer first: see [TESTING.md](TESTING.md)** (automatic checks on the real lists with `node tests/real.test.js`, and a checklist to try by hand). In short: `node tests/devserver.js 8782 --real`, then open http://localhost:8782. It runs the real Apps Script files on in-memory sheets filled from `private/import/`, as the live sheets will be after loading. Sign in as the admin of `Config.local.gs`, or as any division with the test user it prints (`dfo.<n>@test.local`, password `testpass1`). Changes are kept in memory only and are gone when it stops; nothing is sent to Google.
+
+**Code first:** paste `Core.gs`, the new `Locations.gs`, `Volunteers.gs`, `Cdlbs.gs` and `Officers.gs` into the Apps Script project, run **hrSetup** (it adds the Locations and Location changes tabs), deploy a new version, and push `docs/`.
+
+Then load one file at a time, smallest first:
+
+| Order | File | Sheet → tab | Notes |
+|---|---|---|---|
+| 0 | `Other Offices - Divisions tab.csv`, `Other Offices - CDL+BS Lists tab.csv`, `Other Offices - FV Lists tab.csv` | AranyaHR · Users → Divisions; AranyaHR · CDL+BS → Lists; AranyaHR · FV → Lists | **append** these rows (Import location: *Append to current sheet*): the "Other Offices" circle and its 13 offices as UPMC2 lists them (PCCF HoFF, the Forest Development Corporations, GTA SF, the zoos, PGLI, DCF Legal, Sundarban Development Board…), so their 25 officers and Alipore Zoo's 61 Ban Sahayaks have a division |
+| 1 | `Locations.csv` (about 2,900) | AranyaHR · Users → Locations | every division's ranges (each with its HQ beat), beats and places, with the other spellings the lists use |
+| 1 | `Officers FR.csv`, `Officers DFR.csv`, `Officers FG-HFG.csv`, `Officers Change Log.csv`, `Officers Lists.csv` | AranyaHR · FR DFR FG → FR, DFR, FG-HFG, Change Log, Lists | the UPMC2 sheet (`raw_data/UPMC2*.xlsx`) as it is: 458 FR, 592 DR/Fr, 679 FG/HFG with their verification. Paste `Officers.gs` (UPMC2's "Remove from cadre", 04-11-2026) |
+| 2 | `Volunteers.csv` (577) and `FV Change Log.csv` | AranyaHR · FV → Volunteers, Change Log | the FV app's sheet (`raw_data/Forest Volunteers.xlsx`, with its verification) + HRMS ID, missing postings and 4 new names from the FV return |
+| 3 | `Aranya Sathi.csv` (1,542) | AranyaHR · AS+DEO → Aranya Sathi | |
+| 4 | `Ban Sahayak.csv` (1,500) | AranyaHR · CDL+BS → Ban Sahayak | |
+| 5 | `DL-CDL.csv` (3,894, with the Agency return) | AranyaHR · CDL+BS → DL-CDL | |
+
+To load a file: open the tab, **File → Import → Upload**, choose the file, set **Import location: Replace current sheet**, **untick "Convert text to numbers, dates, and formulas"**, then **Import data**. DEO is not rebuilt (no new return).
 
 ## Loading the Aranya Sathi (PDL) and DEO lists
 

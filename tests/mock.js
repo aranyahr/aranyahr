@@ -8,6 +8,9 @@ Sheet.prototype = {
   getMaxRows() { return Math.max(1000, this.v.length); },
   getDataRange() { return this.getRange(1, 1, Math.max(1, this.getLastRow()), Math.max(1, this.getLastColumn())); },
   deleteRow(r) { this.v.splice(r - 1, 1); },
+  clearContents() { this.v = []; return this; }, getMaxColumns() { return Math.max(26, ...this.v.map(r => r.length)); },
+  insertRowsAfter() { return this; }, insertColumnsAfter() { return this; },
+  copyTo(book) { const s = new Sheet('Copy of ' + this.name, this.v.map(r => r.slice())); book.sheets.push(s); return s; },
   getRange(r, c, nr = 1, nc = 1) {
     const sh = this, ensure = () => { while (sh.v.length < r - 1 + nr) sh.v.push([]); };
     const rg = {
@@ -52,7 +55,7 @@ function services(books, mail) {
 }
 function load(dir, books, config) {
   const mail = [], ctx = vm.createContext(Object.assign(services(books, mail), { console }));
-  ['Core.gs', 'Officers.gs', 'Volunteers.gs', 'Cdlbs.gs', 'Refresh.gs'].filter(f => fs.existsSync(dir + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(dir + '/' + f, 'utf8'), ctx, { filename: f }));
+  ['Core.gs', 'Locations.gs', 'Officers.gs', 'Volunteers.gs', 'Cdlbs.gs', 'Refresh.gs', 'Import.gs'].filter(f => fs.existsSync(dir + '/' + f)).forEach(f => vm.runInContext(fs.readFileSync(dir + '/' + f, 'utf8'), ctx, { filename: f }));
   vm.runInContext('var LOCAL_CONFIG = ' + JSON.stringify(config), ctx);
   const post = body => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }));
   return { ctx, post, mail, run: s => vm.runInContext(s, ctx) };

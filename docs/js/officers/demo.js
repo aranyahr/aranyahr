@@ -26,7 +26,7 @@
     'Purba Medinipur', 'Purulia', 'South 24 Parganas', 'Uttar Dinajpur', 'Outside West Bengal'];
   const STATUS = ['Deceased', 'Retired', 'Promoted', 'Absconding', 'Suspended', 'Others (write in Remarks)'];
   const vlog = [];   // demo verifications, for the history view
-  const stOf = d => d.Verification === 'Verified - All correct' || d.Verification === 'Corrected' ? 'verified' : d.Verification === 'Verified - Posting and home district' ? 'partial' : 'unverified';
+  const stOf = d => d.Verification === 'Removed from cadre' ? 'removed' : d.Verification === 'Verified - All correct' || d.Verification === 'Corrected' ? 'verified' : d.Verification === 'Verified - Posting and home district' ? 'partial' : 'unverified';
   const HEAD = {
     FR: ['Employee ID', 'Designation', 'Circle', 'Division', 'Name', 'Verification', 'Home District', 'Present Range / Office', 'District in which Range lies', 'Since when in this Range', 'Additional Charge of Range', 'Since when in A/charge', 'Deceased/Retired/Absconding etc', 'Remarks', 'Division Date', 'Circle Date', 'Posting List Match', 'Name in Posting List', 'Posting List: Circle / Division', 'Posting List Remarks', 'Home District (as in Gradation)', 'Qualification', 'Caste', 'RC', 'Date of Birth', 'Date of Retirement', 'Entry in Govt Service', 'Confirmation Date', 'Rank Date (as FR)', 'Training Batch', 'Remarks in Gradation List', 'Last Updated On', 'Last Updated By'],
     DFR: ['Employee ID', 'Designation', 'Circle', 'Division', 'Name', 'Verification', 'Home District', 'Present Range / Office', 'District in which Range lies', 'Present Beat', 'Since when in this Beat', "In charge of Range (name, else 'No')", 'Since when in charge of Range', 'Additional charge of Beat(s)', 'Since when in A/charge of Beat(s)', 'Deceased/Retired/Absconding etc', 'Remarks', 'Division Date', 'Circle Date', 'Posting List Match', 'Name in Posting List', 'Posting List: Circle / Division', 'Posting List Remarks', 'Home District (as in Gradation)', 'Qualification', 'Caste', 'RC', 'Date of Birth', 'Date of Retirement', 'Entry in Govt Service', 'Confirmation Date', 'Joined as DR/Fr', 'Training Batch', 'DR/Fr Training Batch', 'Remarks in Gradation List', 'Last Updated On', 'Last Updated By'],
@@ -96,6 +96,9 @@
         list.push({ cadre, id: d['Employee ID'], data: d, pending: [], status: stOf(d) });
       }
     });
+    const pg = list.find(o => o.cadre === 'FG' && o.status === 'unverified');   // one promoted FG per division, already removed
+    if (pg) { Object.assign(pg.data, { Verification: 'Removed from cadre', 'Deceased/Retired/Absconding etc': 'Promoted',
+      Remarks: 'Removed from WB Forest Guard cadre: Promoted to DR/Fr w.e.f. 01-07-2026 (demo)' }); pg.status = 'removed'; }
     return (store[key] = list);
   }
   const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -111,8 +114,8 @@
     if (action === 'meta') {
       const counts = {};
       CIRCLES.forEach(c => c.divisions.forEach(d => {
-        const l = officers(c.circle, d);
-        counts[c.circle + '|' + d] = { total: l.length, verified: l.filter(o => o.status === 'verified').length, partial: l.filter(o => o.status === 'partial').length, pending: l.filter(o => o.status === 'pending').length };
+        const l = officers(c.circle, d).filter(o => !window.UPMC_FIELDS.outOfCadre(o));
+        counts[c.circle + '|' + d] = { total: l.length, verified: l.filter(o => o.status === 'verified').length, partial: l.filter(o => o.status === 'partial').length, pending: l.filter(o => o.status === 'pending').length, removed: officers(c.circle, d).length - l.length };
       }));
       return { user, circles: CIRCLES, districts: DISTRICTS, status: STATUS, counts,
         cadres: [{ code: 'FR', label: 'Forest Rangers', designations: ['FR'] }, { code: 'DFR', label: 'Deputy Rangers / Foresters', designations: ['DR/Fr'] },

@@ -13,7 +13,7 @@
   }
 
   // Reads are retried when Google's servers hiccup; a save is sent once, so a slow reply can never apply it twice.
-  const SAFE = /^(login|logout|lists|divisionUsers|home|overview|users|settings|ranges|off\.(meta|division|search|history|admin(Summary|Changes|Queue|Data))|fv\.(meta|load|admin)|cdl\.(meta|load|pending|log))$/;
+  const SAFE = /^(login|logout|lists|divisionUsers|home|overview|users|settings|ranges|locations|explore|profile|beats|off\.(meta|division|search|history|admin(Summary|Changes|Queue|Data))|fv\.(meta|load|admin)|cdl\.(meta|load|pending|log))$/;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   async function post(payload) {
     const tries = SAFE.test(payload.action) ? 3 : 1;
@@ -112,6 +112,87 @@
   const NAME = { off: 'UPMC_API', fv: 'FV_API', cdl: 'CDL_API' };
   if (mod) window[NAME[mod]] = module(mod);
 
-  window.HR_API = { DEMO, call, open, signIn, signOut, demoSignIn, module, range, inRange, rangeBar, setRange: v => ls.set('hr_range', v),
+  /* ---------------- posting places (Locations.gs), for the place fields of the cadre pages ---------------- */
+  // places(mod, circle, division, onReady): the division's list, or null the first time (it is fetched once; onReady runs when it comes)
+  const placeCache = {};
+  // a kind of place in the list -> "Place of work" on the DL / BS / AS / DEO pages
+  const PLACE_OF = { 'Protection tower': 'Watch tower', 'Protection camp': 'Camp', 'Floating camp': 'Camp', 'Forest check post (IFA)': 'Check post',
+    'PA entry check post': 'Check post', 'Forest rest house': 'Rest house', Nursery: 'Nursery', 'Timber depot': 'Timber depot' };
+  function places(mod, circle, division, onReady) {
+    if (DEMO || !token || !division) return null;
+    const k = mod + '|' + division, c = placeCache[k];
+    if (c && c.data) return c.data;
+    if (!c) {
+      placeCache[k] = {};
+      call('locations', { mod, circle, division }).then(d => { placeCache[k].data = lists(d); if (onReady) onReady(); }).catch(() => { delete placeCache[k]; });
+    }
+    return null;
+  }
+  function lists(d) {
+    const rows = d.rows || [], canEdit = !!d.canEdit, uniq = a => [...new Set(a.filter(Boolean))].sort((x, y) => x.localeCompare(y));
+    const same = (a, b) => String(a || '').toLowerCase().replace(/[^a-z0-9]/g, '') === String(b || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    // a range as people's lists write it -> the range in the list (by its name or one of its other spellings, as the server matches)
+    const normR = x => String(x || '').toLowerCase().replace(/\b(range|rng|r|forest|office)\b/g, ' ').replace(/[^a-z0-9]+/g, '');
+    const keys = rows.filter(r => r.level === 'Range').map(r => ({ range: r.range, keys: [r.range].concat(String(r.aliases || '').split(';')).map(normR).filter(Boolean) }));
+    const canon = x => { const k = normR(x), hit = k && keys.find(r => r.keys.includes(k)); return hit ? hit.range : x; };
+    const inRange = (r, range) => same(r.range, canon(range));
+    const FIND = [{ kind: 'hq', label: 'Division HQ', range: '', beat: '' }]
+      .concat(rows.filter(r => r.level === 'Range').map(r => ({ kind: 'range', label: r.range + ' — Range HQ', range: r.range, beat: '' })))
+      .concat(rows.filter(r => r.level === 'Beat').map(r => ({ kind: 'beat', label: r.beat + ' — beat, ' + r.range, range: r.range, beat: r.beat })))
+      .concat(rows.filter(r => r.level === 'Place').map(r => ({ kind: 'place', label: r.name + ' — ' + (r.beat ? r.beat + ', ' : '') + (r.range || 'Division HQ'),
+        range: r.range, beat: r.beat, name: r.name, type: r.type })))
+      .sort((a, b) => a.kind === 'hq' ? -1 : b.kind === 'hq' ? 1 : a.label.localeCompare(b.label));
+    return {
+      canEdit, canon, rows, division: d.division, circle: d.circle, types: d.types || [], inRange,
+      ranges: uniq(rows.filter(r => r.level === 'Range').map(r => r.range)),
+      beats: range => uniq(rows.filter(r => r.level === 'Beat' && inRange(r, range)).map(r => r.beat)),
+      // places in a range (at its HQ and in its beats; one beat when given), or at the Division HQ when range is ''
+      places: (range, beat) => uniq(rows.filter(r => r.level === 'Place' && (range ? inRange(r, range) && (!beat || same(r.beat, beat)) : !r.range)).map(r => r.name)),
+      // the places right at one spot: in a beat, at a Range HQ (beat ''), or at the Division HQ (range '') — [{name, type}]
+      at: (range, beat) => rows.filter(r => r.level === 'Place' && (range ? inRange(r, range) : !r.range) && key(r.beat) === key(range ? beat : ''))
+        .map(r => ({ name: r.name, type: r.type })).sort((a, b) => a.name.localeCompare(b.name)),
+      place: (range, name) => rows.find(r => r.level === 'Place' && same(r.name, name) && (!range || inRange(r, range) || !r.range)) || null,
+      placeOf: type => PLACE_OF[type] || 'Other',
+      // one list for "Find the place": every place, beat and Range HQ, and the Division HQ; pick one and the form fills range, beat and place
+      options: () => FIND.map(o => o.label),
+      option: label => FIND.find(o => o.label === label) || null,
+    };
+  }
+  // a place of work on the DL / BS / AS / DEO pages -> the kind of place in the list
+  const KIND_TYPE = { 'Watch tower': 'Protection tower', Camp: 'Protection camp', 'Check post': 'Forest check post (IFA)', 'Rest house': 'Forest rest house',
+    Nursery: 'Nursery', 'Timber depot': 'Timber depot', 'Range office': 'Office', 'Division office': 'Office', Other: 'Other' };
+  const key = x => String(x || '').toLowerCase().replace(/\b(beat|range)\b/g, '').replace(/[^a-z0-9]/g, '');   // "Duttar" is "Duttar Beat"
+  const has = (list, x) => list.some(y => key(y) === key(x));
+  /**
+   * After a person is saved: a range, beat or place written in their posting that the division's list does not have yet is added
+   * to Posting places (one save; what is already there is skipped). postings: [{hq, range, beat, kind, name}]. Returns how many were added.
+   */
+  async function learn(mod, circle, division, postings) {
+    const L = places(mod, circle, division); if (!L || !L.canEdit) return 0;
+    const rows = [], seen = {};
+    const push = r => { const k = [r.level, key(r.range), key(r.beat), key(r.name)].join('|'); if (!seen[k]) { seen[k] = 1; rows.push(r); } };
+    (Array.isArray(postings) ? postings : [postings]).forEach(p => {
+      if (!p || (!p.range && !p.hq)) return;
+      const R = p.range ? L.canon(p.range) : '';
+      if (R && !has(L.ranges, R)) push({ level: 'Range', range: R });
+      if (R && p.beat && !has(L.beats(R), p.beat)) push({ level: 'Beat', range: R, beat: p.beat });
+      if (p.name && p.kind && p.kind !== 'Beat' && !has(L.places(R, ''), p.name))
+        push({ level: 'Place', range: R, beat: R ? p.beat || '' : '', type: KIND_TYPE[p.kind] || p.kind || 'Other', name: p.name });
+    });
+    if (!rows.length) return 0;
+    const d = await call('locSave', { mod, circle, division, op: 'addMany', skipExisting: true, rows });
+    placeCache[mod + '|' + division] = { data: lists(d) };
+    return rows.length;
+  }
+  /** Adds one range, beat or place to the division's Posting places now (the "＋ Add" pop-up of the picker); returns the new lists. */
+  async function addPlace(mod, circle, division, row) {
+    const d = await call('locSave', { mod, circle, division, op: 'add', row });
+    return (placeCache[mod + '|' + division] = { data: lists(d) }).data;
+  }
+  /** Is this name in the list? (for the "New: added to Posting places when you save" note) */
+  const inList = (list, x) => !x || has(list || [], x);
+  const merge = (a, b) => [...new Set((a || []).concat(b || []))].sort((x, y) => x.localeCompare(y));
+
+  window.HR_API = { DEMO, call, places, merge, learn, inList, addPlace, open, signIn, signOut, demoSignIn, module, range, inRange, rangeBar, setRange: v => ls.set('hr_range', v),
     get user() { return user; }, get token() { return token; }, config: cfg };
 })();

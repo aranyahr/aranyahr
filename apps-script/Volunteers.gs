@@ -14,18 +14,21 @@ const CONFIG = { TZ: 'Asia/Kolkata', TAB: 'Volunteers', LOG: 'Change Log', LISTS
 // [key, sheet header]; the order is the Volunteers tab's column order
 const COLS = [
   ['id', 'Volunteer ID'], ['circle', 'Circle'], ['division', 'Division'], ['sl', 'Sl No'],
-  ['name', 'Name of Forest Volunteer Engaged'], ['dob', 'Date of Birth'], ['qual', 'Educational Qualification'],
+  ['name', 'Name of Forest Volunteer Engaged'], ['hrms', 'HRMS ID'], ['dob', 'Date of Birth'], ['qual', 'Educational Qualification'],
   ['deptRef', "Forest Dept.'s approval ref"], ['dirRef', "Forest Directorate's Ref no sent to the Circle in Charge"],
   ['apptRef', 'Appointment Order issued by / reference'], ['doj', 'Date of Joining'],
   ['placeType', 'Posted at (Div HQ / Range)'], ['placeName', 'Range name'], ['placeSub', 'Within the range (Range HQ / Beat / Camp)'],
-  ['works', 'Nature of Works assigned'], ['updOn', 'Last Updated On'], ['updBy', 'Last Updated By'],
+  ['works', 'Nature of Works assigned'], ['ver', 'Verification'], ['verOn', 'Verified On'], ['verBy', 'Verified By'],
+  ['updOn', 'Last Updated On'], ['updBy', 'Last Updated By'],
 ];
 const LABEL = COLS.reduce((a, c) => (a[c[0]] = c[1], a), {});
 // what a division fills, in the order of the on-screen table
-const FIELDS = ['name', 'dob', 'qual', 'deptRef', 'dirRef', 'apptRef', 'doj', 'placeType', 'placeName', 'placeSub', 'works'];
+const FIELDS = ['name', 'hrms', 'dob', 'qual', 'deptRef', 'dirRef', 'apptRef', 'doj', 'placeType', 'placeName', 'placeSub', 'works'];
 // headings used by earlier versions of the sheet, so their data is still found
 const OLD_HEADERS = { placeType: ['Present place of Joining (Div HQ / Range / Beat / Camp)'], placeName: ['Name of the place'] };
 const DATES = ['dob', 'doj'];
+// volunteers found in the Directorate's own list came verified (Verified By starts with this); only an admin can take that off
+const LIST_SOURCE = 'Directorate list';
 const LOG_HEADERS = ['When', 'Username', 'Saved by', 'Designation', 'Mobile', 'Circle', 'Division', 'Volunteer ID', 'Volunteer', 'Action', 'Field', 'Old value', 'New value'];
 
 // First fill of the Lists tab. After setup, edit circles and divisions in the sheet itself.
@@ -122,6 +125,7 @@ function circles_() {
 
 /** Rows of the Volunteers tab. Columns are found by their heading, so adding or moving a column never shifts data. */
 function readAll_() {
+  if (HR_MEMO_ && HR_MEMO_.fv) return HR_MEMO_.fv;   // the all-beats table reads it once for every division
   const v = tab_(CONFIG.TAB).getDataRange().getValues(), rows = [];
   const head = (v[0] || []).map(h => String(h).trim());
   const at = COLS.map(c => [c[1]].concat(OLD_HEADERS[c[0]] || []).map(h => head.indexOf(h)).filter(i => i >= 0)[0]);
@@ -130,6 +134,7 @@ function readAll_() {
     COLS.forEach((c, j) => { const x = at[j] == null ? '' : v[r][at[j]]; o[c[0]] = c[0] === 'updOn' ? fmtTs_(x) : fmt_(x); });
     if (o.id) rows.push(newPlace_(o));
   }
+  if (HR_MEMO_) HR_MEMO_.fv = rows;
   return rows;
 }
 
@@ -201,17 +206,17 @@ function ver_(circle, division) {
   return s ? JSON.parse(s) : { n: 0, on: '', by: '' };
 }
 function setVer_(circle, division, v) { PropertiesService.getScriptProperties().setProperty('ver|' + circle + '|' + division, JSON.stringify(v)); }
-function pub_(r) { const o = { id: r.id }; FIELDS.forEach(k => o[k] = r[k] || ''); return o; }
+function pub_(r) { const o = { id: r.id }; FIELDS.concat(['ver', 'verOn', 'verBy']).forEach(k => o[k] = r[k] || ''); return o; }
 
 /* ============================================================ actions */
 
 /** A volunteer counts as "added" only when every detail is filled (same rule as missingOf() in the website). */
 function complete_(r) {
-  const has = k => String(r[k] || '').trim() !== '';
+  const has = k => !/^[\s\-–—_.,\/\\*#~=+:;|`'\"?]*$/.test(String(r[k] || ''));   // "-", "--", "---" are blank
   if (!['name', 'dob', 'qual', 'deptRef', 'dirRef', 'apptRef', 'doj', 'placeType', 'works'].every(has)) return false;
   if (r.placeType !== 'Div HQ') {
     if (r.placeType !== 'Range' || !has('placeName') || !has('placeSub')) return false;
-    if (r.placeSub !== 'Range HQ' && !/^(Beat|Camp):\s*\S/.test(r.placeSub)) return false;
+    if (r.placeSub !== 'Range HQ' && !/^(Beat|Camp|Place):\s*\S/.test(r.placeSub)) return false;   // Place: a tower, check post… (the Posted at picker)
   }
   const m = /^Others(?::\s*(.*))?$/.exec(String(r.works).trim());
   if (m && (!m[1] || m[1].trim().length < 10 || /^\s*(do|d\.o\.?|various|misc\.?|miscellaneous|other|others|field work|field duty|forestry work|general|all work|-)?\s*$/i.test(m[1]))) return false;
@@ -219,11 +224,12 @@ function complete_(r) {
 }
 
 function meta_(body, user) {
-  const counts = {}, complete = {}, saved = {};
-  readAll_().forEach(r => { const k = r.circle + '|' + r.division; counts[k] = (counts[k] || 0) + 1; if (complete_(r)) complete[k] = (complete[k] || 0) + 1; });
+  const counts = {}, complete = {}, verified = {}, saved = {};
+  readAll_().forEach(r => { const k = r.circle + '|' + r.division; counts[k] = (counts[k] || 0) + 1; if (complete_(r)) complete[k] = (complete[k] || 0) + 1; if (r.ver) verified[k] = (verified[k] || 0) + 1; });
   const props = PropertiesService.getScriptProperties().getProperties();
   Object.keys(props).forEach(k => { if (k.indexOf('ver|') === 0) { const v = JSON.parse(props[k]); saved[k.slice(4)] = { on: v.on, by: v.by }; } });
-  return { circles: circles_(), counts, complete, saved, user, placeV: 2 };   // placeV: the website saves the new place columns only to this version
+  // placeV: the website saves the new place columns only to this version; verV: this version keeps verification
+  return { circles: circles_(), counts, complete, verified, saved, user, placeV: 2, verV: 1 };
 }
 
 function load_(body) {
@@ -246,7 +252,7 @@ function save_(body, user) {
   const who = (op.name || user.name) + (op.designation ? ' (' + op.designation + ')' : '');
 
   const sent = (body.rows || []).map(r => {
-    const o = { id: String(r.id || ''), key: String(r.key || '') };
+    const o = { id: String(r.id || ''), key: String(r.key || ''), ver: r.ver ? 'Verified' : '' };
     FIELDS.forEach(k => o[k] = String(r[k] == null ? '' : r[k]).replace(/\s+/g, ' ').trim());
     return o;
   }).filter(o => FIELDS.some(k => o[k]));
@@ -276,10 +282,18 @@ function save_(body, user) {
       if (!prev) ids[o.key] = r.id;
       let changed = !prev;
       FIELDS.forEach(k => {
-        const oldV = prev ? (prev[k] || '') : '', newV = DATES.indexOf(k) >= 0 && o[k] ? fmt_(parseDate_(o[k])) : o[k];
+        const oldV = prev ? (prev[k] || '') : '', newV = DATES.indexOf(k) >= 0 && o[k] ? fmt_(parseDate_(o[k])) : /^[\s\-\u2013\u2014_.,\/\\*#~=+:;|`'"?]+$/.test(String(o[k] || '')) ? '' : o[k];   // "---" is saved blank
         if (oldV !== newV) { changed = true; r[k] = newV; if (prev) L(r, 'Edited', k, oldV, newV); }
       });
       if (!prev) FIELDS.forEach(k => { if (r[k]) L(r, 'Added', k, '', r[k]); });
+      // verification: given only when every detail is filled; edits later do not take it off
+      if (o.ver && !r.ver) {
+        if (!complete_(r)) throw new Error((r.name || 'Row ' + (i + 1)) + ': fill every detail before verifying.');
+        r.ver = 'Verified'; r.verOn = when; r.verBy = who; changed = true; L(r, 'Verified', 'ver', '', 'Verified by ' + who);
+      } else if (!o.ver && r.ver) {
+        if (String(r.verBy).indexOf(LIST_SOURCE) === 0 && !user.isAdmin) throw new Error((r.name || 'A volunteer') + ' is in the Directorate list; only an administrator can remove the verification.');
+        L(r, 'Verification removed', 'ver', 'Verified (' + r.verBy + ')', ''); r.ver = ''; r.verOn = ''; r.verBy = ''; changed = true;
+      }
       if (String(r.sl) !== String(i + 1)) { r.sl = i + 1; }
       if (changed) { r.updOn = when; r.updBy = who; }
       return r;
@@ -312,13 +326,21 @@ function admin_() {
 
 function people_(circle, division) {
   return readAll_().filter(r => r.circle === circle && r.division === division).map(r => ({ cadre: 'FV', id: r.id, name: r.name, desig: 'Forest Volunteer',
-    range: r.placeType === 'Range' ? r.placeName : 'Div HQ', place: r.placeSub || '', status: complete_(r) ? 'added' : 'missing' }));
+    range: r.placeType === 'Range' ? r.placeName : 'Div HQ', place: r.placeSub || '', status: r.ver ? 'confirmed' : complete_(r) ? 'ready' : 'missing',
+    // beat, spot: for the Explorer ("Beat: Duttar" / "Camp: …" / "Place: …")
+    beat: (/^Beat:\s*(.*)$/.exec(r.placeSub || '') || [])[1] || '', spot: (/^(?:Camp|Place):\s*(.*)$/.exec(r.placeSub || '') || [])[1] || '' }));
+}
+/** One volunteer, for the Explorer's profile panel. */
+function profile_(circle, division, id) {
+  const r = readAll_().find(x => x.circle === circle && x.division === division && String(x.id) === String(id));
+  if (!r) return null;
+  return { name: r.name, fields: COLS.filter(c => !/^(id|circle|division|sl|name)$/.test(c[0])).map(c => [c[1], r[c[0]]]), status: r.ver ? 'confirmed' : complete_(r) ? 'ready' : 'missing' };
 }
 function counts_() {
   const out = {};
   readAll_().forEach(r => {
     const k = r.circle + '|' + r.division, x = out[k] = out[k] || countRow_(r.circle, r.division, 'FV');
-    x.total++; x[complete_(r) ? 'done' : 'todo']++; x.last = laterOf_(x.last, r.updOn);
+    x.total++; x[r.ver ? 'done' : complete_(r) ? 'mid' : 'todo']++; x.last = laterOf_(x.last, r.updOn);
   });
   return Object.keys(out).map(k => out[k]);
 }
@@ -327,7 +349,7 @@ function divisions_() { const out = []; circles_().forEach(c => c.divisions.forE
 return {
   actions: { meta: meta_, load: load_, save: save_, admin: admin_ },
   admin: ['admin'], writes: ['save'],
-  people: people_, counts: counts_, divisions: divisions_, setup: fvSetup, warm: () => {}, convertPlaces,
+  people: people_, profile: profile_, counts: counts_, divisions: divisions_, setup: fvSetup, warm: () => {}, convertPlaces,
 };
 })();
 

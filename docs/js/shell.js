@@ -184,7 +184,7 @@
     const by = CADRES.map(c => { const ps = here.filter(p => p.cadre === c.k); return { c, total: ps.length, done: ps.filter(p => isDone(p.status)).length }; });
     app.innerHTML = `${u.level === 'Division' && !u.isAdmin ? '' : `<div class="crumbs"><a href="#/">All divisions</a><span class="sep">/</span><span>${esc(D.circle)}</span><span class="sep">/</span><span>${esc(D.division)}</span></div>`}
       <div class="head"><div><h1 class="page-title">${esc(D.division)}</h1><p class="page-sub">${esc(D.circle)} circle · ${all.length} people in all cadres${u.isAdmin || u.level === 'Division' ? '' : ' · view only'}</p></div>
-        <span class="sp"></span><button class="btn soft" id="dlBtn">↓ Download staff list</button></div>
+        <span class="sp"></span><a class="btn soft" href="#/explore/~beats/${enc(D.circle)}/${enc(D.division)}">Explore ›</a><a class="btn soft" href="#/places${u.level === 'Division' && !u.isAdmin ? '' : '/' + enc(D.division)}">Posting places</a><button class="btn soft" id="dlBtn">↓ Download staff list</button></div>
       <div class="hr-ranges"><span class="faint">Range</span><div class="chips">
         <button class="chip ${H.range === 'all' ? 'on' : ''}" data-range="all">All<span class="n">${all.length}</span></button>
         ${ranges.map(r => `<button class="chip ${H.range === r ? 'on' : ''}" data-range="${esc(r)}">${esc(r)}<span class="n">${n(r)}</span></button>`).join('')}</div></div>
@@ -414,11 +414,13 @@
       else if (u.isAdmin && parts[0] === 'users') await renderUsers(true);
       else if (u.isAdmin && parts[0] === 'ranges') await renderRanges(parts[1]);
       else if (u.isAdmin && parts[0] === 'settings') await renderSettings();
+      else if (parts[0] === 'explore') await window.HR_EXPLORE.render(app, parts.slice(1));
+      else if (parts[0] === 'places') await window.HR_PLACES.render(app, parts[1] || '');
       else await renderHome('');
     } catch (e) { /* toast already shown */ }
-    window.scrollTo(0, 0);
+    if (parts[0] !== 'explore') window.scrollTo(0, 0);
   }
-  window.HR_SHELL = { esc, loader, guard, CAD, pageOf, now, left };   // for the dashboard (dash.js)
+  window.HR_SHELL = { esc, loader, guard, CAD, pageOf, now, left, toast };   // for the dashboard (dash.js) and posting places (places.js)   // for the dashboard (dash.js)
   window.addEventListener('hashchange', route);
   route();
 })();

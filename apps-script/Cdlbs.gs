@@ -20,13 +20,13 @@ const USER_HEADERS = ['Email', 'Circle', 'Division', 'Name', 'Designation', 'Pho
 
 // [key, sheet header]; the order is the column order of both people tabs. Columns are found by heading, so moving one is safe.
 const COLS = [
-  ['id', 'ID'], ['circle', 'Circle'], ['division', 'Division'], ['name', 'Name'], ['mode', 'Mode of engagement'], ['agency', 'Agency name'],
+  ['id', 'ID'], ['circle', 'Circle'], ['division', 'Division'], ['name', 'Name'], ['hrms', 'HRMS ID'], ['mode', 'Mode of engagement'], ['agency', 'Agency name'],
   ['date', 'Engagement date'], ['district', 'District'], ['range', 'Range (or Division HQ)'], ['beat', 'Beat'], ['place', 'Place of work'],
   ['placeName', 'Name of the place'], ['duty', 'Main duty'], ['other', 'Other duties'], ['details', 'Duty details'], ['pay', 'Monthly pay (Rs)'],
   ['remarks', 'Remarks'], ['ver', 'Verification'], ['state', 'Status'], ['flag', 'Problem'], ['removal', 'Removal request'],
   ['updOn', 'Last updated on'], ['updBy', 'Last updated by'], ['orig', 'As in the return (do not edit)'],
 ];
-const LABEL = { name: 'Name', mode: 'Mode of engagement', agency: 'Agency name', date: 'Engagement date', district: 'District', range: 'Range',
+const LABEL = { name: 'Name', hrms: 'HRMS ID', mode: 'Mode of engagement', agency: 'Agency name', date: 'Engagement date', district: 'District', range: 'Range',
   beat: 'Beat', place: 'Place of work', placeName: 'Name of the place', duty: 'Main duty', other: 'Other duties', details: 'Duty details',
   pay: 'Monthly pay, July 2026 (Rs)', remarks: 'Remarks' };
 const EDITABLE = Object.keys(LABEL);
@@ -278,10 +278,15 @@ function refreshCerts_() { const m = gzGet_('meta'); if (m) { m.certs = certs_()
 
 /* ============================================================ rules (same as store.js) */
 
-const blank_ = v => v == null || (Array.isArray(v) ? !v.length : !String(v).trim());
+// "-", "--", "---", "_", "..." are blank: they never pass as filled in, and are saved as blank
+const DASHES_ = /^[\s\-–—_.,\/\\*#~=+:;|`'\"?]*$/;
+const blank_ = v => v == null || (Array.isArray(v) ? !v.length : DASHES_.test(String(v)));
+// a camp, check post, tower… needs its name; Beat, Range office and Division office do not
+const NAMED_ = ['Camp', 'Check post', 'Watch tower', 'Rest house', 'Nursery', 'Timber depot', 'Other'];
 function missing_(p) {
   const m = (REQUIRED[p.cadre] || REQUIRED.CDL).filter(f => blank_(p[f]));
   if (p.duty === 'Others' && (blank_(p.details) || VAGUE.test(p.details) || String(p.details).trim().length < 10)) m.push('details');
+  if (NAMED_.indexOf(p.place) >= 0 && blank_(p.placeName)) m.push('placeName');
   return m;
 }
 function status_(p) {
@@ -356,6 +361,7 @@ function update_(body, user) {
       if (f === 'pay') v = v === '' || v == null ? null : Number(v);
       else if (f === 'other') v = (Array.isArray(v) ? v : []).map(String).filter(x => DUTIES.indexOf(x) >= 0 && x !== (ch.duty || p.duty));
       else v = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+      if (typeof v === 'string' && DASHES_.test(v)) v = '';
       if (f === 'duty' && v && DUTIES.indexOf(v) < 0) throw new Error('Unknown duty: ' + v);
       if (f === 'date' && v && !/^(\d{2}-\d{2}-\d{4}|\d{4})$/.test(v)) throw new Error('Engagement date: use dd-mm-yyyy or just the year');
       if (p.cadre === 'BS' && (f === 'pay' || f === 'mode' || f === 'agency')) return;
@@ -461,7 +467,7 @@ function add_(body, user) {
     if (t.rows.length) return { rows: [pub_(t.rows[0])] };   // sent twice
     const p = { id, cadre, circle: div.circle, division: div.division, name, ver: '', state: cadre === 'CDL' ? 'add-pending' : 'active', flag: '', removal: null, orig: null,
       updOn: now_(), updBy: who_(user) };
-    EDITABLE.forEach(f => { if (f !== 'name') p[f] = f === 'other' ? (d.other || []).filter(x => DUTIES.indexOf(x) >= 0) : f === 'pay' ? (d.pay == null || d.pay === '' ? null : Number(d.pay)) : String(d[f] || '').trim(); });
+    EDITABLE.forEach(f => { if (f !== 'name') p[f] = f === 'other' ? (d.other || []).filter(x => DUTIES.indexOf(x) >= 0) : f === 'pay' ? (d.pay == null || d.pay === '' ? null : Number(d.pay)) : DASHES_.test(String(d[f] || '')) ? '' : String(d[f] || '').trim(); });
     if (cadre === 'BS') Object.assign(p, { mode: 'Direct', agency: '', pay: BS_PAY });
     writeRows_(t, [p]);
     refreshCache_(p.division, [p]);
@@ -531,7 +537,14 @@ function log_() {
 
 function people_(circle, division) {
   return load_({ division }).rows.filter(p => p.state !== 'removed').map(p => ({ cadre: p.cadre, id: p.id, name: p.name,
-    desig: CADRE_NAME[p.cadre] || '', range: p.range === HQ ? 'Div HQ' : p.range, place: p.beat || p.placeName || '', status: status_(p) }));
+    desig: CADRE_NAME[p.cadre] || '', range: p.range === HQ ? 'Div HQ' : p.range, place: p.beat || p.placeName || '', status: status_(p),
+    beat: p.range === HQ ? '' : p.beat || '', spot: p.place === 'Beat' ? '' : p.placeName || '' }));   // beat, spot: for the Explorer
+}
+/** One worker, for the Explorer's profile panel. */
+function profile_(circle, division, id) {
+  const p = load_({ division }).rows.find(x => String(x.id) === String(id));
+  if (!p) return null;
+  return { name: p.name, fields: COLS.filter(c => !/^(id|circle|division|name|orig|flag|removal)$/.test(c[0])).map(c => [c[1], p[c[0]]]), status: status_(p) };
 }
 function counts_() {
   const m = gzGet_('meta') || buildAll_().m, out = [];
@@ -556,6 +569,6 @@ return {
     resolveFlag: resolveFlag_, add: add_, certify: certify_, pending: pending_, decide: decide_, reopen: reopen_, log: log_ },
   admin: ['pending', 'decide', 'reopen', 'log'],
   writes: ['update', 'confirm', 'unconfirm', 'notWorking', 'undoRemoval', 'resolveFlag', 'add', 'certify'],
-  people: people_, counts: counts_, divisions: () => divisions_(), oldUsers: oldUsers_, setup: cdlSetup, warm,
+  people: people_, profile: profile_, counts: counts_, divisions: () => divisions_(), oldUsers: oldUsers_, setup: cdlSetup, warm,
 };
 })();
