@@ -211,13 +211,36 @@
     }
   });
   /* ---------------- All beats: one table as a tree — circle › division › Division HQ / range › Range office / beats — cadres as columns ---------------- */
-  const B = { data: {}, q: '', show: 'all', sort: '', open: {}, cads: new Set(CAD.map(c => c[0])) };
+  const B = { data: {}, q: '', show: 'all', sort: '', open: {}, cads: new Set(CAD.map(c => c[0])), busy: {} };
+  // the last table this browser was given (counts only, no names), per account and place, shown at once next time
+  const savedKey = k => 'hrBeats|' + ((API.user && (API.user.email || API.user.username)) || '') + '|' + k;
+  function beatsSaved(k) { try { return JSON.parse(localStorage.getItem(savedKey(k)) || 'null'); } catch (e) { return null; } }
+  function beatsSave(k, d) { try { localStorage.setItem(savedKey(k), JSON.stringify({ rows: d.rows, divisions: d.divisions, made: d.made })); } catch (e) { /* full: not kept */ } }
+  // asks the server in the background; a table it marks stale is followed by a fresh one. The page is redrawn only if still showing it.
+  function beatsRefresh(k, ci, dv, fresh) {
+    if (B.busy[k]) return; B.busy[k] = true;
+    API.call('beats', { circle: ci || '', division: dv || '', fresh }).then(d => {
+      B.busy[k] = false; B.data[k] = d; beatsSave(k, d);
+      if (d.stale && !fresh) beatsRefresh(k, ci, dv, true);
+      if (B.cur && B.cur.k === k && /^#\/explore(\/~beats|$)/.test(location.hash)) {
+        const typing = document.activeElement && document.activeElement.id === 'bxq';
+        renderBeats(B.cur.app, B.cur.scope, 1).then(() => { const q = typing && document.getElementById('bxq'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } });
+      }
+    }).catch(() => { B.busy[k] = false; if (B.cur && B.cur.k === k) renderBeats(B.cur.app, B.cur.scope, 1); });
+  }
   async function renderBeats(app, scope, again) {
     const u = API.user, [ci, dv] = u.level === 'Division' && !u.isAdmin ? [u.circle, u.division] : scope, k = (ci || '') + '|' + (dv || '');
     const y = window.scrollY; if (!again) window.scrollTo(0, 0);
+    B.cur = { k, scope, app };
     if (!B.data[k]) {
-      app.innerHTML = S().loader('Counting every beat…', dv ? dv : ci ? ci + ' circle' : 'All divisions of West Bengal');
-      const seq = S().now(); B.data[k] = await S().guard(() => API.call('beats', { circle: ci || '', division: dv || '' })); if (S().left(seq)) return;
+      // the table this browser saw last comes at once; the server's answer replaces it when it arrives
+      const saved = beatsSaved(k);
+      if (saved) { B.data[k] = saved; beatsRefresh(k, ci, dv, false); }
+      else {
+        app.innerHTML = S().loader('Counting every beat…', dv ? dv : ci ? ci + ' circle' : 'All divisions of West Bengal');
+        const seq = S().now(); const d = await S().guard(() => API.call('beats', { circle: ci || '', division: dv || '' })); if (S().left(seq)) return;
+        B.data[k] = d; beatsSave(k, d); if (d.stale) beatsRefresh(k, ci, dv, true);
+      }
     }
     const SEL = CAD.filter(([c]) => B.cads.has(c)), tsum = c => SEL.reduce((a, [x]) => a + (c[x] || 0), 0);
     const D = B.data[k], back = '#/explore' + [ci, dv].filter(Boolean).map(x => '/' + enc(x)).join('');
@@ -251,7 +274,7 @@
     app.innerHTML = `<div class="ex exb">
       <div class="ex-top">${switcher('table', [ci, dv].filter(Boolean))}${ci && (u.isAdmin || u.level === 'State') ? `<a class="ex-up" href="${dv ? tableHref([ci]) : '#/explore'}">‹ ${dv ? esc(ci) + ' circle' : 'West Bengal'}</a>` : ''}</div>
       <header class="ex-head"><div><div class="ex-kicker">${dv ? 'Division · ' + esc(ci) : ci ? 'Circle' : 'West Bengal'}</div><h1>All beats${dv ? ' of ' + esc(dv) : ci ? ' of ' + esc(ci) : ''}</h1></div>
-        <div class="ex-total"><b>${nf(nBeats)}</b><span>beats · ${nf(tsum(root.c))} ${SEL.length === CAD.length ? 'staff in all' : SEL.length === 1 ? esc(LONG[SEL[0][0]]) : 'of the cadres ticked'}</span></div></header>
+        <div class="ex-total"><b>${nf(nBeats)}</b><span>${B.busy[k] ? '<i class="exb-upd">Updating…</i> · ' : ''}beats · ${nf(tsum(root.c))} ${SEL.length === CAD.length ? 'staff in all' : SEL.length === 1 ? esc(LONG[SEL[0][0]]) : 'of the cadres ticked'}</span></div></header>
       <div class="ex-tools exb-tools"><label class="ex-q"><input id="bxq" type="search" placeholder="Find a beat, range or division" value="${esc(B.q)}" autocomplete="off"></label>
         <div class="exb-seg" role="group">${[['all', 'All'], ['staff', 'With staff'], ['empty', 'Nobody posted']].map(([v, l]) => `<button data-show="${v}" class="${B.show === v ? 'on' : ''}">${l}</button>`).join('')}</div>
         <div class="exb-cads" role="group" aria-label="Cadres to show">${CAD.map(([c, l, col]) => `<label style="--c:${col}"><input type="checkbox" data-pickc="${c}" ${B.cads.has(c) ? 'checked' : ''}><i></i>${esc(l)}</label>`).join('')}
