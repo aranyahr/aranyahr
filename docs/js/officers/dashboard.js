@@ -5,7 +5,7 @@
   const CADRES = [['FR', 'Forest Rangers'], ['DFR', 'Deputy Rangers / Foresters'], ['FG', 'Forest Guards & HFG']];
   const BANDS = [[0, 2, 'Under 2'], [2, 3, '2–3'], [3, 5, '3–5'], [5, 8, '5–8'], [8, 99, '8+']];
   const BASIS = { posting: 'Range / beat', division: 'Division', circle: 'Circle' };
-  const VER = { verified: 'All verified', corrected: 'All verified (corrected)', partial: 'Posting verified only', pending: 'Awaiting approval', unverified: 'Not verified' };
+  const VER = { verified: 'All verified', corrected: 'All verified (corrected)', partial: 'Posting verified only', pending: 'Awaiting approval', unverified: 'Not verified', removed: 'Removed from cadre' };
   const isFull = v => v === 'verified' || v === 'corrected';
   const HOME = { yes: 'Yes', no: 'No', unknown: 'Not known' };
   const MATCH = ['Matched', 'Matched (name differs)', 'Posting list shows other division', 'Not present in posting list', 'Not in Gradation List'];
@@ -22,7 +22,7 @@
       home: h && r ? (h === r ? 'yes' : 'no') : 'unknown',
       ver: o.status === 'verified' ? (d.Verification === 'Corrected' ? 'corrected' : 'verified') : o.status,
       retire: (() => { const t = FL.toDate(d['Date of Retirement']); return t ? (t - Date.now()) / (365.25 * 864e5) : null; })(),
-      svc: FL.service(d).v, gone: FL.service(d).kind === 'gone',
+      svc: FL.service(d).v, gone: FL.service(d).kind === 'gone' || o.status === 'removed',
       name: FL.cleanName(d.Name), search: [d.Name, o.id, d['Present Range / Office'], d['Present Beat'], d.Remarks, d['Posting List Remarks'], d.Division].join(' ').toLowerCase(),
     };
     return o;
@@ -63,7 +63,8 @@
     }
     return true;
   }
-  const everyone = () => (D.data[D.cadre] || { officers: [] }).officers;
+  // officers removed from the cadre are never counted (see FL.outOfCadre)
+  const everyone = () => (D.data[D.cadre] || { officers: [] }).officers.filter(o => !FL.outOfCadre(o));
   const all = () => everyone().filter(serving);
   const view = skip => all().filter(o => pass(o, D.f, skip));
 
@@ -117,7 +118,7 @@
   function drawTabs() {
     const el = $('#ctabs'); if (!el) return;
     el.innerHTML = CADRES.map(([c, label]) => {
-      const d = D.data[c], list = d ? d.officers.filter(o => !D.excl || !o.x.gone) : [], tot = d ? list.length : null, v = list.filter(o => o.x.ver === 'verified' || o.x.ver === 'corrected').length, p = pct(v, tot);
+      const d = D.data[c], list = d ? d.officers.filter(o => !FL.outOfCadre(o) && (!D.excl || !o.x.gone)) : [], tot = d ? list.length : null, v = list.filter(o => o.x.ver === 'verified' || o.x.ver === 'corrected').length, p = pct(v, tot);
       return `<button class="ctab${c === D.cadre ? ' on' : ''}" data-c="${c}">
         <span class="ring sm" style="--p:${p}"><i>${d ? p + '%' : '…'}</i></span>
         <span><b>${label}</b><small>${d ? `${n(tot)} officers · ${n(v)} verified` : 'loading…'}</small></span></button>`;
@@ -199,7 +200,8 @@
       $('#fsvcMenu').querySelectorAll('input').forEach(i => i.checked = picked.includes(i.value));
     }
     const hidden = everyone().filter(o => !serving(o)).length, en = $('#exNote');
-    if (en) en.textContent = D.excl ? (hidden ? `${n(hidden)} deceased / retired / promoted hidden` : 'No deceased, retired or promoted officers in this cadre') : `Showing everyone, including ${n(everyone().filter(o => o.x.gone).length)} not serving`;
+    const rm = (D.data[D.cadre] || { officers: [] }).officers.filter(FL.outOfCadre).length, rmTxt = rm ? ` · ${n(rm)} removed from the cadre, never counted` : '';
+    if (en) en.textContent = (D.excl ? (hidden ? `${n(hidden)} deceased / retired / promoted hidden` : 'No deceased, retired or promoted officers in this cadre') : `Showing everyone, including ${n(everyone().filter(o => o.x.gone).length)} not serving`) + rmTxt;
   }
 
   /* ---------------- dynamic parts ---------------- */
@@ -326,7 +328,7 @@
     ['range', 'Range / beat', o => (o.data['Present Range / Office'] || '') + (o.data['Present Beat'] || '')],
     ['rdist', 'Range district', o => o.data['District in which Range lies'] || ''], ['hdist', 'Home district', o => o.data['Home District'] || ''],
     ['posting', 'Yrs range / beat', o => o.x.posting], ['division', 'Yrs division', o => o.x.division], ['circleY', 'Yrs circle', o => o.x.circle],
-    ['ver', 'Verification', o => ({ verified: 1, corrected: 2, partial: 3, pending: 4, unverified: 5 })[o.x.ver]], ['match', 'Posting list', o => o.data['Posting List Match'] || ''],
+    ['ver', 'Verification', o => ({ verified: 1, corrected: 2, partial: 3, pending: 4, unverified: 5, removed: 6 })[o.x.ver]], ['match', 'Posting list', o => o.data['Posting List Match'] || ''],
   ];
   function sorted(list) {
     const c = COLS.find(x => x[0] === D.sort.k) || COLS[2], dir = D.sort.dir;

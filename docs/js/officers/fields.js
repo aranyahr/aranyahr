@@ -76,17 +76,26 @@
   const NONE = /^(no|none|nil|na|n\/a|-|–)?$/i;
   // names = the fields this cadre has; returns the required fields that are blank in d
   function missing(d, names) {
-    const has = f => names.includes(f), blank = f => !String(d[f] || '').trim();
+    if (isRemoved(d)) return [];          // removed from the cadre: nothing is required
+    const has = f => names.includes(f), blank = f => /^[\s\-–—_.,\/\\*#~=+:;|`'\"?]*$/.test(String(d[f] || ''));   // "-", "--", "---" are blank
     const out = REQUIRED.filter(f => has(f) && blank(f));
     PAIRS.forEach(([a, b]) => { if (has(a) && has(b) && !NONE.test(String(d[a] || '').trim()) && blank(b)) out.push(b); });
     return out;
   }
   // fields that are required for this record as it stands (a charge date only once the charge is filled)
   function requiredFields(d, names) {
+    if (isRemoved(d)) return [];
     const out = REQUIRED.filter(f => names.includes(f));
     PAIRS.forEach(([a, b]) => { if (names.includes(a) && names.includes(b) && !NONE.test(String(d[a] || '').trim())) out.push(b); });
     return out;
   }
+
+  // Removed from the WB FR / DFR / FG cadre (promoted, retired, deceased…): stored in the Verification column
+  const REMOVED = 'Removed from cadre';
+  const isRemoved = d => !!d && d.Verification === REMOVED;
+  // removed, or removal sent for approval: not counted in any total
+  const outOfCadre = o => !!o && (o.status === 'removed' || (o.pending || []).some(p => p.field === 'Verification' && p.value === REMOVED));
+  const REMOVE_REASONS = ['Promoted', 'Retired', 'Deceased', 'Others (write in Remarks)'];
 
   // Service status (the "Deceased/Retired/Absconding etc" column): gone = no longer in the division (red), flag = still on the rolls (orange)
   const SVC_FIELD = 'Deceased/Retired/Absconding etc';
@@ -97,5 +106,5 @@
     return { v, short: v.replace(/\s*\(.*\)$/, ''), kind: v === 'Working' ? 'working' : SVC_GONE.includes(v) ? 'gone' : SVC_FLAG.includes(v) ? 'flag' : 'other' };
   }
 
-  window.UPMC_FIELDS = { label, sections, tenure, fmtYears, initials, cleanName, needsAttention, toDate, missing, requiredFields, service, SVC_ALL, SVC_GONE };
+  window.UPMC_FIELDS = { label, sections, tenure, fmtYears, initials, cleanName, needsAttention, toDate, missing, requiredFields, service, SVC_ALL, SVC_GONE, REMOVED, isRemoved, outOfCadre, REMOVE_REASONS };
 })();

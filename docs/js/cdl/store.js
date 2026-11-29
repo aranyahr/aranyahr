@@ -20,7 +20,7 @@
   const REASONS = ['Left the work', 'Deceased', 'Regularised', 'Duplicate entry', 'Other'];
 
   // field key -> label (also the order of the form)
-  const LABEL = { name: 'Name', mode: 'Mode of engagement', agency: 'Agency name', date: 'Engagement date', district: 'District', range: 'Range',
+  const LABEL = { name: 'Name', hrms: 'HRMS ID', mode: 'Mode of engagement', agency: 'Agency name', date: 'Engagement date', district: 'District', range: 'Range',
     beat: 'Beat', place: 'Place of work', placeName: 'Name of the place', duty: 'Main duty', other: 'Other duties', details: 'Duty details',
     pay: 'Monthly pay, July 2026 (Rs)', remarks: 'Remarks' };
   const REQUIRED = ['name', 'mode', 'date', 'district', 'range', 'place', 'duty', 'pay'];
@@ -58,6 +58,7 @@
   function normal(r) {
     r.other = r.other || []; r._srv = r.updOn || '';
     if (r.place === 'Division office' && r.range !== HQ) r.range = HQ;
+    Object.keys(r).forEach(k => { if (k[0] !== '_' && typeof r[k] === 'string' && r[k] && DASHES.test(r[k])) r[k] = ''; });   // shown as blank, to be filled
     return r;
   }
   /** Puts rows from the API in place of ours (a removed person leaves the list). */
@@ -113,10 +114,13 @@
   async function loadPending() { st.pendingRows = (await API.call('pending')).rows.map(normal); }
   async function loadLog() { st.log = (await API.call('log')).rows; st.logAt = Date.now(); }
 
-  const blank = v => v == null || (Array.isArray(v) ? !v.length : !String(v).trim());
+  const DASHES = /^[\s\-–—_.,\/\\*#~=+:;|`'\"?]*$/;   // "-", "--", "---": blank (as on the server)
+  const NAMED = ['Camp', 'Check post', 'Watch tower', 'Rest house', 'Nursery', 'Timber depot', 'Other'];
+  const blank = v => v == null || (Array.isArray(v) ? !v.length : DASHES.test(String(v)));
   function missing(p) {
     const m = (p.cadre === 'BS' ? REQUIRED_BS : REQUIRED).filter(f => blank(p[f]));
     if (p.duty === 'Others' && (blank(p.details) || VAGUE.test(p.details) || String(p.details).trim().length < 10)) m.push('details');
+    if (NAMED.includes(p.place) && blank(p.placeName)) m.push('placeName');
     return m;
   }
   // removed > removal pending > problem > confirmed > missing > ready

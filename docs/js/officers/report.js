@@ -7,7 +7,7 @@
   const GROUPS = [['cd', 'Circle > Division'], ['c', 'Circles only'], ['d', 'Divisions only']];
   const SORTS = [['circle', 'Circle-wise (register order)'], ['notfilled', '% not filled (highest first)'], ['pending', 'Officers not filled (most first)'],
     ['officers', 'Number of officers (most first)'], ['verified', '% verified (lowest first)'], ['activity', 'Last activity (oldest first)'], ['az', 'Name A–Z']];
-  const STATUS = { verified: 'All details verified', partial: 'Posting verified only', pending: 'Awaiting approval', unverified: 'Not verified' };
+  const STATUS = { verified: 'All details verified', partial: 'Posting verified only', pending: 'Awaiting approval', unverified: 'Not verified', removed: 'Removed from cadre' };
   const R = { data: null, loading: null, cadre: 'all', group: 'cd', sort: 'circle', only: false, names: false, collapsed: new Set() };
 
   const pct = (a, b) => b ? Math.round(a * 100 / b) : 0;
@@ -50,6 +50,7 @@
     const circles = {}, divs = {}, total = blank();
     R.data.officers.forEach(o => {
       if (R.cadre !== 'all' && o.cadre !== R.cadre) return;
+      if (FL.outOfCadre(o)) return;          // removed from the cadre: not followed up
       const c = o.data.Circle || '(no circle)', d = o.data.Division || '(no division)', k = c + '|' + d;
       const miss = FL.missing(o.data, R.data.names[o.cadre] || []);
       add(circles[c] = circles[c] || Object.assign(blank(), { c, name: c, idx: cOrder.indexOf(c) < 0 ? 999 : cOrder.indexOf(c) }), o, miss);

@@ -10,7 +10,7 @@
   const pct = (a, b) => b ? Math.round(a * 100 / b) : 0;
 
   // the eight cadres in a fixed colour order (validated for colour-blind separation; never re-assigned when filtering)
-  const COL = { FR: '#2a78d6', DFR: '#eb6834', FG: '#1baf7a', FV: '#eda100', CDL: '#e87ba4', BS: '#008300', AS: '#6250d6', DEO: '#e34948' };
+  const COL = { FR: '#2a78d6', DFR: '#eb6834', FG: '#1baf7a', FV: '#eda100', CDL: '#12869a', BS: '#008300', AS: '#6250d6', DEO: '#e34948' };
   const KS = Object.keys(COL);
   // progress stages, in UPMC's colours: verified green, partly verified light green, awaiting the admin violet, not yet grey
   const STAGES = [['done', 'Verified', 'var(--prelims)'], ['mid', 'Partly verified / ready', '#8fd19e'], ['wait', 'Awaiting the admin', 'var(--interview)'], ['todo', 'Not yet', '#d6d4cf']];
