@@ -22,7 +22,7 @@
   // keep: people edited under the current filter stay in view until the filter changes
   // edit: the row being edited in the table { id, d: draft, newRange }
   // cadre: the tab in view (DL / CDL or Ban Sahayak); track: show what changed from the return (off unless switched on)
-  const ui = { div: '', filter: 'all', range: '', q: '', edit: null, keep: new Set(), steps: true, cadre: SET[0], track: false };
+  const ui = { div: '', filter: 'all', range: '', mode: '', q: '', edit: null, keep: new Set(), steps: true, cadre: SET[0], track: false };
   try {
     ui.steps = localStorage.getItem('cdl-steps') !== 'off';
     ui.cadre = SET.includes(localStorage.getItem(CKEY)) ? localStorage.getItem(CKEY) : SET[0];
@@ -117,6 +117,8 @@
   }
 
   /* ------------------------------------------------------------ division page */
+  const agencyOf = p => String(p.agency || '').trim() || 'Agency not named';
+  const modeOk = p => !ui.mode || p.cadre === 'BS' || (ui.mode === 'Direct' ? p.mode !== 'Through agency' : p.mode === 'Through agency' && (ui.mode === 'agency' || ui.mode === 'agency:' + agencyOf(p)));
   function visible() {
     const q = ui.q.trim().toLowerCase();
     return S.people(ui.div, ui.cadre).filter(p => {
@@ -124,18 +126,26 @@
       if (ui.keep.has(p.id)) return true;
       if (ui.filter === 'added' ? p.state !== 'add-pending' : ui.filter === 'changed' ? !S.changed(p).length : ui.filter !== 'all' && s !== ui.filter) return false;
       if (ui.range && p.range !== ui.range) return false;
+      if (!modeOk(p)) return false;
       if (q && !(p.name.toLowerCase().includes(q) || (p.beat || '').toLowerCase().includes(q))) return false;
       return true;
     });
   }
   function division(div) {
-    if (ui.div !== div) Object.assign(ui, { div, filter: 'all', range: '', q: '', edit: null, keep: new Set() });
+    if (ui.div !== div) Object.assign(ui, { div, filter: 'all', range: '', mode: '', q: '', edit: null, keep: new Set() });
     const info = S.divisions().find(d => d.division === div);
     if (!info) { app.innerHTML = '<p>Division not found. <a href="#/">Back</a></p>'; return; }
     const all = S.people(div, ui.cadre).filter(p => window.HR_API.inRange('cdl', p.id, div)), bs = direct();
     const c = S.counts(all), cert = S.certifiedBy(div, ui.cadre), mine = canEdit(div), lock = !!cert || !mine;
     const addBtn = lock ? '' : `<button class="btn soft" data-act="add">${bs ? '+ Add ' + NAMES[ui.cadre][3] : '+ Add a person not in the list'}</button>`;
-    const rc = S.counts(ui.range ? all.filter(p => p.range === ui.range) : all);
+    const rc = S.counts(all.filter(p => (!ui.range || p.range === ui.range) && modeOk(p)));
+    // Direct / Through agency, and each agency by name (not for Ban Sahayaks, who have no mode)
+    const inRg = all.filter(p => !ui.range || p.range === ui.range), ag = inRg.filter(p => p.mode === 'Through agency');
+    const agencies = [...new Set(ag.map(agencyOf))].sort();
+    const modeSel = bs ? '' : `<select data-act="mode" aria-label="Direct or through agency"><option value="">Direct and agency (${inRg.length})</option>
+      <option value="Direct" ${ui.mode === 'Direct' ? 'selected' : ''}>Direct (${inRg.length - ag.length})</option>
+      <option value="agency" ${ui.mode === 'agency' ? 'selected' : ''}>Through agency (${ag.length})</option>
+      ${agencies.map(a => `<option value="agency:${esc(a)}" ${ui.mode === 'agency:' + a ? 'selected' : ''}>&nbsp;&nbsp;↳ ${esc(a)} (${ag.filter(p => agencyOf(p) === a).length})</option>`).join('')}</select>`;
     const ranges = [...new Set(all.map(p => p.range).filter(Boolean))].sort();
     const list = visible();
     const readyHere = list.filter(p => S.status(p) === 'ready');
@@ -162,6 +172,7 @@
         <div class="step"><b><span class="n">4</span>Certify</b>When everyone is verified, the DFO certifies the division. <a href="#" data-act="hide-steps">Hide tips</a></div></div>` : ''}
       <div class="tools">
         <select data-act="range" aria-label="Range"><option value="">All ranges (${c.all})</option>${ranges.map(r => `<option ${r === ui.range ? 'selected' : ''} value="${esc(r)}">${esc(r)} (${all.filter(p => p.range === r).length})</option>`).join('')}</select>
+        ${modeSel}
         <input type="search" data-act="q" placeholder="Search name or beat" value="${esc(ui.q)}">
         ${bs ? '' : `<label class="switch"><input type="checkbox" data-act="track" ${ui.track ? 'checked' : ''}><span class="sl"></span>Track changes</label>`}
         <span class="sp"></span>
@@ -795,6 +806,7 @@
     if (t.dataset.find && dr) { if (fillFromList(dr.draft, dr, t.value)) { drawRerender(); toast('Filled from ' + t.value.split(' — ')[0]); } return; }
     if (a === 'track') { ui.track = t.checked; remember('cdl-track', ui.track ? 'on' : 'off'); if (!ui.track && ui.filter === 'changed') ui.filter = 'all'; render(); return; }
     if (a === 'range') { ui.range = t.value; ui.edit = null; ui.keep.clear(); render(); return; }
+    if (a === 'mode') { ui.mode = t.value; ui.edit = null; ui.keep.clear(); render(); return; }
     if (ui.edit && t.dataset.r) {   // selects change what the row shows; typed fields are read on input
       if (t.dataset.r === 'range' && t.value === '__new') { ui.edit.newRange = true; ui.edit.at = 'Range'; ui.edit.d.range = ''; render(); const n = $('tr.editing [data-r=range]'); n && n.focus(); return; }
       if (t.dataset.r === 'pick') { applyPick(ui.edit.d, ui.edit, t.value); render(); if (ui.edit.newPlace) { const n = $('tr.editing [data-r=placeName]'); n && n.focus(); } return; }
