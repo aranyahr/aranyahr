@@ -249,7 +249,9 @@
   }
 
   // cadre: 'CDL' or 'BS'; null for both (range and beat suggestions)
-  function people(div, cadre = 'CDL') { return st.people.filter(p => p.division === div && p.state !== 'removed' && (!cadre || p.cadre === cadre)); }
+  const whole = c => /^CDL./.test(c || '') ? 'CDL' : c;   // CDLD / CDLA → the CDL list they are part of
+  const inPart = (p, c) => !/^CDL./.test(c || '') || (c === 'CDLA') === (p.mode === 'Through agency');
+  function people(div, cadre = 'CDL') { return st.people.filter(p => p.division === div && p.state !== 'removed' && (!cadre || (p.cadre === whole(cadre) && inPart(p, cadre)))); }
   function counts(list) {
     const c = { all: 0, missing: 0, ready: 0, problem: 0, confirmed: 0, remove: 0, added: 0, changed: 0 };
     list.forEach(p => { const s = status(p); if (s === 'removed') return; c.all++; c[s]++; if (p.state === 'add-pending') c.added++; if (changed(p).length) c.changed++; });
@@ -261,16 +263,16 @@
     if (LIVE) {
       if (!st.meta) return [];
       return st.meta.divisions.map(d => {
-        const here = st.loaded[d.division], key = d.division + '|' + cadre;
-        return { circle: d.circle, division: d.division, counts: here ? counts(people(d.division, cadre)) : d[cadre],
-          certified: here ? st.certified[ck(d.division, cadre)] || null : st.meta.certs[key] || null, last: d.last[cadre] || '' };
+        const here = st.loaded[d.division], key = d.division + '|' + whole(cadre);
+        return { circle: d.circle, division: d.division, counts: here ? counts(people(d.division, cadre)) : d[cadre] || counts([]),
+          certified: here ? st.certified[ck(d.division, whole(cadre))] || null : st.meta.certs[key] || null, last: (d.last && d.last[cadre]) || '' };
       }).sort((a, b) => (a.circle + a.division).localeCompare(b.circle + b.division));
     }
     const m = {};
     st.people.forEach(p => { (m[p.division] = m[p.division] || { circle: p.circle, division: p.division }); });
     return Object.values(m).sort((a, b) => (a.circle + a.division).localeCompare(b.circle + b.division)).map(d => {
-      const last = st.log.find(l => l.division === d.division && (l.cadre || 'CDL') === cadre);
-      return Object.assign(d, { counts: counts(people(d.division, cadre)), certified: st.certified[ck(d.division, cadre)] || null, last: last ? last.on : '' });
+      const last = st.log.find(l => l.division === d.division && (l.cadre || 'CDL') === whole(cadre));
+      return Object.assign({}, d, { counts: counts(people(d.division, cadre)), certified: st.certified[ck(d.division, whole(cadre))] || null, last: last ? last.on : '' });
     });
   }
   /** A division can be certified when everyone still working is confirmed and no problem is open. */
@@ -293,11 +295,14 @@
   const payBand = n => n < 6000 ? '<6k' : n < 8000 ? '6-8k' : n < 10000 ? '8-10k' : n < 12000 ? '10-12k' : n < 15000 ? '12-15k' : n < 20000 ? '15-20k' : '20k+';
   const x0 = () => ({ other: {}, place: {}, at: { HQ: 0, Range: 0, none: 0 }, years: {}, pay: {}, paySum: 0, payN: 0, mode: {}, miss: {}, vday: {}, changed: 0 });
   const inc = (o, k) => { o[k] = (o[k] || 0) + 1; };
-  const perCadre = f => Object.keys(CADRES).reduce((a, c) => (a[c] = f(c), a), {});
+  // the dashboard also has DL/CDL in two parts: engaged directly (CDLD) and through an agency (CDLA)
+  const perCadre = f => Object.keys(CADRES).concat(['CDLD', 'CDLA']).reduce((a, c) => (a[c] = f(c), a), {});
+  const part = p => p.cadre !== 'CDL' ? null : p.mode === 'Through agency' ? 'CDLA' : 'CDLD';
   function dashX(rows) {
     const o = { duty: perCadre(() => ({})), blank: perCadre(() => 0), x: perCadre(x0) };
     rows.forEach(p => {
-      const c = CADRES[p.cadre] ? p.cadre : 'CDL', st = status(p); if (st === 'removed' || st === 'remove') return;
+      const c0 = CADRES[p.cadre] ? p.cadre : 'CDL', st = status(p); if (st === 'removed' || st === 'remove') return;
+      [c0].concat(c0 === 'CDL' ? [part(Object.assign({}, p, { cadre: 'CDL' }))] : []).forEach(c => {
       const x = o.x[c], y = /(\d{4})$/.exec(p.date || '');
       if (p.duty) inc(o.duty[c], p.duty); else o.blank[c]++;
       (p.other || []).forEach(d => inc(x.other, d));
@@ -309,6 +314,7 @@
       missing(p).forEach(f => inc(x.miss, f));
       if (p.ver && p.updOn) inc(x.vday, p.updOn.slice(0, 10));
       if (changed(p).length) x.changed++;
+      });
     });
     return o;
   }
@@ -320,7 +326,7 @@
         users: st.meta.userCounts ? st.meta.userCounts[d.division] || 0 : null }));
     }
     return divisions('CDL').map(d => Object.assign({ circle: d.circle, division: d.division, last: perCadre(() => ''), certs: perCadre(c => st.certified[ck(d.division, c)] || null), users: null },
-      perCadre(c => counts(people(d.division, c))), dashX(people(d.division, null))));
+      perCadre(c => /^CDL./.test(c) ? counts(people(d.division, 'CDL').filter(p => part(p) === c)) : counts(people(d.division, c))), dashX(people(d.division, null))));
   }
   /** People working by main duty: counted here in the demo, by the API when live. */
   function dutyCounts(cadre) {
