@@ -1,6 +1,6 @@
 // CDL+BS dashboard (admins): one filter row (cadre, circle, division) that every figure below follows.
 // In AranyaHR the same dashboard serves both pairs of the CDL+BS screens: DL / CDL with Ban Sahayaks (cdl.html),
-// and Aranya Sathis with DEOs (cdl.html?set=sathi). A is the pair's first cadre, B the second; only Ban Sahayaks have a fixed pay.
+// and Aranya Sathis with DEOs (cdl.html?set=sathi). DL/CDL is always shown as two, engaged directly and through an agency; only Ban Sahayaks have a fixed pay.
 // Charts are plain HTML: thin bars, 2px gaps, a hover tooltip on every mark, a legend wherever two series meet.
 (function () {
   const S = window.CDL_STORE;
@@ -10,9 +10,15 @@
   const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
 
   // colours: two categorical slots (validated as a pair), the app's status colours, one blue sequential ramp
-  const SET = /[?&]set=sathi\b/.test(location.search) ? ['AS', 'DEO'] : ['CDL', 'BS'], [A, B] = SET;
-  const COL = { [A]: '#2a78d6', [B]: '#eb6834' };
-  const NAME = { CDL: 'DL / CDL', BS: 'Ban Sahayaks', AS: 'Aranya Sathis', DEO: 'DEOs' };
+  // DL/CDL is always two: engaged directly (CDLD) and through an agency (CDLA); the whole list (CDL) only for its certificate
+  const SET = /[?&]set=sathi\b/.test(location.search) ? ['AS', 'DEO'] : ['CDLD', 'CDLA', 'BS'];
+  const COL = { AS: '#2a78d6', DEO: '#eb6834', CDLD: '#2a78d6', CDLA: '#8cb9ec', BS: '#eb6834' };
+  const NAME = { CDLD: 'DL / CDL', CDLA: 'DL / CDL (Agency)', BS: 'Ban Sahayaks', AS: 'Aranya Sathis', DEO: 'DEOs' };
+  const SHORTN = { CDLD: 'DL/CDL', CDLA: 'Agency', BS: 'BS', AS: 'AS', DEO: 'DEO' };
+  const certOf = k => /^CDL/.test(k) ? 'CDL' : k;   // one certificate per DL/CDL list
+  const isDL = k => /^CDL/.test(k);
+  const X0 = { other: {}, place: {}, at: { HQ: 0, Range: 0, none: 0 }, years: {}, pay: {}, paySum: 0, payN: 0, mode: {}, miss: {}, vday: {}, changed: 0 };
+  const xOf = (d, k) => (d.x && d.x[k]) || X0;   // a summary made before the split has no CDLD / CDLA yet
   const FIXED = { BS: S.BS_PAY };   // cadres with one fixed pay
   const varPay = cs => cs.filter(k => !FIXED[k]);
   const STATUS = [['confirmed', 'Verified', '#2f9e44'], ['ready', 'Ready to verify', '#9fd4a9'], ['missing', 'Missing info', '#d9731a'], ['problem', 'Problem', '#c2410c']];
@@ -123,16 +129,17 @@
     if (f.division && !divsOfCircle.includes(f.division)) f.division = '';
     const divs = all.filter(inScope), c = counts(divs);
     const where = f.division ? f.division : f.circle ? f.circle + ' circle' : 'all divisions';
-    const noX = S.LIVE && all.length && !all.some(d => d.x && d.x[A] && (Object.keys(d.x[A].years).length || Object.keys(d.x[A].place).length));
+    const noX = S.LIVE && all.length && !all.some(d => d.x && d.x[SET[0]] && (Object.keys(d.x[SET[0]].years).length || Object.keys(d.x[SET[0]].place).length));
     const y = scrollY;
 
     // headline figures
-    const by = { [A]: counts(divs, [A]), [B]: counts(divs, [B]) };
-    const listsWith = divs.reduce((a, d) => a + cs.filter(k => d[k] && d[k].active).length, 0);
-    const certified = divs.reduce((a, d) => a + cs.filter(k => d.certs && d.certs[k]).length, 0);
-    const bill = cs.reduce((a, k) => a + divs.reduce((b, d) => b + (FIXED[k] ? ((d[k] && d[k].active) || 0) * FIXED[k] : ((d.x && d.x[k] && d.x[k].paySum) || 0)), 0), 0);
+    const by = Object.fromEntries(SET.map(k => [k, counts(divs, [k])]));
+    const lists = d => [...new Set(cs.filter(k => d[k] && d[k].active).map(certOf))];   // DL/CDL direct and agency are one list
+    const listsWith = divs.reduce((a, d) => a + lists(d).length, 0);
+    const certified = divs.reduce((a, d) => a + lists(d).filter(k => d.certs && d.certs[k]).length, 0);
+    const bill = cs.reduce((a, k) => a + divs.reduce((b, d) => b + (FIXED[k] ? ((d[k] && d[k].active) || 0) * FIXED[k] : xOf(d, k).paySum), 0), 0);
     const pending = c.added + c.remove;
-    const changed = cs.includes('CDL') ? divs.reduce((a, d) => a + ((d.x && d.x.CDL.changed) || 0), 0) : null;   // only DL / CDL came from a return
+    const changed = cs.some(isDL) ? divs.reduce((a, d) => a + cs.filter(isDL).reduce((b, k) => b + xOf(d, k).changed, 0), 0) : null;   // only DL / CDL came from a return
 
     // progress rows: circles, or a circle's divisions, or one division's cadres
     let progRows, progTitle;
@@ -142,7 +149,7 @@
     progRows = progRows.filter(r => r.c.active).sort((a, b) => pct(b.c.confirmed, b.c.active) - pct(a.c.confirmed, a.c.active) || b.c.active - a.c.active);
 
     // duties
-    const duty = maps(divs, (d, k) => d.duty && d.duty[k]), other = maps(divs, (d, k) => d.x && d.x[k].other);
+    const duty = maps(divs, (d, k) => d.duty && d.duty[k]), other = maps(divs, (d, k) => xOf(d, k).other);
     const blank = cs.reduce((a, k) => a + divs.reduce((b, d) => b + ((d.blank && d.blank[k]) || 0), 0), 0);
     const dutyItems = S.DUTIES.map(dt => ({ label: dt, short: DUTY_SHORT[dt] || dt, v: Object.fromEntries(cs.map(k => [k, duty[k][dt] || 0])),
       note: cs.reduce((a, k) => a + (other[k][dt] || 0), 0) ? '+' + fmt(cs.reduce((a, k) => a + (other[k][dt] || 0), 0)) + ' do it as an other duty' : '' }));
@@ -151,25 +158,25 @@
       .map(r => { const v = {}; let total = 0; r.ds.forEach(d => cs.forEach(k => Object.keys((d.duty && d.duty[k]) || {}).forEach(dt => { v[dt] = (v[dt] || 0) + d.duty[k][dt]; total += d.duty[k][dt]; }))); return { label: r.label, v, total }; })
       .filter(r => r.total);
     // years
-    const years = maps(divs, (d, k) => d.x && d.x[k].years);
+    const years = maps(divs, (d, k) => xOf(d, k).years);
     const ys = [...new Set(cs.flatMap(k => Object.keys(years[k])))].map(Number).sort((a, b) => a - b);
     const yearCats = [];
     if (ys.length) for (let yr = Math.min(ys[0], 2026); yr <= Math.max(ys[ys.length - 1], 2000); yr++) yearCats.push({ key: yr, label: String(yr), v: Object.fromEntries(cs.map(k => [k, years[k][yr] || 0])) });
     const engaged = cs.reduce((a, k) => a + Object.values(years[k]).reduce((b, n) => b + n, 0), 0);
     const since2017 = cs.reduce((a, k) => a + Object.keys(years[k]).filter(yr => +yr >= 2017).reduce((b, yr) => b + years[k][yr], 0), 0);
     // pay (not Ban Sahayaks: theirs is fixed)
-    const vp = varPay(cs), pay = maps(divs, (d, k) => !FIXED[k] && d.x && d.x[k] && d.x[k].pay);
-    const payN = divs.reduce((a, d) => a + vp.reduce((b, k) => b + ((d.x && d.x[k] && d.x[k].payN) || 0), 0), 0), paySum = divs.reduce((a, d) => a + vp.reduce((b, k) => b + ((d.x && d.x[k] && d.x[k].paySum) || 0), 0), 0);
+    const vp = varPay(cs), pay = maps(divs, (d, k) => !FIXED[k] && xOf(d, k).pay);
+    const payN = divs.reduce((a, d) => a + vp.reduce((b, k) => b + xOf(d, k).payN, 0), 0), paySum = divs.reduce((a, d) => a + vp.reduce((b, k) => b + xOf(d, k).paySum, 0), 0);
     // where they work
-    const place = maps(divs, (d, k) => d.x && d.x[k].place);
-    const at = ['HQ', 'Range', 'none'].map(k => cs.reduce((a, cd) => a + divs.reduce((b, d) => b + ((d.x && d.x[cd].at[k]) || 0), 0), 0));
-    const mode = maps(divs, (d, k) => !FIXED[k] && d.x && d.x[k] && d.x[k].mode), modeOf = m => vp.reduce((a, k) => a + ((mode[k] && mode[k][m]) || 0), 0);
+    const place = maps(divs, (d, k) => xOf(d, k).place);
+    const at = ['HQ', 'Range', 'none'].map(k => cs.reduce((a, cd) => a + divs.reduce((b, d) => b + (xOf(d, cd).at[k] || 0), 0), 0));
+    const mode = maps(divs, (d, k) => !FIXED[k] && xOf(d, k).mode), modeOf = m => vp.reduce((a, k) => a + ((mode[k] && mode[k][m]) || 0), 0);
     const placeItems = [...new Set(cs.flatMap(k => Object.keys(place[k])))].map(p => ({ label: p || 'Not filled', v: Object.fromEntries(cs.map(k => [k, place[k][p] || 0])) }));
     // missing
-    const miss = maps(divs, (d, k) => d.x && d.x[k].miss);
+    const miss = maps(divs, (d, k) => xOf(d, k).miss);
     const missItems = Object.keys(MISS).map(m => ({ label: MISS[m], v: Object.fromEntries(cs.map(k => [k, miss[k][m] || 0])) }));
     // verifications per day, last 30 days
-    const vday = maps(divs, (d, k) => d.x && d.x[k].vday), days = [];
+    const vday = maps(divs, (d, k) => xOf(d, k).vday), days = [];
     for (let i = 29; i >= 0; i--) {
       const dt = new Date(Date.now() - i * 864e5), p2 = n => String(n).padStart(2, '0'), key = `${p2(dt.getDate())}-${p2(dt.getMonth() + 1)}-${dt.getFullYear()}`;
       days.push({ key, label: dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), title: dt.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }),
@@ -178,9 +185,9 @@
     const last7 = days.slice(-7).reduce((a, k) => a + cs.reduce((b, cd) => b + (k.v[cd] || 0), 0), 0);
 
     root.innerHTML = `
-      <div class="head"><div class="grow"><h1>Dashboard</h1><p class="muted">${NAME[A]} and ${NAME[B]}${S.LIVE ? '' : ' · demo'}</p></div></div>
+      <div class="head"><div class="grow"><h1>Dashboard</h1><p class="muted">${SET.map(k => NAME[k]).join(', ').replace(/, ([^,]*)$/, ' and $1')}${S.LIVE ? '' : ' · demo'}</p></div></div>
       <div class="dfilters" role="toolbar" aria-label="Filters">
-        <div class="seg">${[['both', 'Both'], [A, NAME[A]], [B, NAME[B]]].map(([k, t]) => `<button type="button" data-d="cadre" data-v="${k}" class="${f.cadre === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+        <div class="seg">${[['both', 'All']].concat(SET.map(k => [k, NAME[k]])).map(([k, t]) => `<button type="button" data-d="cadre" data-v="${k}" class="${f.cadre === k ? 'on' : ''}">${t}</button>`).join('')}</div>
         <select data-d="circle" aria-label="Circle"><option value="">All circles</option>${circles.map(ci => `<option ${ci === f.circle ? 'selected' : ''}>${esc(ci)}</option>`).join('')}</select>
         <select data-d="division" aria-label="Division"><option value="">${f.circle ? 'All divisions of ' + esc(f.circle) : 'All divisions'}</option>${divsOfCircle.map(d => `<option ${d === f.division ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
         ${f.circle || f.division || f.cadre !== 'both' ? '<button type="button" class="linkbtn" data-d="clear">Clear filters</button>' : ''}
@@ -190,7 +197,7 @@
 
       <div class="dtop">
         <div class="dhero"><span class="lab">People working · ${esc(where)}</span><span class="big">${fmt(c.active)}</span>
-          ${cs.length > 1 ? split([[NAME[A], by[A].active, COL[A]], [NAME[B], by[B].active, COL[B]]]) : `<span class="faint">${NAME[cs[0]]}</span>`}</div>
+          ${cs.length > 1 ? split(cs.map(k => [NAME[k], by[k].active, COL[k]])) : `<span class="faint">${NAME[cs[0]]}</span>`}</div>
         <div class="dtiles">
           <div class="dtile"><span class="lab">Verified</span><span class="v">${fmt(c.confirmed)} <small>${pct(c.confirmed, c.active)}%</small></span><span class="meter"><i style="width:${pct(c.confirmed, c.active)}%"></i></span></div>
           <div class="dtile"><span class="lab">Ready to verify</span><span class="v">${fmt(c.ready)}</span><span class="faint">all filled, not yet verified</span></div>
@@ -198,7 +205,7 @@
           <div class="dtile"><span class="lab">Problems</span><span class="v bad">${fmt(c.problem)}</span><span class="faint">possible double entries</span></div>
           <div class="dtile"><span class="lab">Waiting for approval</span><span class="v">${fmt(pending)}</span><span class="faint"><a href="#/approvals">new people and removals</a></span></div>
           <div class="dtile"><span class="lab">Lists certified</span><span class="v">${fmt(certified)} <small>/ ${fmt(listsWith)}</small></span><span class="faint">by the DFOs</span></div>
-          <div class="dtile"><span class="lab">Monthly pay bill</span><span class="v">${bill >= 1e7 ? 'Rs ' + (bill / 1e7).toLocaleString('en-IN', { maximumFractionDigits: 2 }) + ' cr' : 'Rs ' + (bill / 1e5).toLocaleString('en-IN', { maximumFractionDigits: 1 }) + ' lakh'}</span><span class="faint">${cs.includes('BS') ? 'Ban Sahayaks at Rs 12,000' : cs.includes('CDL') ? 'as in the July 2026 returns' : 'as filled in'}</span></div>
+          <div class="dtile"><span class="lab">Monthly pay bill</span><span class="v">${bill >= 1e7 ? 'Rs ' + (bill / 1e7).toLocaleString('en-IN', { maximumFractionDigits: 2 }) + ' cr' : 'Rs ' + (bill / 1e5).toLocaleString('en-IN', { maximumFractionDigits: 1 }) + ' lakh'}</span><span class="faint">${cs.includes('BS') ? 'Ban Sahayaks at Rs 12,000' : cs.some(isDL) ? 'as in the July 2026 returns' : 'as filled in'}</span></div>
           ${changed != null ? `<div class="dtile"><span class="lab">Changed from the return</span><span class="v">${fmt(changed)}</span><span class="faint">DL / CDL edited by divisions</span></div>` : ''}
         </div>
       </div>
@@ -230,7 +237,7 @@
     const key = s => { const m = /^(\d{2})-(\d{2})-(\d{4})\s*(.*)$/.exec(s || ''); return m ? m[3] + m[2] + m[1] + m[4] : ''; };
     const rows = divs.map(d => {
       const c = counts([d]);
-      return { d, c, pct: pct(c.confirmed, c.active), last: [d.last && d.last[A], d.last && d.last[B]].filter(Boolean).sort((a, b) => key(b).localeCompare(key(a)))[0] || '' };
+      return { d, c, pct: pct(c.confirmed, c.active), last: SET.map(k => d.last && d.last[k]).filter(Boolean).sort((a, b) => key(b).localeCompare(key(a)))[0] || '' };
     }).filter(r => r.c.active || f.division);
     // [value, first click's direction]: names A–Z; numbers and dates largest first
     const val = { division: [r => r.d.division, 1], circle: [r => r.d.circle + r.d.division, 1], people: [r => r.c.active, -1], verified: [r => r.pct * 100000 + r.c.active, -1],
@@ -243,11 +250,11 @@
       ${rows[0].d.users != null ? '<th>Users</th>' : ''}<th>Certified</th>${th('last', 'Last change')}</tr></thead><tbody>
       ${rows.map(r => `<tr data-d="open" data-v="${esc(r.d.division)}" tabindex="0">
         <td><a href="#/d/${enc(r.d.division)}"><b>${esc(r.d.division)}</b></a></td><td class="faint">${esc(r.d.circle)}</td>
-        <td class="num">${fmt(r.c.active)}${cs.length > 1 && r.d[B] && r.d[B].active ? `<div class="faint nw">${fmt(r.d[A] ? r.d[A].active : 0)} · ${fmt(r.d[B].active)} ${B}</div>` : ''}</td>
+        <td class="num">${fmt(r.c.active)}${cs.length > 1 ? `<div class="faint nw">${cs.filter(k => r.d[k] && r.d[k].active).map(k => fmt(r.d[k].active) + ' ' + SHORTN[k]).join(' · ')}</div>` : ''}</td>
         <td><span class="tm"><span class="meter"><i style="width:${r.pct}%"></i></span><b>${r.pct}%</b></span></td>
         <td class="num">${r.c.missing ? fmt(r.c.missing) : '<span class="faint">0</span>'}</td><td class="num">${r.c.problem ? `<span class="pill problem">${fmt(r.c.problem)}</span>` : '<span class="faint">0</span>'}</td>
         ${r.d.users != null ? `<td class="num">${r.d.users ? fmt(r.d.users) : '<span class="pill missing">none</span>'}</td>` : ''}
-        <td>${cs.map(k => r.d.certs && r.d.certs[k] ? `<span class="pill confirmed">${k} ✓</span>` : '').join(' ') || '<span class="faint">—</span>'}</td>
+        <td>${[...new Set(cs.map(certOf))].map(k => r.d.certs && r.d.certs[k] ? `<span class="pill confirmed">${k === 'CDL' ? 'DL/CDL' : k} ✓</span>` : '').join(' ') || '<span class="faint">—</span>'}</td>
         <td class="faint num">${esc((r.last || '').slice(0, 10)) || '—'}</td></tr>`).join('')}</tbody></table></div>`;
   }
 

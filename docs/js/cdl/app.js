@@ -13,6 +13,9 @@
   // cdl.html shows DL / CDL and Ban Sahayaks; cdl.html?set=sathi shows Aranya Sathis and DEOs (the same screens and columns).
   // Everyone but DL / CDL is added by the division and counts straight away; only Ban Sahayaks have a fixed pay.
   const SET = /[?&]set=sathi\b/.test(location.search) ? ['AS', 'DEO'] : ['CDL', 'BS'];
+  // the tabs: DL/CDL always as two parts, engaged directly (CDLD) and through an agency (CDLA)
+  const TABS = SET.includes('CDL') ? ['CDLD', 'CDLA'].concat(SET.filter(c => c !== 'CDL')) : SET.slice();
+  const TAB_NAME = { CDLD: 'DL / CDL', CDLA: 'DL / CDL (Agency)' };
   const NAMES = { CDL: ['person', 'people', 'DL / CDL', 'a person'], BS: ['Ban Sahayak', 'Ban Sahayaks', 'Ban Sahayaks', 'a Ban Sahayak'],
     AS: ['Aranya Sathi', 'Aranya Sathis', 'Aranya Sathis', 'an Aranya Sathi'], DEO: ['DEO', 'DEOs', 'DEOs', 'a DEO'] };
   const CKEY = SET[0] === 'AS' ? 'cdl-cadre-sathi' : 'cdl-cadre';
@@ -22,12 +25,19 @@
   // keep: people edited under the current filter stay in view until the filter changes
   // edit: the row being edited in the table { id, d: draft, newRange }
   // cadre: the tab in view (DL / CDL or Ban Sahayak); track: show what changed from the return (off unless switched on)
-  const ui = { div: '', filter: 'all', range: '', mode: '', q: '', edit: null, keep: new Set(), steps: true, cadre: SET[0], track: false };
+  const ui = { div: '', filter: 'all', range: '', mode: '', part: '', q: '', edit: null, keep: new Set(), steps: true, cadre: SET[0], track: false };
+  // a tab: CDLD / CDLA are the DL/CDL list seen in part (ui.cadre CDL, ui.part, and the mode picker set to it)
+  function setTab(t) {
+    if (t === 'CDLD' || t === 'CDLA') Object.assign(ui, { cadre: 'CDL', part: t, mode: t === 'CDLD' ? 'Direct' : 'agency' });
+    else Object.assign(ui, { cadre: t, part: '', mode: '' });
+  }
+  const tabOf = () => ui.cadre === 'CDL' && ui.part ? ui.part : ui.cadre;
   try {
     ui.steps = localStorage.getItem('cdl-steps') !== 'off';
-    ui.cadre = SET.includes(localStorage.getItem(CKEY)) ? localStorage.getItem(CKEY) : SET[0];
+    setTab(TABS.includes(localStorage.getItem(CKEY)) ? localStorage.getItem(CKEY) : TABS[0]);
     ui.track = localStorage.getItem('cdl-track') === 'on';
   } catch (e) { /* keep defaults */ }
+  if (ui.cadre === 'CDL' && !ui.part) setTab('CDLD');
   const remember = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* fine */ } };
   const isBS = () => ui.cadre === 'BS';
   const direct = () => ui.cadre !== 'CDL';   // added by the division
@@ -35,8 +45,8 @@
   // DL / CDL | Ban Sahayak tabs; inScope picks the divisions counted (all, one circle, one division)
   function tabs(inScope) {
     const n = c => S.divisions(c).filter(inScope).reduce((a, d) => a + d.counts.active, 0);
-    return `<div class="tabs" role="tablist">${SET.map(c => [c, NAMES[c][2]]).map(([c, t]) =>
-      `<button role="tab" aria-selected="${ui.cadre === c}" class="tab ${ui.cadre === c ? 'on' : ''}" data-act="cadre" data-v="${c}">${t}<span class="k">${n(c).toLocaleString('en-IN')}</span></button>`).join('')}</div>`;
+    return `<div class="tabs" role="tablist">${TABS.map(c => [c, TAB_NAME[c] || NAMES[c][2]]).map(([c, t]) =>
+      `<button role="tab" aria-selected="${tabOf() === c}" class="tab ${tabOf() === c ? 'on' : ''}" data-act="cadre" data-v="${c}">${t}<span class="k">${n(c).toLocaleString('en-IN')}</span></button>`).join('')}</div>`;
   }
 
   function toast(msg) {
@@ -91,7 +101,7 @@
   }
   const sum = ds => ds.reduce((a, d) => { Object.keys(d.counts).forEach(k => { a[k] = (a[k] || 0) + d.counts[k]; }); return a; }, {});
   function picker() {
-    const ds = S.divisions(ui.cadre), byC = {}, t = sum(ds);
+    const ds = S.divisions(tabOf()), byC = {}, t = sum(ds);
     ds.forEach(d => (byC[d.circle] = byC[d.circle] || []).push(d));
     const mine = S.user.division;
     app.innerHTML = `<div class="head"><div class="grow"><h1>${mine ? 'All divisions' : 'Choose your division'}</h1><p class="muted">${ds.length} divisions · ${(t.active || 0).toLocaleString('en-IN')} ${people(t.active)}.</p></div>${legend}</div>
@@ -100,7 +110,7 @@
       Object.keys(byC).map(c => `<section class="circle"><h2><a href="#/c/${enc(c)}">${esc(c)} circle ›</a></h2><div class="divs">${byC[c].map(divCard).join('')}</div></section>`).join('');
   }
   function circlePage(c) {
-    const ds = S.divisions(ui.cadre).filter(d => d.circle === c);
+    const ds = S.divisions(tabOf()).filter(d => d.circle === c);
     if (!ds.length) { app.innerHTML = '<p>Circle not found. <a href="#/">Back</a></p>'; return; }
     const t = sum(ds);
     app.innerHTML = `<div class="crumbs"><a href="#/${S.user.role === 'admin' ? 'divisions' : ''}">All divisions</a> › ${esc(c)} circle</div>
@@ -132,20 +142,19 @@
     });
   }
   function division(div) {
-    if (ui.div !== div) Object.assign(ui, { div, filter: 'all', range: '', mode: '', q: '', edit: null, keep: new Set() });
+    if (ui.div !== div) Object.assign(ui, { div, filter: 'all', range: '', mode: ui.part === 'CDLD' ? 'Direct' : ui.part === 'CDLA' ? 'agency' : '', q: '', edit: null, keep: new Set() });
     const info = S.divisions().find(d => d.division === div);
     if (!info) { app.innerHTML = '<p>Division not found. <a href="#/">Back</a></p>'; return; }
     const all = S.people(div, ui.cadre).filter(p => window.HR_API.inRange('cdl', p.id, div)), bs = direct();
-    const c = S.counts(all), cert = S.certifiedBy(div, ui.cadre), mine = canEdit(div), lock = !!cert || !mine;
+    const partOk = p => !ui.part || (ui.part === 'CDLA') === (p.mode === 'Through agency');
+    const c = S.counts(all.filter(partOk)), cert = S.certifiedBy(div, ui.cadre), mine = canEdit(div), lock = !!cert || !mine;
     const addBtn = lock ? '' : `<button class="btn soft" data-act="add">${bs ? '+ Add ' + NAMES[ui.cadre][3] : '+ Add a person not in the list'}</button>`;
     const rc = S.counts(all.filter(p => (!ui.range || p.range === ui.range) && modeOk(p)));
     // Direct / Through agency, and each agency by name (not for Ban Sahayaks, who have no mode)
     const inRg = all.filter(p => !ui.range || p.range === ui.range), ag = inRg.filter(p => p.mode === 'Through agency');
     const agencies = [...new Set(ag.map(agencyOf))].sort();
-    const modeSel = bs ? '' : `<select data-act="mode" aria-label="Direct or through agency"><option value="">Direct and agency (${inRg.length})</option>
-      <option value="Direct" ${ui.mode === 'Direct' ? 'selected' : ''}>Direct (${inRg.length - ag.length})</option>
-      <option value="agency" ${ui.mode === 'agency' ? 'selected' : ''}>Through agency (${ag.length})</option>
-      ${agencies.map(a => `<option value="agency:${esc(a)}" ${ui.mode === 'agency:' + a ? 'selected' : ''}>&nbsp;&nbsp;↳ ${esc(a)} (${ag.filter(p => agencyOf(p) === a).length})</option>`).join('')}</select>`;
+    const modeSel = ui.part !== 'CDLA' ? '' : `<select data-act="mode" aria-label="Agency"><option value="agency" ${ui.mode === 'agency' ? 'selected' : ''}>All agencies (${ag.length})</option>
+      ${agencies.map(a => `<option value="agency:${esc(a)}" ${ui.mode === 'agency:' + a ? 'selected' : ''}>${esc(a)} (${ag.filter(p => agencyOf(p) === a).length})</option>`).join('')}</select>`;
     const ranges = [...new Set(all.map(p => p.range).filter(Boolean))].sort();
     const list = visible();
     const readyHere = list.filter(p => S.status(p) === 'ready');
@@ -421,7 +430,7 @@
   }
   function openNew() {
     const info = S.divisions().find(x => x.division === ui.div), near = S.people(ui.div, null).find(x => x.district) || {};
-    dr = { id: null, list: [], draft: { cadre: ui.cadre, name: '', circle: info.circle, division: ui.div, mode: isBS() ? 'Direct' : '', agency: '', date: '', district: near.district || '',
+    dr = { id: null, list: [], draft: { cadre: ui.cadre, name: '', circle: info.circle, division: ui.div, mode: isBS() || ui.part === 'CDLD' ? 'Direct' : ui.part === 'CDLA' ? 'Through agency' : '', agency: '', date: '', district: near.district || '',
       range: ui.range || '', beat: '', place: '', placeName: '', duty: '', other: [], details: '', pay: isBS() ? S.BS_PAY : null, remarks: '' } };
     drawRender(); drawer.classList.add('on'); scrim.classList.add('on'); drawer.setAttribute('aria-hidden', 'false');
     setTimeout(() => { const n = $('[data-f=name]', drawer); n && n.focus(); }, 260);
@@ -744,7 +753,7 @@
       case 'retry': render(); break;
       case 'as-op': S.signIn({ role: 'operator', name: 'Demo Operator' }); location.hash = '#/'; render(); break;
       case 'as-admin': S.signIn({ role: 'admin', name: 'Demo Admin' }); location.hash = '#/'; render(); break;
-      case 'cadre': if (ui.cadre !== t.dataset.v) { ui.cadre = t.dataset.v; remember(CKEY, ui.cadre); Object.assign(ui, { filter: 'all', range: '', q: '', edit: null, keep: new Set() }); render(); } break;
+      case 'cadre': if (tabOf() !== t.dataset.v) { setTab(t.dataset.v); remember(CKEY, t.dataset.v); Object.assign(ui, { filter: 'all', range: '', q: '', edit: null, keep: new Set() }); render(); } break;
       case 'filter': ui.filter = t.dataset.v; ui.edit = null; ui.keep.clear(); render(); break;
       case 'hide-steps': e.preventDefault(); ui.steps = false; try { localStorage.setItem('cdl-steps', 'off'); } catch (x) { /* fine */ } render(); break;
       case 'r-edit': {   // the pencil opens the full form (the pop-up), as clicking the name does

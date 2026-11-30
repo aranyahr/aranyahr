@@ -236,31 +236,35 @@ const payBand_ = n => n < 6000 ? '<6k' : n < 8000 ? '6-8k' : n < 10000 ? '8-10k'
 const x0_ = () => ({ other: {}, place: {}, at: { HQ: 0, Range: 0, none: 0 }, years: {}, pay: {}, paySum: 0, payN: 0, mode: {}, miss: {}, vday: {}, changed: 0 });
 const inc_ = (o, k) => { o[k] = (o[k] || 0) + 1; };
 /** A division's line of the summary, from its people (every cadre). */
+// DL/CDL is always shown as two: engaged directly (CDLD) and through an agency (CDLA); CDL is the whole list (its certificate, its page)
+const SPLIT_ = ['CDLD', 'CDLA'];
+const splitOf_ = p => p.cadre !== 'CDL' ? null : p.mode === 'Through agency' ? 'CDLA' : 'CDLD';
 function summary_(rows) {
   const o = { last: {}, duty: {}, blank: {}, pending: 0, x: {} };
-  CADRES.forEach(c => { o[c] = count0_(); o.last[c] = ''; o.duty[c] = {}; o.blank[c] = 0; o.x[c] = x0_(); });
-  o.CDLA = count0_();   // DL/CDL through an agency, also counted in CDL
+  CADRES.concat(SPLIT_).forEach(c => { o[c] = count0_(); o.last[c] = ''; o.duty[c] = {}; o.blank[c] = 0; o.x[c] = x0_(); });
   rows.forEach(p => {
-    const c = CADRES.indexOf(p.cadre) >= 0 ? p.cadre : 'CDL', s = status_(p); if (s === 'removed') return;
-    const k = o[c]; k.all++; k[s]++; if (p.state === 'add-pending') k.added++;
-    if (c === 'CDL' && p.mode === 'Through agency') { const a = o.CDLA; a.all++; a[s]++; if (p.state === 'add-pending') a.added++; }
+    const c0 = CADRES.indexOf(p.cadre) >= 0 ? p.cadre : 'CDL', s = status_(p); if (s === 'removed') return;
+    const keys = [c0].concat(c0 === 'CDL' ? [splitOf_(Object.assign({}, p, { cadre: 'CDL' }))] : []);
     if (p.state === 'add-pending' || p.state === 'remove-pending') o.pending++;
-    if (s !== 'remove') {
-      if (p.duty) o.duty[c][p.duty] = (o.duty[c][p.duty] || 0) + 1; else o.blank[c]++;
-      const x = o.x[c], y = /(\d{4})$/.exec(p.date || '');
-      (p.other || []).forEach(d => inc_(x.other, d));
-      inc_(x.place, p.place || '');
-      x.at[p.range === HQ ? 'HQ' : p.range ? 'Range' : 'none']++;
-      if (y) inc_(x.years, y[1]);
-      if (p.pay) { x.paySum += p.pay; x.payN++; inc_(x.pay, payBand_(p.pay)); }
-      inc_(x.mode, p.mode || '');
-      missing_(p).forEach(f => inc_(x.miss, f));
-      if (p.ver && p.updOn) inc_(x.vday, p.updOn.slice(0, 10));
-      if (p.orig && TRACK_.some(f => show_(f, p.orig[f]) !== show_(f, p[f]))) x.changed++;
-    }
-    if (sortKey_(p.updOn) > sortKey_(o.last[c])) o.last[c] = p.updOn;
+    keys.forEach(c => {
+      const k = o[c]; k.all++; k[s]++; if (p.state === 'add-pending') k.added++;
+      if (s !== 'remove') {
+        if (p.duty) o.duty[c][p.duty] = (o.duty[c][p.duty] || 0) + 1; else o.blank[c]++;
+        const x = o.x[c], y = /(\d{4})$/.exec(p.date || '');
+        (p.other || []).forEach(d => inc_(x.other, d));
+        inc_(x.place, p.place || '');
+        x.at[p.range === HQ ? 'HQ' : p.range ? 'Range' : 'none']++;
+        if (y) inc_(x.years, y[1]);
+        if (p.pay) { x.paySum += p.pay; x.payN++; inc_(x.pay, payBand_(p.pay)); }
+        inc_(x.mode, p.mode || '');
+        missing_(p).forEach(f => inc_(x.miss, f));
+        if (p.ver && p.updOn) inc_(x.vday, p.updOn.slice(0, 10));
+        if (p.orig && TRACK_.some(f => show_(f, p.orig[f]) !== show_(f, p[f]))) x.changed++;
+      }
+      if (sortKey_(p.updOn) > sortKey_(o.last[c])) o.last[c] = p.updOn;
+    });
   });
-  CADRES.forEach(c => { o[c].active = o[c].all - o[c].remove; });
+  CADRES.concat(SPLIT_).forEach(c => { o[c].active = o[c].all - o[c].remove; });
   return o;
 }
 /** After a change: puts the changed people into the cached division and updates its line of the summary. */
@@ -315,7 +319,7 @@ function meta_(body, user) {
     CADRES.forEach(c => { blank[c] += (d.blank[c] || 0); Object.keys(d.duty[c] || {}).forEach(k => { duty[c][k] = (duty[c][k] || 0) + d.duty[c][k]; }); });
   });
   const out = { user, certs: m.certs, duty, blank, pending,
-    divisions: m.divisions.map(d => { const o = { circle: d.circle, division: d.division, last: d.last, duty: d.duty, blank: d.blank, x: d.x }; CADRES.forEach(c => o[c] = d[c] || count0_()); return o; }) };
+    divisions: m.divisions.map(d => { const o = { circle: d.circle, division: d.division, last: d.last, duty: d.duty, blank: d.blank, x: d.x }; CADRES.concat(SPLIT_).forEach(c => o[c] = d[c] || count0_()); return o; }) };
   if (user.isAdmin) {   // division users of AranyaHR (Core.gs), counted under this sheet's division names
     out.userCounts = {};
     readUsers_().rows.forEach(r => { if (r.status === 'Active' && (r.level || 'Division') === 'Division') { const d = nameIn_('cdl', r.circle, r.division).division; out.userCounts[d] = (out.userCounts[d] || 0) + 1; } });
@@ -553,14 +557,13 @@ function profile_(circle, division, id) {
 function counts_() {
   const m = gzGet_('meta') || buildAll_().m, out = [];
   // done verified · mid ready to verify · wait removal waiting for the admin · todo missing details or a problem
-  const row = (d, c, k) => Object.assign(countRow_(d.circle, d.division, c), { total: k.all, done: k.confirmed, mid: k.ready, wait: k.remove, todo: k.missing + k.problem,
-    appr: k.remove + k.added, last: (d.last && d.last[c === 'CDLA' ? 'CDL' : c]) || '' });
-  const minus = (k, a) => Object.keys(k).reduce((o, x) => (o[x] = (k[x] || 0) - ((a && a[x]) || 0), o), {});
+  const row = (d, c, k, src) => Object.assign(countRow_(d.circle, d.division, c), { total: k.all, done: k.confirmed, mid: k.ready, wait: k.remove, todo: k.missing + k.problem,
+    appr: k.remove + k.added, last: (d.last && d.last[src]) || '' });
   m.divisions.forEach(d => CADRES.forEach(c => {
-    const k = d[c]; if (!k || !k.all) return;
     // DL/CDL: the portal shows those engaged directly and those through an agency as two cadres
-    if (c === 'CDL' && d.CDLA && d.CDLA.all) { const dir = minus(k, d.CDLA); if (dir.all) out.push(row(d, 'CDL', dir)); out.push(row(d, 'CDLA', d.CDLA)); return; }
-    out.push(row(d, c, k));
+    (c === 'CDL' && d.CDLD ? SPLIT_.map(x => [x === 'CDLD' ? 'CDL' : 'CDLA', d[x], x]) : [[c, d[c], c]]).forEach(([code, k, src]) => {
+      if (k && k.all) out.push(row(d, code, k, src));
+    });
   }));
   return out;
 }
