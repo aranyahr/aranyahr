@@ -10,8 +10,9 @@
   const pct = (a, b) => b ? Math.round(a * 100 / b) : 0;
 
   // the eight cadres in a fixed colour order (validated for colour-blind separation; never re-assigned when filtering)
-  const COL = { FR: '#2a78d6', DFR: '#eb6834', FG: '#1baf7a', FV: '#eda100', CDL: '#12869a', BS: '#008300', AS: '#6250d6', DEO: '#e34948' };
+  const COL = { FR: '#2a78d6', DFR: '#eb6834', FG: '#1baf7a', FV: '#eda100', CDL: '#12869a', CDLA: '#6cc3cf', BS: '#008300', AS: '#6250d6', DEO: '#e34948' };
   const KS = Object.keys(COL);
+  const SHORTK = { DFR: 'DR/Fr', FG: 'FG/HFG', CDL: 'DL/CDL', CDLA: 'DL/CDL (Agency)' };   // the short names beside the bars
   // progress stages, in UPMC's colours: verified green, partly verified light green, awaiting the admin violet, not yet grey
   const STAGES = [['done', 'Verified', 'var(--prelims)'], ['mid', 'Partly verified / ready', '#8fd19e'], ['wait', 'Awaiting the admin', 'var(--interview)'], ['todo', 'Not yet', '#d6d4cf']];
   // divisions by how much is verified (ordered: dark green = all, orange = far behind)
@@ -25,7 +26,7 @@
   const HUB = [
     { title: 'FR, DR/Fr, FG/HFG', sub: 'Officers: posting, home district and service details', ks: ['FR', 'DFR', 'FG'], dash: 'officers.html#/dash', list: 'officers.html#/circles',
       links: [['Follow-up reports', 'officers.html#/report'], ['Approvals', 'officers.html#/admin']] },
-    { title: 'DL / CDL and Ban Sahayak', sub: 'Details, duties and pay, checked and certified by each division', ks: ['CDL', 'BS'], dash: 'cdl.html#/', list: 'cdl.html#/',
+    { title: 'DL / CDL and Ban Sahayak', sub: 'Details, duties and pay, checked and certified by each division', ks: ['CDL', 'CDLA', 'BS'], dash: 'cdl.html#/', list: 'cdl.html#/',
       links: [['Divisions', 'cdl.html#/divisions'], ['Approvals', 'cdl.html#/approvals'], ['Change log', 'cdl.html#/log']] },
     { title: 'Aranya Sathi and DEO', sub: 'The same screens as DL / CDL, for Aranya Sathis and DEOs', ks: ['AS', 'DEO'], dash: 'cdl.html?set=sathi#/', list: 'cdl.html?set=sathi#/',
       links: [['Divisions', 'cdl.html?set=sathi#/divisions'], ['Approvals', 'cdl.html?set=sathi#/approvals'], ['Change log', 'cdl.html?set=sathi#/log']] },
@@ -115,7 +116,7 @@
     if (!S.data || force) {
       const seq = SH().now(), u = API.user, circ = !u.isAdmin && u.level === 'Circle' ? u.circle : '';
       const d = await SH().guard(() => window.HR_LOADING.run(app, { title: 'Building the dashboard…', sub: circ ? circ + ' circle, all cadres' : 'West Bengal, all cadres', key: circ ? 'C:' + circ : 'WB',
-        only: ['circles', 'divisions', 'FR', 'DFR', 'FG', 'FV', 'CDL', 'BS', 'AS', 'DEO'] }, API.call('overview'), x => window.HR_LOADING.fromOverview(x, circ))); S.data = d; S.home = {};
+        only: ['circles', 'divisions', 'FR', 'DFR', 'FG', 'FV', 'BS', 'AS', 'DEO', 'CDL', 'CDLA'] }, API.call('overview'), x => window.HR_LOADING.fromOverview(x, circ))); S.data = d; S.home = {};
       if (SH().left(seq)) return;   // another page was opened meanwhile
     }
     draw();
@@ -133,7 +134,7 @@
           <div class="hd-hubh">${ring(pct(x.done, x.total))}<div><h3>${esc(h.title)}</h3><p>${esc(h.sub)}</p></div></div>
           <div class="hd-hubn"><span><b>${n(x.total)}</b> people</span><span><b>${pct(x.done, x.total)}%</b> ${h.ks[0] === 'FV' ? 'complete' : 'verified'}</span><span><b>${listed}</b> divisions listed</span>${x.appr ? `<span><b class="hd-viol">${n(x.appr)}</b> awaiting the admin</span>` : ''}</div>
           ${progBar(x, h.title)}
-          ${h.ks.length > 1 ? `<div class="hd-cbars">${h.ks.map(k => { const y = ofRows(rows, [k]); return `<div class="hd-cbar"><span>${k}</span><div>${progBar(y, label(k))}</div><b>${n(y.total)}</b></div>`; }).join('')}</div>` : ''}
+          ${h.ks.length > 1 ? `<div class="hd-cbars">${h.ks.map(k => { const y = ofRows(rows, [k]); return `<div class="hd-cbar"><span>${esc(SHORTK[k] || k)}</span><div>${progBar(y, label(k))}</div><b>${n(y.total)}</b></div>`; }).join('')}</div>` : ''}
           <div class="hd-hubf"><a class="btn primary" href="${admin ? h.dash : h.list}">${admin ? 'Open the dashboard' : 'Open the lists'} ›</a>
             ${admin ? h.links.map(([t, href]) => `<a class="btn sm ghost" href="${href}">${t}</a>`).join('') : ''}
             <span class="faint">${started} of ${listed} divisions started</span></div>
@@ -286,7 +287,7 @@
     const t = ofRows(rows), all = ofRows(rows, KS), U = units(rows).sort((a, b) => S.sort === 'az' ? a.name.localeCompare(b.name) : b.x.total - a.x.total);
     const comb = u => ({ c: KS.reduce((a, k) => { a[k] = u.rows.reduce((s, r) => add(s, r.c[k] || zero()), zero()); return a; }, {}) });
     const max = Math.max(1, ...U.map(u => u.x.total)), kind = S.circle ? 'division' : 'circle';
-    const groups = [['Officers', ['FR', 'DFR', 'FG'], 'FR, DR/Fr, FG/HFG'], ['Forest Volunteers', ['FV'], 'engaged by divisions'], ['DL / CDL', ['CDL'], 'daily and casual labourers'], ['Ban Sahayak, Aranya Sathi, DEO', ['BS', 'AS', 'DEO'], 'engaged by divisions']];
+    const groups = [['Officers', ['FR', 'DFR', 'FG'], 'FR, DR/Fr, FG/HFG'], ['Forest Volunteers', ['FV'], 'engaged by divisions'], ['DL / CDL', ['CDL', 'CDLA'], 'daily and casual labourers, direct and through agencies'], ['Ban Sahayak, Aranya Sathi, DEO', ['BS', 'AS', 'DEO'], 'engaged by divisions']];
     const per = rows.length ? Math.round(all.total / rows.length) : 0;
     const cad = KS.map(k => [k, ofRows(rows, [k]).total]), cmax = Math.max(1, ...cad.map(c => c[1]));
     const gaps = KS.map(k => [k, rows.filter(r => !r.c[k] || !r.c[k].total)]);
@@ -303,10 +304,10 @@
             ${mixBar(comb(u), max, u.name)}<div class="hd-pct">${n(u.x.total)}</div></div>`).join('')}</div></section>
         <div class="hd-col">
           <section class="chart"><h3>People by cadre</h3><div class="hd-cbars">${cad.map(([k, v]) => `<div class="hd-cbar${S.cadre && S.cadre !== k ? ' dim' : ''}" data-setcadre="${S.cadre === k ? '' : k}"${tip(tipLines(label(k), [[COL[k], 'People', n(v)], ['', 'Share', pct(v, all.total) + '%']]))}>
-            <span>${k}</span><div><i style="width:${Math.max(v ? 1.5 : 0, v / cmax * 100)}%;background:${COL[k]}"></i></div><b>${n(v)}</b></div>`).join('')}</div></section>
+            <span>${esc(SHORTK[k] || k)}</span><div><i style="width:${Math.max(v ? 1.5 : 0, v / cmax * 100)}%;background:${COL[k]}"></i></div><b>${n(v)}</b></div>`).join('')}</div></section>
           <section class="chart"><h3>Where no one is listed yet</h3><p class="faint hd-note">Divisions with nobody entered for the cadre. Point at a bar to see which.</p>
             <div class="hd-cbars">${gaps.map(([k, list]) => `<div class="hd-cbar"${tip(tipLines(label(k) + ' · ' + list.length + ' divisions', list.slice(0, 14).map(r => ['', r.division, esc(r.circle)]).concat(list.length > 14 ? [['', '…and ' + (list.length - 14) + ' more', '']] : [])))}>
-              <span>${k}</span><div><i style="width:${list.length / (rows.length || 1) * 100}%;background:var(--optional)"></i></div><b>${list.length}<small> / ${rows.length}</small></b></div>`).join('')}</div></section>
+              <span>${esc(SHORTK[k] || k)}</span><div><i style="width:${list.length / (rows.length || 1) * 100}%;background:var(--optional)"></i></div><b>${list.length}<small> / ${rows.length}</small></b></div>`).join('')}</div></section>
         </div>
       </div>
       ${countTable(rows)}`;
@@ -368,7 +369,7 @@
         <section class="chart"><h3>People by range</h3>${legend(ks().filter(k => present.includes(k)).map(k => [COL[k], k + ' · ' + label(k)]))}
           <div class="hd-rank">${ranges.map(g => `<div class="hd-row"><div class="hd-name"><b>${esc(g.name)}</b></div>${mixBar(g, max, g.name)}<div class="hd-pct">${n(g.x.total)}</div></div>`).join('') || '<p class="faint">No one listed yet.</p>'}</div></section>
         <section class="chart"><h3>People by cadre</h3><div class="hd-cbars">${KS.map(k => { const v = r.c[k] ? r.c[k].total : 0, m = Math.max(1, ...KS.map(q => r.c[q] ? r.c[q].total : 0));
-          return `<div class="hd-cbar${S.cadre && S.cadre !== k ? ' dim' : ''}" data-open="${k}" title="Open ${esc(label(k))}"><span>${k}</span><div><i style="width:${Math.max(v ? 1.5 : 0, v / m * 100)}%;background:${COL[k]}"></i></div><b>${n(v)}</b></div>`; }).join('')}</div></section>
+          return `<div class="hd-cbar${S.cadre && S.cadre !== k ? ' dim' : ''}" data-open="${k}" title="Open ${esc(label(k))}"><span>${esc(SHORTK[k] || k)}</span><div><i style="width:${Math.max(v ? 1.5 : 0, v / m * 100)}%;background:${COL[k]}"></i></div><b>${n(v)}</b></div>`; }).join('')}</div></section>
       </div>
       <section class="tablecard hd-block"><div class="chart-h hd-tabh"><h3>Range × cadre</h3></div><div class="tscroll"><table class="dtable hd-counts"><thead><tr><th>Range</th>${present.map(k => `<th class="r"><i class="hd-dot" style="background:${COL[k]}"></i>${k}</th>`).join('')}<th class="r">All</th></tr></thead><tbody>
         ${ranges.map(g => `<tr><td class="tn">${esc(g.name)}</td>${present.map(k => `<td class="r num">${g.c[k] ? n(g.c[k].total) : '<span class="faint">·</span>'}</td>`).join('')}<td class="r num"><b>${n(g.x.total)}</b></td></tr>`).join('')}

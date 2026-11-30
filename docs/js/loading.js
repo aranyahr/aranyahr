@@ -9,7 +9,7 @@
   const ITEMS = [['circles', 'circles'], ['divisions', 'divisions'], ['ranges', 'ranges'], ['beats', 'beats'], ['places', 'places'],
     ['FR', 'FRs', '#2a78d6'], ['DFR', 'DR/Frs', '#eb6834'], ['FG', 'FG/HFGs', '#1baf7a'], ['FV', 'FVs', '#eda100'],
     ['BS', 'Ban Sahayaks', '#008300'], ['AS', 'Aranya Sathis', '#6250d6'], ['DEO', 'DEOs', '#e34948'],
-    ['CDL', 'DL/CDLs', '#12869a']];   // DL/CDL last: the biggest list, where the checklist waits for the server
+    ['CDL', 'DL/CDLs', '#12869a'], ['CDLA', 'DL/CDLs (Agency)', '#6cc3cf']];   // DL/CDL last: the biggest list, where the checklist waits for the server
   const SLOW = 340, FAST = 70, WAIT_AT = 'CDL';
   const nf = n => Math.round(n).toLocaleString('en-IN'), esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -17,7 +17,7 @@
   const keyOf = k => 'hrTotals|' + who() + '|' + (k || 'WB');
   function saved(k) { try { return JSON.parse(localStorage.getItem(keyOf(k)) || 'null'); } catch (e) { return null; } }
   // the numbers built into the app (loading-totals.js), for a place this browser has not loaded yet
-  const ORDER = ['circles', 'divisions', 'ranges', 'beats', 'places', 'FR', 'DFR', 'FG', 'FV', 'CDL', 'BS', 'AS', 'DEO'];
+  const ORDER = ['circles', 'divisions', 'ranges', 'beats', 'places', 'FR', 'DFR', 'FG', 'FV', 'CDL', 'BS', 'AS', 'DEO', 'CDLA'];
   function builtIn(k) { const a = (window.HR_LOADING_DEFAULTS || {})[k || 'WB']; return a ? ORDER.reduce((o, x, i) => (o[x] = a[i], o), {}) : {}; }
   function save(k, t) { if (!t) return; try { localStorage.setItem(keyOf(k), JSON.stringify(Object.assign({}, saved(k) || {}, t))); } catch (e) { /* full */ } }
   const EM = '<svg class="ld2-em" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4 10 24h7l-9 12h13v8h6v-8h13l-9-12h7z" fill="#2f5233"/></svg>';
@@ -66,7 +66,7 @@
     })();
   }
   // totals from the data the pages get
-  const CAD = ['FR', 'DFR', 'FG', 'FV', 'CDL', 'BS', 'AS', 'DEO'];
+  const CAD = ['FR', 'DFR', 'FG', 'FV', 'CDL', 'BS', 'AS', 'DEO', 'CDLA'];
   function fromBeats(D) {   // the All beats table (Locations.gs beats_)
     const t = { circles: new Set(D.rows.map(r => r[1])).size, divisions: new Set(D.rows.map(r => r[2])).size,
       ranges: D.rows.filter(r => r[0] === 'ro').length, beats: D.rows.filter(r => r[0] === 'beat').length };
