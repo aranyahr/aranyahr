@@ -165,8 +165,9 @@
     if (API.DEMO) { renderDemoHome(); return; }
     if (!division && (u.isAdmin || u.level !== 'Division')) { await renderPicker(); return; }
     if (!H.data || H.data.division !== division) {
-      app.innerHTML = loader(division ? `Opening ${division}…` : 'Opening your division…', 'Collecting every cadre’s list…');
-      const seq = now(), d = await guard(() => API.call('home', { division }));
+      const seq = now(), dn = division || u.division;
+      const d = await guard(() => window.HR_LOADING.run(app, { title: dn ? `Opening ${dn}…` : 'Opening your division…', sub: 'Every cadre’s list', key: 'D:' + dn,
+        only: ['ranges', 'FR', 'DFR', 'FG', 'FV', 'CDL', 'BS', 'AS', 'DEO'] }, API.call('home', { division }), window.HR_LOADING.fromHome));
       if (left(seq)) return;
       if (H.data && H.data.division !== d.division) Object.assign(H, { range: 'all', cadre: 'all', q: '' });
       H.data = d;
@@ -227,8 +228,10 @@
   const loadOverview = async force => { if (!OV || force) OV = await guard(() => API.call('overview')); return OV; };
   const sumOf = (r, ks) => ks.reduce((a, k) => { const x = r.c[k]; if (x) { a.total += x.total; a.done += x.done; } return a; }, { total: 0, done: 0 });
   async function renderPicker(circle) {
-    if (!OV) app.innerHTML = loader('Opening the divisions…', 'Counting every cadre…');
-    const seq = now(), o = await loadOverview(), u = API.user;
+    const seq = now(), u = API.user, circ = !u.isAdmin && u.level === 'Circle' ? u.circle : '';
+    if (!OV) OV = await guard(() => window.HR_LOADING.run(app, { title: 'Opening the divisions…', sub: circ ? circ + ' circle, all cadres' : 'West Bengal, all cadres', key: circ ? 'C:' + circ : 'WB',
+      only: ['circles', 'divisions', 'FR', 'DFR', 'FG', 'FV', 'CDL', 'BS', 'AS', 'DEO'] }, API.call('overview'), x => window.HR_LOADING.fromOverview(x, circ)));
+    const o = await loadOverview();
     if (left(seq)) return;
     const circles = [...new Set(o.rows.map(r => r.circle))];
     if (circles.length === 1) circle = circles[0];
