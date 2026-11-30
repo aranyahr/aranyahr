@@ -14,28 +14,43 @@
 const HR_ROUND = 'December 2026';
 const HR_EARLIER = ['Earlier verification', 'Earlier verified on', 'Earlier verified by'];
 
+const HR_ROUND_KEY = 'hrRoundDone';
 function hrNewRound() {
-  const label = HR_ROUND, log = [];
-  if (settingsAll_()['Verification round'] === label) throw new Error('The ' + label + ' round has already been started.');
+  const label = HR_ROUND, started = Date.now(), props = PropertiesService.getScriptProperties(), log = [];
+  const done = JSON.parse(props.getProperty(HR_ROUND_KEY) || '{}');
+  if (settingsAll_()['Verification round'] === label && done.__all) throw new Error('The ' + label + ' round has already been started.');
   const fmtWhen = v => v instanceof Date ? Utilities.formatDate(v, HR.TZ, 'dd-MM-yyyy HH:mm') : String(v == null ? '' : v).trim();
-  const open = k => SpreadsheetApp.openById(sheetId_(k));
-  // FR, DR/Fr, FG/HFG
-  const off = open('OFF'), OFF_VER = ['Verified - All correct', 'Corrected', 'Verified - Posting and home district'];
-  ['FR', 'DFR', 'FG-HFG'].forEach(t => log.push(t + ': ' + hrRoundTab_(off, t, label, { ver: 'Verification', on: 'Last Updated On', by: 'Last Updated By',
-    clear: ['Verification'], isVer: v => OFF_VER.indexOf(String(v).trim()) >= 0 }, fmtWhen)));
-  // FV
-  log.push('FV: ' + hrRoundTab_(open('FV'), 'Volunteers', label, { ver: 'Verification', on: 'Verified On', by: 'Verified By',
-    clear: ['Verification', 'Verified On', 'Verified By'], isVer: v => !!String(v).trim() }, fmtWhen));
-  // DL/CDL and BS (CDL+BS sheet), AS and DEO (AS+DEO sheet); then the certificates
-  const cdl = open('CDL'), asdeo = open('ASDEO'), cdlVer = { ver: 'Verification', on: 'Last updated on', by: 'Last updated by', clear: ['Verification'], isVer: v => !!String(v).trim() };
-  [[cdl, 'DL-CDL'], [cdl, 'Ban Sahayak'], [asdeo, 'Aranya Sathi'], [asdeo, 'DEO']].forEach(([ss, t]) => log.push(t + ': ' + hrRoundTab_(ss, t, label, cdlVer, fmtWhen)));
-  log.push('Certificates: ' + hrRoundCerts_(cdl, label));
-  // remembered, then every cache made again from the sheets
-  hrRoundSetting_('Verification round', label); hrRoundSetting_('Round started on', hrNow_());
-  hrSetup();
-  try { modules_().off.actions.adminRefresh({}); } catch (e) { log.push('FR DFR FG cache: ' + e.message); }
-  hrDataChanged_();
-  log.push('The ' + label + ' verification round has started. Now deploy a new version (Deploy → Manage deployments → ✎ → New version).');
+  const books = {}, open = k => books[k] || (books[k] = SpreadsheetApp.openById(sheetId_(k)));
+  const OFF_VER = ['Verified - All correct', 'Corrected', 'Verified - Posting and home district'];
+  const off = { ver: 'Verification', on: 'Last Updated On', by: 'Last Updated By', clear: ['Verification'], isVer: v => OFF_VER.indexOf(String(v).trim()) >= 0 };
+  const fv = { ver: 'Verification', on: 'Verified On', by: 'Verified By', clear: ['Verification', 'Verified On', 'Verified By'], isVer: v => !!String(v).trim() };
+  const cdl = { ver: 'Verification', on: 'Last updated on', by: 'Last updated by', clear: ['Verification'], isVer: v => !!String(v).trim() };
+  // one step at a time; each is safe to do again, so a run cut off by Google's time limit just carries on next time
+  const steps = [
+    ['FR', () => hrRoundTab_(open('OFF'), 'FR', label, off, fmtWhen)],
+    ['DR/Fr', () => hrRoundTab_(open('OFF'), 'DFR', label, off, fmtWhen)],
+    ['FG/HFG', () => hrRoundTab_(open('OFF'), 'FG-HFG', label, off, fmtWhen)],
+    ['FV', () => hrRoundTab_(open('FV'), 'Volunteers', label, fv, fmtWhen)],
+    ['DL/CDL', () => hrRoundTab_(open('CDL'), 'DL-CDL', label, cdl, fmtWhen)],
+    ['Ban Sahayak', () => hrRoundTab_(open('CDL'), 'Ban Sahayak', label, cdl, fmtWhen)],
+    ['Aranya Sathi', () => hrRoundTab_(open('ASDEO'), 'Aranya Sathi', label, cdl, fmtWhen)],
+    ['DEO', () => hrRoundTab_(open('ASDEO'), 'DEO', label, cdl, fmtWhen)],
+    ['Certificates', () => hrRoundCerts_(open('CDL'), label)],
+    ['Round noted in Settings', () => { hrRoundSetting_('Verification round', label); hrRoundSetting_('Round started on', hrNow_()); return 'done'; }],
+    ['DL/CDL, BS, AS, DEO cache', () => { modules_().cdl.setup(); return 'made again'; }],
+    ['FR, DR/Fr, FG cache', () => { modules_().off.actions.adminRefresh({}); return 'made again'; }],
+    ['Other caches', () => { CacheService.getScriptCache().removeAll(['hr:divs', 'hr:ranges', 'hr:settings']); hrDataChanged_(); return 'cleared'; }],
+  ];
+  for (const [name, fn] of steps) {
+    if (done[name]) { log.push('✓ ' + name + ' (done before)'); continue; }
+    if (Date.now() - started > 4 * 60 * 1000) { log.push('… stopped before Google’s time limit: press Run again to carry on.'); break; }
+    const what = fn(); done[name] = 1; props.setProperty(HR_ROUND_KEY, JSON.stringify(done));
+    log.push('✓ ' + name + ': ' + what); Logger.log('✓ ' + name + ': ' + what);
+  }
+  if (steps.every(([n]) => done[n])) {
+    done.__all = 1; props.setProperty(HR_ROUND_KEY, JSON.stringify(done));
+    log.push('The ' + label + ' verification round has started. Everyone is to be verified again; earlier verification shows in yellow.');
+  }
   Logger.log(log.join('\n'));
   return log.join('\n');
 }
