@@ -326,7 +326,9 @@ function history_(body, user) {
   if (!id) throw new Error('Officer is missing.');
   // approver notes carry the admin's login ("Approved by grv (password login)"); operators see a neutral wording
   const hide = s => user.isAdmin ? s : String(s || '').replace(/^(Approved|Rejected) by .*$/, '$1 by the administrator').replace(/[^\s@]+@[^\s@]+/g, 'the administrator');
-  const events = readLog_().rows.filter(l => l['Cadre'] === code && String(l['Employee ID']) === id).map(l => {
+  // a division sees what was done in its own division, a circle in its circle; admins and the State see everything
+  const mine = l => user.isAdmin || (user.division ? l['Division'] === user.division && l['Circle'] === user.circle : user.level === 'Circle' ? l['Circle'] === user.circle : true);
+  const events = readLog_().rows.filter(l => l['Cadre'] === code && String(l['Employee ID']) === id && mine(l)).map(l => {
     const e = { id: l['Change ID'], sub: l['Submission ID'], type: l['Type'], field: l['Field'], old: l['Old Value'],
       value: l['Type'] === 'Add' ? '' : l['New Value'], status: l['Status'], on: l['Submitted On'], by: l['Submitter Name'],
       desig: l['Submitter Designation'], circle: l['Circle'], division: l['Division'], reviewedOn: l['Reviewed On'], note: hide(l['Review Note']) };

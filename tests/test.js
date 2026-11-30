@@ -198,4 +198,12 @@ assert(ok(T.post({ action: 'locations', token: adm })).divisions.length > 1, 'an
 // the admin Ranges page joins a spelling into Locations once Locations has rows
 ok(T.post({ action: 'rangeAlias', token: adm, division: 'Kurseong', range: 'Sukna', value: 'Sukna Rng.' }));
 assert(/Sukna Rng\./.test(ok(T.post({ action: 'locations', token: adm, division: 'Kurseong' })).rows.find(r => r.level === 'Range' && r.range === 'Sukna').aliases));
+// typed text never becomes a formula in a sheet: "=IMAGE(…)" is kept as text (a leading apostrophe), passwords are left alone
+{
+  const L = ok(T.post({ action: 'locSave', token: adm, division: 'Kurseong', op: 'add', row: { level: 'Range', range: '=IMAGE("http://x/"&A1)' } }));
+  const cell = books.HR.getSheetByName('Locations').v.find(r => String(r).indexOf('IMAGE') >= 0).find(x => String(x).indexOf('IMAGE') >= 0);
+  assert(String(cell).startsWith("'="), 'a formula reached the sheet: ' + cell);
+  assert(!T.run("hrDefuse_({ password: '=secret' })").password.startsWith("'"), 'a password was changed');
+  assert.strictEqual(T.run("hrDefuse_({ n: '-12' })").n, '-12'); assert.strictEqual(T.run("hrDefuse_({ n: '-x' })").n, "'-x");
+}
 console.log('All checks passed.');

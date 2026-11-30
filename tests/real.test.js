@@ -119,6 +119,16 @@ try {
   tally.beatsKept = 'made in ' + first + ' ms, kept answer in ' + second + ' ms; after a save the last one at once, then a fresh one';
 } catch (e) { note('beats kept', e); }
 
+// 2d. the home page and the dashboard are kept between saves, and a save shows at once
+try {
+  const h1 = ok(T.post({ action: 'home', token: adm, division: 'Malda' })), h2 = ok(T.post({ action: 'home', token: adm, division: 'Malda' }));
+  if (JSON.stringify(h1.people) !== JSON.stringify(h2.people)) note('kept', 'the kept home page differs');
+  ok(T.post({ action: 'locSave', token: adm, division: 'Malda', op: 'add', row: { level: 'Range', range: 'Kept Test Range' } }));
+  if (!ok(T.post({ action: 'home', token: adm, division: 'Malda' })).ranges.includes('Kept Test Range')) note('kept', 'a new range did not show on the home page after the save');
+  const o1 = ok(T.post({ action: 'overview', token: adm })), o2 = ok(T.post({ action: 'overview', token: adm }));
+  if (JSON.stringify(o1.rows) !== JSON.stringify(o2.rows)) note('kept', 'the kept dashboard differs');
+} catch (e) { note('kept', e); }
+
 // 3. posting places: add, rename, remove in one division
 try {
   const d = 'S.T.R', s = (op, row) => ok(T.post({ action: 'locSave', token: adm, division: d, op, row }));

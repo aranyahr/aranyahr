@@ -42,7 +42,7 @@ function refreshFromOld_(write) {
       props.setProperty(key, JSON.stringify({ n: (v.n || 0) + 1, on: hrNow_(), by: 'Refreshed from the old FV app' }));
     });
   }));
-  if (write) { Cdlbs.setup(); Logger.log('Done. The CDL+BS cache is rebuilt; the dashboard shows the new numbers on Refresh.'); }
+  if (write) { Cdlbs.setup(); hrDataChanged_(); Logger.log('Done. The CDL+BS cache is rebuilt; the dashboard shows the new numbers on Refresh.'); }
 }
 
 /** "dd-mm-yyyy HH:mm(:ss)" or a date → "yyyymmddHHmmss", for comparing. */

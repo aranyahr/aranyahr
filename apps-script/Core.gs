@@ -59,7 +59,7 @@ function doGet(e) {
 
 function doPost(e) {
   try {
-    const body = JSON.parse((e && e.postData && e.postData.contents) || '{}'), a = String(body.action || '');
+    const body = hrDefuse_(JSON.parse((e && e.postData && e.postData.contents) || '{}')), a = String(body.action || '');
     if (a === 'logout') { hrLogout_(body.token); return hrJson_({ ok: true, data: {} }); }
     const open = { login: hrLogin_, lists: lists_, divisionUsers: divisionUsers_, signup: signup_, signupVerify: signupVerify_,
       forgotStart: forgotStart_, forgotVerify: forgotVerify_ };
@@ -80,6 +80,18 @@ function doPost(e) {
   } catch (err) {
     return hrJson_({ ok: false, error: String(err && err.message || err), conflict: !!(err && err.conflict) });
   }
+}
+/**
+ * Text typed into the website never becomes a formula in a sheet: a value starting with = + @ (or - and a letter) gets a leading
+ * apostrophe, which Google Sheets keeps as "this is text" and does not show (reading the cell gives the text as typed).
+ * Without it, "=IMAGE(…)" or "=IMPORTXML(…)" in a name would run when someone opens the sheet. Passwords, tokens and codes are left alone.
+ */
+const HR_RAW_KEYS = { action: 1, token: 1, password: 1, newPassword: 1, oldPassword: 1, code: 1, op: 1, q: 1, base: 1, key: 1 };
+function hrDefuse_(v, k) {
+  if (typeof v === 'string') return k && HR_RAW_KEYS[k] ? v : /^\s*([=+@]|-(?=[^\d\s.\-]))/.test(v) ? "'" + v : v;
+  if (Array.isArray(v)) return v.map(x => hrDefuse_(x));
+  if (v && typeof v === 'object') { const o = {}; Object.keys(v).forEach(x => o[x] = hrDefuse_(v[x], x)); return o; }
+  return v;
 }
 function hrJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 
@@ -117,13 +129,13 @@ function callModule_(a, body, user) {
 function hrDataVer_() { return CacheService.getScriptCache().get('hr:dv') || '0'; }
 function hrDataChanged_() { CacheService.getScriptCache().put('hr:dv', String(Date.now()), 21600); }
 // any size: zipped, then cut into pieces of 90 KB (a cache value may be 100 KB at most); kept 6 hours
-function hrCachePut_(key, obj) {
+function hrCachePut_(key, obj, sec) {
   try {
     const z = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify(obj))).getBytes()), parts = {}, n = Math.ceil(z.length / 90000);
     if (n > 30) return;
     for (let i = 0; i < n; i++) parts[key + '#' + i] = z.slice(i * 90000, (i + 1) * 90000);
     parts[key] = String(n);
-    CacheService.getScriptCache().putAll(parts, 21600);
+    CacheService.getScriptCache().putAll(parts, sec || 21600);
   } catch (e) { /* too big or busy: it is built again next time */ }
 }
 function hrCacheGet_(key) {
@@ -480,12 +492,20 @@ function scopeDiv_(body, user) {
 function home_(body, user) {
   const d = scopeDiv_(body, user);
   if (!d) return { division: null, people: [], lists: lists_() };
-  const ranges = rangesAll_(), people = [];
-  Object.keys(modules_()).forEach(m => {
-    const own = nameIn_(m, d.circle, d.division);
-    modules_()[m].people(own.circle, own.division).forEach(p => { p.mod = m; p.rawRange = p.range; p.range = canonRange_(d.division, p.range, ranges); people.push(p); });
-  });
-  return { circle: d.circle, division: d.division, own: ownAll_(d.circle, d.division), people, ranges: (ranges[d.division] || []).map(x => x.range), lists: lists_() };
+  // the people of a division are read from the three cadre lists once, then kept until something is saved (an hour at most)
+  const key = 'hr:home|' + hrDataVer_() + '|' + d.division, kept = hrCacheGet_(key);
+  let people, rs;
+  if (kept) { people = kept.people; rs = kept.ranges; }
+  else {
+    const ranges = rangesAll_(); people = [];
+    Object.keys(modules_()).forEach(m => {
+      const own = nameIn_(m, d.circle, d.division);
+      modules_()[m].people(own.circle, own.division).forEach(p => { p.mod = m; p.rawRange = p.range; p.range = canonRange_(d.division, p.range, ranges); people.push(p); });
+    });
+    rs = (ranges[d.division] || []).map(x => x.range);
+    hrCachePut_(key, { people, ranges: rs }, 3600);
+  }
+  return { circle: d.circle, division: d.division, own: ownAll_(d.circle, d.division), people, ranges: rs, lists: lists_() };
 }
 /** One person's details, from the cadre's own list (Explorer). body: circle, division, mod (off / fv / cdl), id. */
 function profile_(body, user) {
@@ -511,10 +531,10 @@ function overview_(body, user) {
   users.forEach(r => { if (r.status === ST.active && (r.level || 'Division') === 'Division') active[r.division] = (active[r.division] || 0) + 1; });
   const rows = divs_().map(d => ({ circle: d.circle, division: d.division, users: active[d.division] || 0, c: {} }));
   const at = {}; rows.forEach(r => at[r.division] = r);
-  Object.keys(modules_()).forEach(m => modules_()[m].counts().forEach(x => {
-    const canon = canonOf_(m, x.circle, x.division), r = canon && at[canon.division];
-    if (r) r.c[x.cadre] = x;
-  }));
+  const ckey = 'hr:counts|' + hrDataVer_();
+  let counts = hrCacheGet_(ckey);
+  if (!counts) { counts = []; Object.keys(modules_()).forEach(m => modules_()[m].counts().forEach(x => counts.push([m, x]))); hrCachePut_(ckey, counts, 3600); }
+  counts.forEach(([m, x]) => { const canon = canonOf_(m, x.circle, x.division), r = canon && at[canon.division]; if (r) r.c[x.cadre] = x; });
   const shown = !user.isAdmin && user.level === 'Circle' ? rows.filter(r => r.circle === user.circle) : user.isAdmin || user.level === 'State' ? rows : [];
   return { rows: shown, builtAt: hrNow_(), pendingUsers: user.isAdmin ? users.filter(r => r.status === ST.pending).length : 0 };
 }
