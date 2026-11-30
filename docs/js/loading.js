@@ -3,8 +3,8 @@
 // HR_LOADING.run(el, {title, sub, key}, promise, totalsOf) → the promise's data, once the checklist is complete:
 //   - it always plays every line; while the server works it goes at an easy pace and waits on DL/CDL (the biggest list),
 //     and once the data is in it does the rest quickly;
-//   - the numbers are those of the last load for this place (key: 'WB', a circle or a division), kept in this browser,
-//     and they are corrected from the data when it comes (totalsOf(data) → {circles, divisions, ranges, beats, places, FR, DFR, …}).
+//   - the numbers are those of the last load for this place (key: 'WB', 'C:<circle>' or 'D:<division>'), kept in this browser, else the
+//     numbers built into the app (loading-totals.js), and they are corrected from the data when it comes (totalsOf(data) → {circles, divisions, ranges, beats, places, FR, DFR, …}).
 (function () {
   const ITEMS = [['circles', 'circles'], ['divisions', 'divisions'], ['ranges', 'ranges'], ['beats', 'beats'], ['places', 'places'],
     ['FR', 'FRs', '#2a78d6'], ['DFR', 'DR/Frs', '#eb6834'], ['FG', 'FG/HFGs', '#1baf7a'], ['FV', 'FVs', '#eda100'], ['CDL', 'DL/CDLs', '#12869a'],
@@ -15,17 +15,20 @@
   const who = () => (window.HR_API && window.HR_API.user && (window.HR_API.user.email || window.HR_API.user.username)) || '';
   const keyOf = k => 'hrTotals|' + who() + '|' + (k || 'WB');
   function saved(k) { try { return JSON.parse(localStorage.getItem(keyOf(k)) || 'null'); } catch (e) { return null; } }
+  // the numbers built into the app (loading-totals.js), for a place this browser has not loaded yet
+  const ORDER = ['circles', 'divisions', 'ranges', 'beats', 'places', 'FR', 'DFR', 'FG', 'FV', 'CDL', 'BS', 'AS', 'DEO'];
+  function builtIn(k) { const a = (window.HR_LOADING_DEFAULTS || {})[k || 'WB']; return a ? ORDER.reduce((o, x, i) => (o[x] = a[i], o), {}) : {}; }
   function save(k, t) { if (!t) return; try { localStorage.setItem(keyOf(k), JSON.stringify(Object.assign({}, saved(k) || {}, t))); } catch (e) { /* full */ } }
   const EM = '<svg class="ld2-em" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4 10 24h7l-9 12h13v8h6v-8h13l-9-12h7z" fill="#2f5233"/></svg>';
 
   function run(el, opt, promise, totalsOf) {
     const o = opt || {}, items = ITEMS.filter(x => !o.only || o.only.includes(x[0]));
-    let totals = Object.assign({}, saved(o.key) || {}), ready = false, failed = null, data;
+    let totals = Object.assign(builtIn(o.key), saved(o.key) || {}), ready = false, failed = null, data;
     promise.then(d => { data = d; ready = true; try { const t = totalsOf ? totalsOf(d) : null; if (t) { totals = Object.assign(totals, t); save(o.key, t); } } catch (e) { /* keep */ } },
       e => { failed = e; ready = true; });
     const split = items.findIndex(x => /^[A-Z]/.test(x[0]));
     el.innerHTML = `<div class="ld2" role="status" aria-live="polite">${EM}<p class="ld2-t">${esc(o.title || 'Opening AranyaHR…')}</p><p class="ld2-s">${esc(o.sub || 'Fetching the latest lists')}</p><ul>
-      ${items.map((x, i) => (i === split && split > 0 ? '<li class="sep"></li>' : '') + `<li data-i="${i}"><span class="s"></span><span class="t">Fetching</span><span class="n" style="${x[2] ? 'color:' + x[2] : ''}">${totals[x[0]] != null ? '0' : '…'}</span><span class="w">${x[1]}</span></li>`).join('')}</ul>
+      ${items.map((x, i) => (i === split && split > 0 ? '<li class="sep"></li>' : '') + `<li data-i="${i}"><span class="s"></span><span class="t">Fetching</span><span class="n" style="${x[2] ? 'color:' + x[2] : ''}">${totals[x[0]] != null ? '0' : ''}</span><span class="w">${x[1]}</span></li>`).join('')}</ul>
       <div class="ld2-bars"><span class="lb" data-now-l>Now</span><div class="ld2-bar now"><i data-now></i></div><b data-now-p>0%</b>
         <span class="lb">Overall</span><div class="ld2-bar"><i data-all></i></div><b data-all-p>0 of ${items.length}</b></div></div>`;
     const box = el.querySelector('.ld2'), $ = s => box.querySelector(s), alive = () => box.isConnected;
@@ -39,13 +42,13 @@
         let k = Math.min(1, el2 / ms);
         if (wait && !ready) k = Math.min(k, 0.9 * (1 - Math.exp(-el2 / 2500)));   // creeps towards 90% while the server works
         const v = totals[x[0]];
-        if (alive()) { n.textContent = v == null ? '…' : nf(v * (1 - Math.pow(1 - k, 3))); bar.style.width = k * 100 + '%'; $('[data-now-p]').textContent = Math.round(k * 100) + '%'; }
+        if (alive()) { n.textContent = v == null ? '' : nf(v * (1 - Math.pow(1 - k, 3))); bar.style.width = k * 100 + '%'; $('[data-now-p]').textContent = Math.round(k * 100) + '%'; }
         if (k >= 1 || failed) break;
         if (wait && ready && el2 >= ms * 0.4) { await sleep(Math.min(ms, 200)); break; }
         await sleep(16);
       }
       if (!alive()) return;
-      const v = totals[x[0]]; n.textContent = v == null ? '—' : nf(v);
+      const v = totals[x[0]]; n.textContent = v == null ? '' : nf(v);
       li.classList.replace('go', 'ok'); li.querySelector('.t').textContent = 'Fetched';
     }
     return (async () => {
