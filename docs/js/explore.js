@@ -179,10 +179,12 @@
     el.querySelectorAll('[data-close]').forEach(b => b.onclick = closeProfile);
     try { await Promise.all(divs.map(([d, c]) => loadDiv(c, d))); } catch (e) { return; }
     if (!el.classList.contains('on')) return;
-    const at = l => p => l.f.kind === 'hq' ? p[3] === HQ : l.f.kind === 'ro' ? p[3] === l.f.rg && !p[4] : p[3] === l.f.rg && (p[4] || '') === (l.f.bt || '');
+    const at = l => p => l.f.kind === 'pl' ? (l.f.rg ? p[3] === l.f.rg && (p[4] || '') === (l.f.bt || '') : p[3] === HQ) && String(p[5] || '').toLowerCase() === String(l.f.name).toLowerCase()
+      : l.f.kind === 'hq' ? p[3] === HQ : l.f.kind === 'ro' ? p[3] === l.f.rg && !p[4] : p[3] === l.f.rg && (p[4] || '') === (l.f.bt || '');
     const groups = leaves.map(l => ({ l, ps: E.divs[l.f.d].people.filter(p => (cad === 'T' ? !sel || sel.has(p[0]) : p[0] === cad) && at(l)(p)).sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1])) })).filter(g => g.ps.length);
     const n = groups.reduce((a, g) => a + g.ps.length, 0), one = groups.length === 1 && nd.leaf;
-    const place = l => [divs.length > 1 ? l.f.d : '', l.f.kind === 'hq' ? 'Division HQ' : l.f.rg, l.f.kind === 'ro' ? 'Range office' : l.f.kind === 'hq' ? '' : l.f.bt].filter(Boolean).join(' › ');
+    const place = l => l.f.kind === 'pl' ? [divs.length > 1 ? l.f.d : '', l.f.rg || 'Division HQ', l.f.rg ? l.f.bt || 'Range office' : '', l.f.name].filter(Boolean).join(' › ')
+      : [divs.length > 1 ? l.f.d : '', l.f.kind === 'hq' ? 'Division HQ' : l.f.rg, l.f.kind === 'ro' ? 'Range office' : l.f.kind === 'hq' ? '' : l.f.bt].filter(Boolean).join(' › ');
     const draw = () => {
       el.innerHTML = shell(`<p class="ex-where">${nf(n)} ${n === 1 ? 'person' : 'people'}${one ? '' : ' in ' + nf(groups.length) + ' places'} · click a name for the profile</p>
         <div class="ex-pbody exp-list">${groups.map(g => `${one ? '' : `<h4>${esc(place(g.l))} <span>${g.ps.length}</span></h4>`}
@@ -256,6 +258,12 @@
     root.depth = -1;
     const multiC = new Set(D.rows.map(r => r[1])).size > 1, multiD = new Set(D.rows.map(r => r[2])).size > 1;
     D.rows.forEach(([kind, c, d, rg, bt, from, n]) => {
+      if (kind === 'pl') {
+        const par = at[!rg ? 'h|' + d : !bt ? 'o|' + d + '|' + rg : 'b|' + d + '|' + rg + '|' + bt]; if (!par) return;
+        Object.assign(node('p|' + d + '|' + rg + '|' + bt + '|' + from, par, { label: from, kind: 'place', sub: '', go: rg ? [c, d, rg, bt || NONE, from] : [c, d, HQ] }),
+          { leaf: 1, c: Object.assign(zero(), n), f: { c, d, kind: 'pl', rg, bt, name: from } });
+        return;
+      }
       let p = root;
       if (multiC) p = node('c|' + c, p, { label: c, kind: 'circle', sub: '', go: [c] });
       if (multiC || multiD) p = node('d|' + d, p, { label: d, kind: 'division', sub: /Circle HQ$/.test(d) ? 'circle office' : '', go: [c, d] });
@@ -270,9 +278,9 @@
     });
     (function add(nd) { nd.kids.forEach(add); if (!nd.leaf) nd.kids.forEach(x => CAD.forEach(([c]) => nd.c[c] += x.c[c])); })(root);
     // opened at first: down to the ranges of one division, the divisions of one circle, the circles of the state
-    const all = [], byKind = {}; (function walk(nd) { nd.kids.forEach(x => { if (!x.leaf) { all.push(x); walk(x); } }); })(root);
-    const VIEWS = [['circle', 'Circle view', multiC], ['division', 'Division view', multiC || multiD], ['range', 'Range view', 1], ['beat', 'Beat view', 1]];
-    const OPENS = { circle: [], division: ['circle'], range: ['circle', 'division'], beat: ['circle', 'division', 'range'] };
+    const all = [], byKind = {}; (function walk(nd) { nd.kids.forEach(x => { if (x.kids.length) { all.push(x); walk(x); } }); })(root);
+    const VIEWS = [['circle', 'Circle view', multiC], ['division', 'Division view', multiC || multiD], ['range', 'Range view', 1], ['beat', 'Beat view', 1], ['place', 'Place view', 1]];
+    const OPENS = { circle: [], division: ['circle'], range: ['circle', 'division'], beat: ['circle', 'division', 'range'], place: ['circle', 'division', 'range', 'beat', 'odd', 'office'] };
     B.view = B.view || {}; B.view[k] = B.view[k] || (multiC ? 'circle' : multiD ? 'division' : 'beat');
     const viewSet = v => new Set(all.filter(x => OPENS[v].includes(x.kind)).map(x => x.id));
     const open = B.open[k] = B.open[k] || viewSet(B.view[k]);
@@ -281,26 +289,26 @@
       <div class="ex-top">${switcher('table', [ci, dv].filter(Boolean))}${ci && (u.isAdmin || u.level === 'State') ? `<a class="ex-up" href="${dv ? tableHref([ci]) : '#/explore'}">‹ ${dv ? esc(ci) + ' circle' : 'West Bengal'}</a>` : ''}</div>
       <header class="ex-head"><div><div class="ex-kicker">${dv ? 'Division · ' + esc(ci) : ci ? 'Circle' : 'West Bengal'}</div><h1>All beats${dv ? ' of ' + esc(dv) : ci ? ' of ' + esc(ci) : ''}</h1></div>
         <div class="ex-total"><b>${nf(nBeats)}</b><span>${B.busy[k] ? '<i class="exb-upd">Updating…</i> · ' : ''}beats · ${nf(tsum(root.c))} ${SEL.length === CAD.length ? 'staff in all' : SEL.length === 1 ? esc(LONG[SEL[0][0]]) : 'of the cadres ticked'}</span></div></header>
-      <div class="ex-tools exb-tools"><label class="ex-q"><input id="bxq" type="search" placeholder="Find a beat, range or division" value="${esc(B.q)}" autocomplete="off"></label>
+      <div class="ex-tools exb-tools"><label class="ex-q"><input id="bxq" type="search" placeholder="Find a place, beat, range or division" value="${esc(B.q)}" autocomplete="off"></label>
         <div class="exb-seg" role="group">${[['all', 'All'], ['staff', 'With staff'], ['empty', 'Nobody posted']].map(([v, l]) => `<button data-show="${v}" class="${B.show === v ? 'on' : ''}">${l}</button>`).join('')}</div>
         <div class="exb-cads" role="group" aria-label="Cadres to show">${CAD.map(([c, l, col]) => `<label style="--c:${col}"><input type="checkbox" data-pickc="${c}" ${B.cads.has(c) ? 'checked' : ''}><i></i>${esc(l)}</label>`).join('')}
           <button class="exb-lnk" data-allc>${B.cads.size === CAD.length ? 'None' : 'All'}</button></div>
         <div class="exb-seg" role="group" id="bxViews">${VIEWS.filter(v => v[2]).map(([v, l]) => `<button data-view="${v}" class="${B.view[k] === v ? 'on' : ''}">${l}</button>`).join('')}</div>
         <button class="btn soft" id="bxCsv">↓ Download</button></div>
-      <div class="exb-wrap"><table class="exb-t"><thead><tr><th class="l n" data-s="">Circle › division › range › beat</th>
+      <div class="exb-wrap"><table class="exb-t"><thead><tr><th class="l n" data-s="">Circle › division › range › beat › place</th>
         ${SEL.map(([c, l, col]) => `<th data-s="${c}" style="--c:${col}"><i></i>${esc(l)}</th>`).join('')}<th data-s="T">Total</th></tr></thead><tbody id="bxBody"></tbody>
         <tfoot><tr data-id="WB"><td class="l n">All</td>${SEL.map(([c]) => `<td><button class="exb-n" data-cad="${c}">${nf(root.c[c])}</button></td>`).join('')}<td class="t"><button class="exb-n" data-cad="T">${nf(tsum(root.c))}</button></td></tr></tfoot></table></div>
       <p class="faint exb-off">Click a number to see those people · ▸ opens a row · a name opens it in the Explorer. Shaded by how many are posted; blank = nobody.</p></div>`;
     const max = {}; CAD.forEach(([c]) => max[c] = Math.max(1, ...D.rows.map(r => r[6][c] || 0)));
     const keep = nd => {   // the search and "with staff / nobody" decide which places show; a parent shows when a child does
       const q = B.q.trim().toLowerCase();
-      if (nd.leaf) return (!q || [nd.label, nd.id].join(' ').toLowerCase().includes(q)) && (B.show === 'all' || (B.show === 'staff') === tsum(nd.c) > 0);
+      if (nd.leaf) return ((!q || [nd.label, nd.id].join(' ').toLowerCase().includes(q)) && (B.show === 'all' || (B.show === 'staff') === tsum(nd.c) > 0)) || nd.kids.some(keep);
       if (q && nd.label.toLowerCase().includes(q) && B.show === 'all') return true;
       return nd.kids.some(keep);
     };
     const order = kids => B.sort === '' ? kids : kids.slice().sort((a, b) => (b.kind === 'office') - (a.kind === 'office') || (B.sort === 'T' || !B.cads.has(B.sort) ? tsum(b.c) - tsum(a.c) : b.c[B.sort] - a.c[B.sort]) || tsum(b.c) - tsum(a.c));
     const row = nd => {
-      const kids = !nd.leaf && nd.kids.length, isOpen = open.has(nd.id) || (B.q.trim() && kids), t = tsum(nd.c);
+      const kids = nd.kids.length, isOpen = open.has(nd.id) || (B.q.trim() && kids), t = tsum(nd.c);
       return `<tr class="k-${nd.kind}" data-id="${esc(nd.id)}">
         <td class="l n" style="--d:${nd.depth}">${kids ? `<button class="exb-car" data-tog aria-label="Open">${isOpen ? '▾' : '▸'}</button>` : '<span class="exb-car"></span>'}<a href="#/explore/${nd.go.map(enc).join('/')}">${esc(nd.label)}</a>${nd.from === 'staff' ? '<em class="exb-tag">to check</em>' : ''}${nd.sub && nd.kind !== 'beat' ? `<small>${esc(nd.sub)}</small>` : ''}</td>
         ${SEL.map(([c, l, col]) => { const n = nd.c[c]; return `<td${n && nd.leaf ? ` style="background:color-mix(in srgb, ${col} ${Math.round(8 + 34 * Math.sqrt(n / max[c]))}%, #fff)"` : ''}>${n ? `<button class="exb-n" data-cad="${c}" title="Show these ${nf(n)}">${nf(n)}</button>` : ''}</td>`; }).join('')}
@@ -326,14 +334,14 @@
     }, true);
     $('#bxBody').onclick = e => {
       const tr = e.target.closest('tr[data-id]'); if (!tr || e.target.closest('a, [data-cad]')) return;
-      const id = tr.dataset.id; if (!at[id] || at[id].leaf) return;
+      const id = tr.dataset.id; if (!at[id] || !at[id].kids.length) return;
       open.has(id) ? open.delete(id) : open.add(id); paint();
     };
     $('#bxCsv').onclick = () => {
       const cell = v => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
-      const what = { hq: 'Division HQ', ro: 'Range office', beat: 'Beat', odd: 'Beat not in the list', nm: 'Range not matched' };
+      const what = { hq: 'Division HQ', ro: 'Range office', beat: 'Beat', odd: 'Beat not in the list', nm: 'Range not matched', pl: 'Place' };
       const lines = [['Circle', 'Division', 'Range', 'Beat', 'Posted at'].concat(SEL.map(c => c[1]), ['Total'])]
-        .concat(D.rows.map(r => [r[1], r[2], r[3], r[4], what[r[0]] + (r[5] === 'staff' ? ' (from staff lists, to check)' : r[5] === 'hq' ? ' (range HQ beat)' : '')].concat(SEL.map(([c]) => r[6][c] || 0), [tsum(r[6])])));
+        .concat(D.rows.map(r => [r[1], r[2], r[3], r[4], what[r[0]] + (r[0] === 'pl' ? ': ' + r[5] + ' (also counted in its beat or office)' : r[5] === 'staff' ? ' (from staff lists, to check)' : r[5] === 'hq' ? ' (range HQ beat)' : '')].concat(SEL.map(([c]) => r[6][c] || 0), [tsum(r[6])])));
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + lines.map(l => l.map(cell).join(',')).join('\n')], { type: 'text/csv' }));
       a.download = 'Staff by beat and cadre - ' + (dv || ci || 'West Bengal') + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     };

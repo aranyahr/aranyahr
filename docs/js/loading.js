@@ -71,7 +71,7 @@
     const t = { circles: new Set(D.rows.map(r => r[1])).size, divisions: new Set(D.rows.map(r => r[2])).size,
       ranges: D.rows.filter(r => r[0] === 'ro').length, beats: D.rows.filter(r => r[0] === 'beat').length };
     if (D.places != null) t.places = D.places;
-    CAD.forEach(c => t[c] = D.rows.reduce((a, r) => a + (r[6][c] || 0), 0));
+    CAD.forEach(c => t[c] = D.rows.reduce((a, r) => a + (r[0] === 'pl' ? 0 : r[6][c] || 0), 0));   // a place's staff are in its beat already
     return t;
   }
   function fromOverview(o, circle) {   // the dashboard and the division picker (Core.gs overview_)

@@ -289,6 +289,7 @@ function locSave_(body, user) {
  */
 function beats_(body, user) {
   // rows: [kind, circle, division, range, beat, from, {cadre: n}]; kind: hq (Division HQ) · ro (the range office, no beat given) ·
+  // pl (a place, its name where `from` is; inside the counts of its beat or office) ·
   // beat (a listed beat) · odd (a beat not in the list, as written) · nm (a range not matched to the division's list)
   let list = divs_().filter(x => (!body.circle || x.circle === body.circle) && (!body.division || x.division === body.division));
   if (!user.isAdmin && user.level === 'Division') list = [{ circle: user.circle, division: user.division }];
@@ -315,6 +316,12 @@ function beats_(body, user) {
       });
       Object.keys(n).filter(k => !used[k]).forEach(k => { const [rg, bt] = k.split('|');
         rows.push(names[rg] ? ['odd', d.circle, d.division, rg, bt, '', n[k]] : ['nm', d.circle, d.division, rg, bt, '', n[k]]); });
+      // places: every listed place and every place staff wrote, under its beat ('' = the range office; range '' = the Division HQ)
+      const pc = {}, pkey = (rg, bt, nm) => rg + '|' + bt + '|' + String(nm).toLowerCase();
+      locRows_(d.division).forEach(r => { if (r.level === 'Place') { const k = pkey(r.range || '', r.beat || '', r.name); pc[k] = pc[k] || { rg: r.range || '', bt: r.beat || '', name: r.name, n: {} }; } });
+      X.people.forEach(p => { if (!p[5]) return; const rg = p[3] === DIV_HQ ? '' : p[3], bt = rg ? p[4] || '' : '', k = pkey(rg, bt, p[5]);
+        const o = pc[k] = pc[k] || { rg, bt, name: p[5], n: {} }; o.n[p[0]] = (o.n[p[0]] || 0) + 1; });
+      Object.keys(pc).forEach(k => rows.push(['pl', d.circle, d.division, pc[k].rg, pc[k].bt, pc[k].name, pc[k].n]));
     });
   } finally { HR_MEMO_ = null; }
   const out = { rows, divisions: list.length, places, made: hrNow_() };

@@ -12,7 +12,7 @@ const places = {};   // Place rows per division, read from the Locations sheet a
   v.slice(1).forEach(r => { if (r[h.indexOf('Level')] === 'Place') places[r[h.indexOf('Division')]] = (places[r[h.indexOf('Division')]] || 0) + 1; }); })();
 const out = {}, add = (k, r, d) => { const t = out[k] = out[k] || { circles: new Set(), divisions: new Set(), ranges: 0, beats: 0 };
   t.circles.add(r[1]); t.divisions.add(r[2]); if (r[0] === 'ro') t.ranges++; if (r[0] === 'beat') t.beats++; CAD.forEach(c => t[c] = (t[c] || 0) + (r[6][c] || 0)); };
-B.rows.forEach(r => { add('WB', r); add('C:' + r[1], r); add('D:' + r[2], r); });
+B.rows.filter(r => r[0] !== 'pl').forEach(r => { add('WB', r); add('C:' + r[1], r); add('D:' + r[2], r); });   // a place's staff are in its beat already
 Object.keys(out).forEach(k => { const t = out[k], divs = [...t.divisions]; t.places = divs.reduce((a, d) => a + (places[d] || 0), 0); t.circles = t.circles.size; t.divisions = divs.length;
   out[k] = ['circles', 'divisions', 'ranges', 'beats', 'places'].concat(CAD).map(x => t[x] || 0); });
 fs.writeFileSync(process.argv[3], '// AranyaHR — the numbers the loading checklist starts from when this browser has none saved (made from the lists of ' + new Date().toISOString().slice(0, 10) + ').\n'
