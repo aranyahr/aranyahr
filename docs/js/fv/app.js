@@ -41,6 +41,8 @@
   const LIST_SOURCE = 'Directorate list';
   const fromList = r => String(r.verBy || '').indexOf(LIST_SOURCE) === 0;
   const verOn = () => !!(META && META.verV);
+  // a circle or State account only views: no Save, Add, Verify or Edit, and the volunteer panel is read only
+  const viewOnly = () => !!(API.user && !API.user.isAdmin && API.user.level !== 'Division');
   const canUnverify = r => !fromList(r) || (API.user && API.user.isAdmin);
   const verLine = r => fromList(r) ? 'In the Directorate’s list of Forest Volunteers' : r.verBy ? `Verified by ${r.verBy}${r.verOn ? ' on ' + shortWhen(r.verOn) : ''}` : 'Verified';
   // place of posting: Div HQ, or a Range and, inside it, the Range HQ, a Beat or a Camp
@@ -381,7 +383,7 @@
         const vt = verOn() && r.ver && !r.del ? `<span class="vtick${cellChanged(r, 'ver') ? ' pend' : ''}" title="${esc(cellChanged(r, 'ver') ? 'Will be verified when you save' : verLine(r))}" aria-label="Verified">${icon.tick}</span>`
           : verOn() && r.verPrev && !r.del ? `<span class="vtick earlier" title="${esc('Verified earlier' + (r.verPrevOn ? ' on ' + shortWhen(r.verPrevOn) : '') + (r.verPrevBy ? ' by ' + r.verPrevBy : '') + '. Verify again for this round.')}" aria-label="Verified earlier">${icon.tick}</span>` : '';
         return `<td class="${cl}" data-f="name"${tip ? ` title="${esc(tip)}"` : ''}><div class="cv nmv">${vt}<span class="nmt">${txt}</span>
-          <button type="button" class="ebtn" data-e="${i}" aria-label="Edit ${esc(r.name || 'this volunteer')}">${r.del ? icon.undo + '<span>Removed</span>' : icon.edit + '<span>Edit</span>'}</button></div></td>`;
+          <button type="button" class="ebtn" data-e="${i}" aria-label="Edit ${esc(r.name || 'this volunteer')}">${r.del ? icon.undo + '<span>Removed</span>' : viewOnly() ? '<span>View</span>' : icon.edit + '<span>Edit</span>'}</button></div></td>`;
       }
       return `<td class="${cl}" data-f="${fieldOf(c)}"${tip ? ` title="${esc(tip)}"` : t ? ` title="${esc(t)}"` : gap ? ' title="Missing: click to fill"' : ''}><div class="cv">${txt}</div></td>`;
     };
@@ -403,11 +405,11 @@
       })()}
       <div id="sheetNote" class="notice hidden" style="margin:0 0 14px"></div>
       <div class="sheetbar">
-        <button class="btn primary save" id="saveBtn" title="Save (Ctrl + S)">${icon.save} Save</button>
+        ${viewOnly() ? '<span class="faint">Your account can only view. The division makes the changes.</span>' : `<button class="btn primary save" id="saveBtn" title="Save (Ctrl + S)">${icon.save} Save</button>`}
         <span class="state" id="state"></span>
         <span class="sp"></span>
-        ${verOn() ? (() => { const k = G.rows.filter(r => !r.del && !isBlank(r) && !r.ver && !missingOf(r).length).length; return k ? `<button class="btn sm verify" id="verAll" title="Verify every volunteer whose details are complete">${icon.tick} Verify complete (${k})</button>` : ''; })() : ''}
-        <button class="btn sm soft" id="addOne">${icon.plus} Add volunteer</button>
+        ${verOn() && !viewOnly() ? (() => { const k = G.rows.filter(r => !r.del && !isBlank(r) && !r.ver && !missingOf(r).length).length; return k ? `<button class="btn sm verify" id="verAll" title="Verify every volunteer whose details are complete">${icon.tick} Verify complete (${k})</button>` : ''; })() : ''}
+        ${viewOnly() ? '' : `<button class="btn sm soft" id="addOne">${icon.plus} Add volunteer</button>`}
         <button class="btn sm ghost" id="dlBtn" title="Download this list as an Excel (CSV) file">${icon.down}<span class="hide-sm">Download</span></button>
         <button class="btn sm ghost" data-help>? <span class="hide-sm">How to fill</span></button>
       </div>
@@ -430,9 +432,9 @@
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPanel(+tr.dataset.r); }
       else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = e.key === 'ArrowDown' ? tr.nextElementSibling : tr.previousElementSibling; if (n) n.focus(); }
     });
-    $('#addOne').onclick = () => { padRows(); openPanel(G.rows.findIndex(r => isBlank(r) && !r.del && !r.id)); };
+    if ($('#addOne')) $('#addOne').onclick = () => { padRows(); openPanel(G.rows.findIndex(r => isBlank(r) && !r.del && !r.id)); };
     const tm = $('#tallyMiss'); if (tm) tm.onclick = () => { const after = G.rows.findIndex((r, i) => i > P.i && !r.del && !isBlank(r) && missingOf(r).length); openNextMissing(after); };
-    $('#saveBtn').onclick = save;
+    if ($('#saveBtn')) $('#saveBtn').onclick = save;
     const tv = $('#tallyVer'); if (tv) tv.onclick = () => openNextUnverified(P.i + 1);
     const va = $('#verAll'); if (va) va.onclick = verifyAll;
     $('#dlBtn').onclick = () => download(`${G.division} - Forest Volunteers.csv`, csvRows(G.rows.filter(r => !r.del && !isBlank(r))));
@@ -591,6 +593,7 @@
   }
   /** Verify (or take off the verification of) the volunteer open in the panel, and save at once. */
   function setVerified(on) {
+    if (viewOnly()) return;
     const r = G.rows[P.i]; if (!r) return;
     if (on && missingOf(r).length) { toast('Fill every detail before verifying: ' + missingOf(r).join(', ') + '.', true); return; }
     if (!on && !canUnverify(r)) { toast('This volunteer is in the Directorate’s list. Only an administrator can remove the verification.', true); return; }
@@ -598,6 +601,7 @@
     redraw(); markRow(); drawPanel(); saveDraft(); save();
   }
   function verifyAll() {
+    if (viewOnly()) return;
     const list = G.rows.filter(r => !r.del && !isBlank(r) && !r.ver && !missingOf(r).length);
     if (!list.length) return;
     const d = dialog('Verify ' + list.length + ' volunteer' + (list.length === 1 ? '' : 's') + '?', esc(G.division) + ' · every detail of these is filled',
@@ -716,7 +720,14 @@
       mod: 'fv', circle: G.circle, division: G.division, toast,
       pick: nv => { fvApply(r, nv); setField('placeType', r.placeType); }, redraw: () => drawPanel(), added: () => {} });
   }
-  function drawPanel() { drawPanel0(); mountFvLp(); }
+  function drawPanel() {
+    drawPanel0(); mountFvLp();
+    const el = $('#panel'); if (!el || !viewOnly()) return;
+    el.classList.add('ro');
+    el.querySelectorAll('input, select, textarea').forEach(x => { x.disabled = true; });
+    el.querySelectorAll('button').forEach(b => { if (!b.matches('[data-nav], .pn-x, [data-close], #pnClose, .close, [aria-label="Close"]')) b.disabled = true; });
+    const sv = el.querySelector('#pnSave'); if (sv) sv.remove();
+  }
   function drawPanel0() {
     const el = $('#panel'), r = G && G.rows[P.i]; if (!el || !r) return;
     if (P.newFor !== (r.id || r.key)) { P.newFor = r.id || r.key; P.newRange = P.newSub = false; }
@@ -786,6 +797,7 @@
 
   /* -- saving -- */
   async function save(force) {
+    if (viewOnly()) return;
     if (!G || G.saving) return;
     document.activeElement && document.activeElement.blur && document.activeElement.blur();
     const bad = G.rows.map((r, i) => [i, rowProblems(r)]).filter(x => Object.keys(x[1]).length);
