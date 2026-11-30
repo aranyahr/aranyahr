@@ -296,7 +296,7 @@ function beats_(body, user) {
   else if (!user.isAdmin && user.level === 'Circle') list = list.filter(x => x.circle === user.circle);
   // the finished table, as long as nothing was saved since it was made
   const scope = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, list.map(d => d.division).join('|'))).slice(0, 16);
-  const key = 'hr:beats|' + hrDataVer_() + '|' + scope, last = 'hr:beatsLast|' + scope;
+  const key = 'hr:beats2|' + hrDataVer_() + '|' + scope, last = 'hr:beatsLast2|' + scope;
   const kept = hrCacheGet_(key); if (kept) return Object.assign(kept, { kept: true });
   // something was saved since: the last table at once (the page then asks for a fresh one with body.fresh, without waiting)
   if (!body.fresh) { const old = hrCacheGet_(last); if (old) return Object.assign(old, { kept: true, stale: true }); }
