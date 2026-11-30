@@ -13,10 +13,11 @@
   // each cadre: its page, and (for the CDL+BS page) which tab to open
   const CADRES = [
     { k: 'FR', label: 'Forest Rangers', mod: 'off' }, { k: 'DFR', label: 'Deputy Rangers / Foresters', mod: 'off' }, { k: 'FG', label: 'Forest Guards & HFG', mod: 'off' },
-    { k: 'FV', label: 'Forest Volunteers', mod: 'fv' }, { k: 'CDL', label: 'DL / CDL', mod: 'cdl', tab: ['cdl-cadre', 'CDL'] }, { k: 'BS', label: 'Ban Sahayaks', mod: 'cdl', tab: ['cdl-cadre', 'BS'] },
+    { k: 'FV', label: 'Forest Volunteers', mod: 'fv' }, { k: 'CDL', label: 'DL / CDL', mod: 'cdl', tab: ['cdl-cadre', 'CDL'] }, { k: 'CDLA', label: 'DL / CDL (Agency)', mod: 'cdl', tab: ['cdl-cadre', 'CDL'] }, { k: 'BS', label: 'Ban Sahayaks', mod: 'cdl', tab: ['cdl-cadre', 'BS'] },
     { k: 'AS', label: 'Aranya Sathis', mod: 'cdl', set: 'sathi', tab: ['cdl-cadre-sathi', 'AS'] }, { k: 'DEO', label: 'DEOs', mod: 'cdl', set: 'sathi', tab: ['cdl-cadre-sathi', 'DEO'] },
   ];
   const CAD = CADRES.reduce((a, c) => (a[c.k] = c, a), {});
+  const SHORT = { DFR: 'DR/Fr', FG: 'FG/HFG', CDL: 'DL/CDL', CDLA: 'DL/CDL (Agency)' };   // the chips' short names
   function pageOf(c, own) {
     const o = own && own[c.mod];
     if (c.mod === 'cdl') return 'cdl.html' + (c.set ? '?set=' + c.set : '') + (o ? '#/d/' + enc(o.division) : '#/');
@@ -167,7 +168,7 @@
     if (!H.data || H.data.division !== division) {
       const seq = now(), dn = division || u.division;
       const d = await guard(() => window.HR_LOADING.run(app, { title: dn ? `Opening ${dn}…` : 'Opening your division…', sub: 'Every cadre’s list', key: 'D:' + dn,
-        only: ['ranges', 'FR', 'DFR', 'FG', 'FV', 'CDL', 'BS', 'AS', 'DEO'] }, API.call('home', { division }), window.HR_LOADING.fromHome));
+        only: ['ranges', 'FR', 'DFR', 'FG', 'FV', 'BS', 'AS', 'DEO', 'CDL', 'CDLA'] }, API.call('home', { division }), window.HR_LOADING.fromHome));
       if (left(seq)) return;
       if (H.data && H.data.division !== d.division) Object.assign(H, { range: 'all', cadre: 'all', q: '' });
       H.data = d;
@@ -193,7 +194,7 @@
         <div class="ring" style="--p:${pct(done, total)}"><i>${pct(done, total)}%</i></div>
         <div class="t"><b>${esc(c.label)}</b><span class="num">${total} · ${done} ${c.k === 'FV' ? 'complete' : 'verified'}</span><br><span class="hr-open">Open ›</span></div></a>`).join('')}</div>
       <div class="toolbar hr-toolbar"><div class="chips"><button class="chip ${H.cadre === 'all' ? 'on' : ''}" data-cadre="all">All cadres<span class="n">${here.length}</span></button>
-        ${by.filter(x => x.total).map(({ c, total }) => `<button class="chip ${H.cadre === c.k ? 'on' : ''}" data-cadre="${c.k}">${c.k}<span class="n">${total}</span></button>`).join('')}</div>
+        ${by.filter(x => x.total).map(({ c, total }) => `<button class="chip ${H.cadre === c.k ? 'on' : ''}" data-cadre="${c.k}">${esc(SHORT[c.k] || c.k)}<span class="n">${total}</span></button>`).join('')}</div>
         <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="Search name or place" value="${esc(H.q)}"></label></div>
       <div class="tablecard"><div class="tscroll"><table class="hr-table"><thead><tr><th>Name</th><th>Cadre</th><th>Range</th><th>Beat / place</th><th>Status</th></tr></thead><tbody>
         ${list.length ? list.map(p => { const st = STATUS[p.status] || [p.status, 'unverified']; return `<tr data-open="${p.cadre}" tabindex="0"><td><b>${esc(p.name)}</b>${p.desig && p.desig !== CAD[p.cadre].label && p.desig !== p.cadre ? `<div class="faint">${esc(p.desig)}</div>` : ''}</td>
@@ -230,7 +231,7 @@
   async function renderPicker(circle) {
     const seq = now(), u = API.user, circ = !u.isAdmin && u.level === 'Circle' ? u.circle : '';
     if (!OV) OV = await guard(() => window.HR_LOADING.run(app, { title: 'Opening the divisions…', sub: circ ? circ + ' circle, all cadres' : 'West Bengal, all cadres', key: circ ? 'C:' + circ : 'WB',
-      only: ['circles', 'divisions', 'FR', 'DFR', 'FG', 'FV', 'CDL', 'BS', 'AS', 'DEO'] }, API.call('overview'), x => window.HR_LOADING.fromOverview(x, circ)));
+      only: ['circles', 'divisions', 'FR', 'DFR', 'FG', 'FV', 'BS', 'AS', 'DEO', 'CDL', 'CDLA'] }, API.call('overview'), x => window.HR_LOADING.fromOverview(x, circ)));
     const o = await loadOverview();
     if (left(seq)) return;
     const circles = [...new Set(o.rows.map(r => r.circle))];
@@ -260,7 +261,7 @@
       <div class="tiles">
         ${box('User accounts', ov.pendingUsers, 'New accounts waiting for approval', '#/users')}
         ${box('FR, DR/Fr, FG', off ? off.pending : '—', 'Corrections and new officers sent by divisions', 'officers.html#/admin')}
-        ${box('DL / CDL and Ban Sahayak', n(['CDL', 'BS']), 'New DLs / CDLs and removals', 'cdl.html#/approvals')}
+        ${box('DL / CDL and Ban Sahayak', n(['CDL', 'CDLA', 'BS']), 'New DLs / CDLs and removals', 'cdl.html#/approvals')}
         ${box('Aranya Sathi and DEO', n(['AS', 'DEO']), 'Removals', 'cdl.html?set=sathi#/approvals')}
         <a class="tile" href="fv.html#/admin" style="text-decoration:none"><div class="t"><b>Forest Volunteers</b><span>Saves go in directly; every change is in the change log.</span><br><span class="hr-open">Open the change log ›</span></div></a>
       </div>`;

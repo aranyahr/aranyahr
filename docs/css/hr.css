@@ -137,7 +137,7 @@
 
 /* bars by cadre */
 .hd-cbars { display: grid; gap: 6px; }
-.hd-cbar { display: grid; grid-template-columns: 38px 1fr auto; gap: 10px; align-items: center; font-size: 13px; padding: 3px 6px; margin: 0 -6px; border-radius: var(--radius-7); }
+.hd-cbar { display: grid; grid-template-columns: 104px 1fr auto; gap: 10px; align-items: center; font-size: 13px; padding: 3px 6px; margin: 0 -6px; border-radius: var(--radius-7); }
 .hd-cbar[data-setcadre], .hd-cbar[data-open] { cursor: pointer; } .hd-cbar:hover { background: var(--surface-hover); }
 .hd-cbar span { font-weight: 800; color: var(--text-strong); } .hd-cbar b { color: var(--ink); font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
 .hd-cbar b small { color: var(--text-subtle); font-weight: 600; }

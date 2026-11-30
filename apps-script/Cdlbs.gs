@@ -239,9 +239,11 @@ const inc_ = (o, k) => { o[k] = (o[k] || 0) + 1; };
 function summary_(rows) {
   const o = { last: {}, duty: {}, blank: {}, pending: 0, x: {} };
   CADRES.forEach(c => { o[c] = count0_(); o.last[c] = ''; o.duty[c] = {}; o.blank[c] = 0; o.x[c] = x0_(); });
+  o.CDLA = count0_();   // DL/CDL through an agency, also counted in CDL
   rows.forEach(p => {
     const c = CADRES.indexOf(p.cadre) >= 0 ? p.cadre : 'CDL', s = status_(p); if (s === 'removed') return;
     const k = o[c]; k.all++; k[s]++; if (p.state === 'add-pending') k.added++;
+    if (c === 'CDL' && p.mode === 'Through agency') { const a = o.CDLA; a.all++; a[s]++; if (p.state === 'add-pending') a.added++; }
     if (p.state === 'add-pending' || p.state === 'remove-pending') o.pending++;
     if (s !== 'remove') {
       if (p.duty) o.duty[c][p.duty] = (o.duty[c][p.duty] || 0) + 1; else o.blank[c]++;
@@ -538,8 +540,8 @@ function log_() {
 /* ============================================================ for Core: home page, overview, divisions, users moved */
 
 function people_(circle, division) {
-  return load_({ division }).rows.filter(p => p.state !== 'removed').map(p => ({ cadre: p.cadre, id: p.id, name: p.name,
-    desig: CADRE_NAME[p.cadre] || '', range: p.range === HQ ? 'Div HQ' : p.range, place: p.beat || p.placeName || '', status: status_(p),
+  return load_({ division }).rows.filter(p => p.state !== 'removed').map(p => ({ cadre: p.cadre === 'CDL' && p.mode === 'Through agency' ? 'CDLA' : p.cadre, id: p.id, name: p.name,
+    desig: (CADRE_NAME[p.cadre] || '') + (p.cadre === 'CDL' && p.mode === 'Through agency' ? ' (Agency)' + (p.agency ? ': ' + p.agency : '') : ''), range: p.range === HQ ? 'Div HQ' : p.range, place: p.beat || p.placeName || '', status: status_(p),
     beat: p.range === HQ ? '' : p.beat || '', spot: p.place === 'Beat' ? '' : p.placeName || '' }));   // beat, spot: for the Explorer
 }
 /** One worker, for the Explorer's profile panel. */
@@ -551,10 +553,14 @@ function profile_(circle, division, id) {
 function counts_() {
   const m = gzGet_('meta') || buildAll_().m, out = [];
   // done verified · mid ready to verify · wait removal waiting for the admin · todo missing details or a problem
+  const row = (d, c, k) => Object.assign(countRow_(d.circle, d.division, c), { total: k.all, done: k.confirmed, mid: k.ready, wait: k.remove, todo: k.missing + k.problem,
+    appr: k.remove + k.added, last: (d.last && d.last[c === 'CDLA' ? 'CDL' : c]) || '' });
+  const minus = (k, a) => Object.keys(k).reduce((o, x) => (o[x] = (k[x] || 0) - ((a && a[x]) || 0), o), {});
   m.divisions.forEach(d => CADRES.forEach(c => {
     const k = d[c]; if (!k || !k.all) return;
-    out.push(Object.assign(countRow_(d.circle, d.division, c), { total: k.all, done: k.confirmed, mid: k.ready, wait: k.remove, todo: k.missing + k.problem,
-      appr: k.remove + k.added, last: (d.last && d.last[c]) || '' }));
+    // DL/CDL: the portal shows those engaged directly and those through an agency as two cadres
+    if (c === 'CDL' && d.CDLA && d.CDLA.all) { const dir = minus(k, d.CDLA); if (dir.all) out.push(row(d, 'CDL', dir)); out.push(row(d, 'CDLA', d.CDLA)); return; }
+    out.push(row(d, c, k));
   }));
   return out;
 }

@@ -6,9 +6,9 @@
   const API = window.HR_API, S = () => window.HR_SHELL, $ = (s, el = document) => el.querySelector(s);
   const esc = s => S().esc(s), enc = encodeURIComponent;
   // the same cadre colours as the dashboard
-  const CAD = [['FR', 'FR', '#2a78d6'], ['DFR', 'DR/Fr', '#eb6834'], ['FG', 'FG/HFG', '#1baf7a'], ['FV', 'FV', '#eda100'], ['CDL', 'DL/CDL', '#12869a'],
+  const CAD = [['FR', 'FR', '#2a78d6'], ['DFR', 'DR/Fr', '#eb6834'], ['FG', 'FG/HFG', '#1baf7a'], ['FV', 'FV', '#eda100'], ['CDL', 'DL/CDL', '#12869a'], ['CDLA', 'DL/CDL (Agency)', '#6cc3cf'],
     ['BS', 'Ban Sahayak', '#008300'], ['AS', 'Aranya Sathi', '#6250d6'], ['DEO', 'DEO', '#e34948']];
-  const LONG = { FR: 'Forest Rangers', DFR: 'Deputy Rangers / Foresters', FG: 'Forest Guards & HFG', FV: 'Forest Volunteers', CDL: 'DL / CDL', BS: 'Ban Sahayaks', AS: 'Aranya Sathis', DEO: 'DEOs' };
+  const LONG = { FR: 'Forest Rangers', DFR: 'Deputy Rangers / Foresters', FG: 'Forest Guards & HFG', FV: 'Forest Volunteers', CDL: 'DL / CDL', CDLA: 'DL / CDL (Agency)', BS: 'Ban Sahayaks', AS: 'Aranya Sathis', DEO: 'DEOs' };
   const E = { ov: null, divs: {}, loading: {}, path: [], pick: '', q: '', dir: 0 };
   const nf = n => n.toLocaleString('en-IN');
   const zero = () => CAD.reduce((o, [k]) => (o[k] = 0, o), {});
@@ -173,7 +173,7 @@
     const divs = [...new Map(leaves.map(l => [l.f.d, l.f.c])).entries()];
     const col = cad === 'T' ? '#2f5233' : CAD.find(c => c[0] === cad)[2], what = cad === 'T' ? (sel && sel.size < CAD.length ? CAD.filter(c => sel.has(c[0])).map(c => c[1]).join(', ') : 'All staff') : LONG[cad];
     const shell = body => `<div class="ex-scrim" data-close></div><aside class="ex-panel" role="dialog" aria-label="People"><button class="ex-x" data-close aria-label="Close">×</button>
-      <div class="ex-ph" style="--c:${col}"><span class="ex-av">${cad === 'T' ? '∑' : { FR: 'FR', DFR: 'DR', FG: 'FG', FV: 'FV', CDL: 'DL', BS: 'BS', AS: 'AS', DEO: 'DEO' }[cad]}</span><div><h2>${esc(what)}</h2><p>${esc(nd.label || 'All')}</p></div></div>${body}</aside>`;
+      <div class="ex-ph" style="--c:${col}"><span class="ex-av">${cad === 'T' ? '∑' : { FR: 'FR', DFR: 'DR', FG: 'FG', FV: 'FV', CDL: 'DL', CDLA: 'DLA', BS: 'BS', AS: 'AS', DEO: 'DEO' }[cad]}</span><div><h2>${esc(what)}</h2><p>${esc(nd.label || 'All')}</p></div></div>${body}</aside>`;
     el.innerHTML = shell(`<div class="ex-pbody"><p class="faint">${divs.length > 1 ? 'Opening ' + divs.length + ' divisions…' : 'Opening the list…'}</p><div class="ex-skel"></div><div class="ex-skel"></div></div>`);
     void el.offsetWidth; el.classList.add('on');
     el.querySelectorAll('[data-close]').forEach(b => b.onclick = closeProfile);

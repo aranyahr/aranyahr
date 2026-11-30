@@ -129,6 +129,18 @@ try {
   if (JSON.stringify(o1.rows) !== JSON.stringify(o2.rows)) note('kept', 'the kept dashboard differs');
 } catch (e) { note('kept', e); }
 
+// 2e. DL/CDL and DL/CDL (Agency) are two cadres in the portal: together the whole DL/CDL list
+try {
+  const t = tab('CDL', 'DL-CDL'), mi = t.head.indexOf('Mode of engagement'), si = t.head.indexOf('Status');
+  const live = t.rows.filter(r => r[si] !== 'Removed'), agency = live.filter(r => r[mi] === 'Through agency').length;
+  const ov = ok(T.post({ action: 'overview', token: adm })).rows, sum = k => ov.reduce((a, r) => a + (r.c[k] ? r.c[k].total : 0), 0);
+  if (sum('CDL') + sum('CDLA') !== live.length) note('agency', 'DL/CDL ' + sum('CDL') + ' + agency ' + sum('CDLA') + ' is not the list\'s ' + live.length);
+  if (sum('CDLA') !== agency) note('agency', 'DL/CDL (Agency) ' + sum('CDLA') + ', the list has ' + agency + ' through an agency');
+  const h = ok(T.post({ action: 'home', token: adm, division: 'Darjeeling WL' }));
+  if (!h.people.some(p => p.cadre === 'CDLA') || h.people.some(p => p.cadre === 'CDL' && /Agency/.test(p.desig))) note('agency', 'the home page does not show agency DL/CDL as their own cadre');
+  tally.agency = 'DL/CDL ' + sum('CDL') + ' + DL/CDL (Agency) ' + sum('CDLA') + ' = ' + live.length;
+} catch (e) { note('agency', e); }
+
 // 3. posting places: add, rename, remove in one division
 try {
   const d = 'S.T.R', s = (op, row) => ok(T.post({ action: 'locSave', token: adm, division: d, op, row }));
@@ -199,6 +211,7 @@ try {
 
 console.log('Loaded: ' + real.loaded().join(', '));
 console.log('Explorer: beats given ' + tally.beatsGiven + ', in the division\'s list ' + tally.beatsListed + ' (' + Math.round(100 * tally.beatsListed / tally.beatsGiven) + '%)');
+console.log('Agency: ' + (tally.agency || 'not tried'));
 console.log('December round: ' + (tally.round || 'not tried'));
 console.log('All beats: ' + (tally.beatsKept || 'not tried'));
 console.log('Posting places: ' + (tally.places2 || 'not tried'));
