@@ -192,10 +192,8 @@
   // "to check": Yes, it's a separate beat / Duplicate beat, same as … (the likely ones first)
   function checkBox(r, edit, others, mini) {
     if (!toCheck(r)) return '';
-    const what = r.level.toLowerCase(), n = r.level === 'Range' ? inRange(r.range) : at(r.range, r.beat);
-    const why = r.level === 'Beat' ? `Staff wrote “${esc(r.beat)}” as their beat; the location mapping does not have it.` : esc(String(r.note || '').replace(/[:;]?\s*please check.*$/i, '') || 'Not in the location mapping.');
-    const sorted = others.slice().sort((a, b) => alike(r, b) - alike(r, a));
-    return `<div class="pa-why ${mini ? 'mini' : ''}"><div>⚑ ${why} Staff posted here: ${n}.${mini ? ' ' : '<br>'}<b>Is it a separate ${what}?</b></div>
+    const what = r.level.toLowerCase(), sorted = others.slice().sort((a, b) => alike(r, b) - alike(r, a));
+    return `<div class="pa-why ${mini ? 'mini' : ''}"><div><b>Is it a separate ${what}?</b></div>
       ${edit ? `<div class="pa-wa"><button class="btn sm primary" data-ok="${esc(r.id)}">Yes, it’s a separate ${what}</button>
         <select class="hr-select" data-merge="${esc(r.id)}"><option value="">Duplicate ${what}, same as…</option>${sorted.map(o => `<option value="${esc(o.id)}">${esc(nameOf(o))}${alike(r, o) ? '  · looks alike' : ''}</option>`).join('')}</select></div>` : '<div class="faint" style="margin-top:6px">The division will answer this.</div>'}</div>`;
   }
