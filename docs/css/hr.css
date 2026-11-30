@@ -649,3 +649,23 @@ button.ex-card:focus-visible { outline: 2px solid var(--ink); outline-offset: 1p
 .pill.earlier { background: #fff3c4; color: #7a5b00; border: 1px solid #f0d77a; }
 .vtick.earlier { background: #f2c230; } .vtick.earlier svg { stroke: #fff; }
 .ex-st.early { background: #fff3c4; color: #7a5b00; margin-left: 6px; }
+
+/* ---------------- the loading checklist (loading.js) ---------------- */
+.ld2 { max-width: 400px; margin: 34px auto; background: #fff; border: 1px solid var(--line, #e4e6e0); border-radius: 16px; padding: 22px 22px 20px; box-shadow: 0 10px 40px rgba(20,40,20,.06); }
+.ld2-em { width: 34px; height: 34px; display: block; margin: 0 auto 6px; }
+.ld2-t { text-align: center; font-weight: 800; font-size: 16px; margin: 0; color: var(--ink); } .ld2-s { text-align: center; color: var(--text-subtle); font-size: 12.5px; margin: 2px 0 14px; }
+.ld2 ul { list-style: none; margin: 0 auto; padding: 0; max-width: 300px; }
+.ld2 li { display: flex; align-items: center; gap: 9px; padding: 3px 0; font-size: 13px; opacity: .28; transition: opacity .25s; }
+.ld2 li.go, .ld2 li.ok { opacity: 1; } .ld2 li.sep { height: 1px; background: var(--line, #e4e6e0); margin: 5px 0; padding: 0; opacity: 1; }
+.ld2 li .t { color: var(--text-subtle); width: 56px; } .ld2 li .w { flex: 1; color: var(--text-subtle); }
+.ld2 li .n { min-width: 48px; text-align: right; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ink); }
+.ld2 li .s { width: 15px; height: 15px; border-radius: 50%; border: 2px solid #d9ddd3; flex: none; display: grid; place-items: center; font-size: 9px; color: #fff; }
+.ld2 li.go .s { border-color: #2f5233; border-top-color: transparent; animation: ld2spin .7s linear infinite; }
+.ld2 li.ok .s { background: #2f5233; border-color: #2f5233; animation: none; } .ld2 li.ok .s::after { content: '✓'; }
+@keyframes ld2spin { to { transform: rotate(360deg); } }
+.ld2-bars { margin-top: 14px; display: grid; grid-template-columns: auto 1fr auto; gap: 6px 10px; align-items: center; font-size: 11.5px; color: var(--text-subtle); }
+.ld2-bars b { color: var(--ink); font-variant-numeric: tabular-nums; } .ld2-bars .lb { white-space: nowrap; min-width: 54px; }
+.ld2-bar { height: 4px; background: #eef0ea; border-radius: 99px; overflow: hidden; } .ld2-bar.now { height: 3px; }
+.ld2-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #2f5233, #6aa06f); } .ld2-bar.now i { background: var(--c, #2f5233); }
+.ld2.fail { opacity: .55; }
+@media (prefers-reduced-motion: reduce) { .ld2 li.go .s { animation: none; } }

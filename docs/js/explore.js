@@ -26,12 +26,15 @@
     const dir = parts.length - E.path.length; E.dir = dir > 0 ? 1 : dir < 0 ? -1 : 0;
     E.path = parts; E.q = '';
     if (!E.ov && (u.isAdmin || u.level !== 'Division')) {
-      app.innerHTML = S().loader('Opening the Explorer…', 'Counting everyone, cadre by cadre…');
-      const seq = S().now(); E.ov = await S().guard(() => API.call('overview')); if (S().left(seq)) return;
+      const seq = S().now(), circ = !u.isAdmin && u.level === 'Circle' ? u.circle : '';
+      E.ov = await S().guard(() => window.HR_LOADING.run(app, { title: 'Opening the Explorer…', sub: circ ? circ + ' circle, all cadres' : 'West Bengal, all cadres', key: circ ? 'C:' + circ : 'WB' },
+        API.call('overview'), o => window.HR_LOADING.fromOverview(o, circ))); if (S().left(seq)) return;
     }
     if (parts[1] && !E.divs[parts[1]]) {
-      app.innerHTML = S().loader(`Opening ${parts[1]}…`, 'Ranges, beats and places…');
-      const seq = S().now(); await loadDiv(parts[0], parts[1]); if (S().left(seq)) return;
+      const seq = S().now();
+      await S().guard(() => window.HR_LOADING.run(app, { title: `Opening ${parts[1]}…`, sub: 'Ranges, beats, places and everyone posted', key: 'D:' + parts[1] },
+        loadDiv(parts[0], parts[1]), D => { const t = { circles: 1, divisions: 1, ranges: D.ranges.length, beats: D.ranges.reduce((a, r) => a + r.beats.length, 0) };
+          CAD.forEach(([c]) => t[c] = D.people.filter(p => p[0] === c).length); return t; })); if (S().left(seq)) return;
     }
     draw();
   }
@@ -222,7 +225,7 @@
   function beatsRefresh(k, ci, dv, fresh) {
     if (B.busy[k]) return; B.busy[k] = true;
     API.call('beats', { circle: ci || '', division: dv || '', fresh }).then(d => {
-      B.busy[k] = false; B.data[k] = d; beatsSave(k, d);
+      B.busy[k] = false; B.data[k] = d; beatsSave(k, d); window.HR_LOADING.save(dv ? 'D:' + dv : ci ? 'C:' + ci : 'WB', window.HR_LOADING.fromBeats(d));
       if (d.stale && !fresh) beatsRefresh(k, ci, dv, true);
       if (B.cur && B.cur.k === k && /^#\/explore(\/~beats|$)/.test(location.hash)) {
         const typing = document.activeElement && document.activeElement.id === 'bxq';
@@ -239,8 +242,9 @@
       const saved = beatsSaved(k);
       if (saved) { B.data[k] = saved; beatsRefresh(k, ci, dv, false); }
       else {
-        app.innerHTML = S().loader('Counting every beat…', dv ? dv : ci ? ci + ' circle' : 'All divisions of West Bengal');
-        const seq = S().now(); const d = await S().guard(() => API.call('beats', { circle: ci || '', division: dv || '' })); if (S().left(seq)) return;
+        const seq = S().now();
+        const d = await S().guard(() => window.HR_LOADING.run(app, { title: 'Opening the Explorer…', sub: dv ? dv : ci ? ci + ' circle' : 'West Bengal, all cadres', key: dv ? 'D:' + dv : ci ? 'C:' + ci : 'WB' },
+          API.call('beats', { circle: ci || '', division: dv || '' }), window.HR_LOADING.fromBeats)); if (S().left(seq)) return;
         B.data[k] = d; beatsSave(k, d); if (d.stale) beatsRefresh(k, ci, dv, true);
       }
     }

@@ -299,12 +299,12 @@ function beats_(body, user) {
   const kept = hrCacheGet_(key); if (kept) return Object.assign(kept, { kept: true });
   // something was saved since: the last table at once (the page then asks for a fresh one with body.fresh, without waiting)
   if (!body.fresh) { const old = hrCacheGet_(last); if (old) return Object.assign(old, { kept: true, stale: true }); }
-  const rows = [];
+  const rows = []; let places = 0;
   HR_MEMO_ = {};
   try {
     list.forEach(d => {
       const X = explore_({ circle: d.circle, division: d.division }, user), from = {}, n = {};
-      locRows_(d.division).forEach(r => { if (r.level === 'Beat') from[r.range + '|' + r.beat] = r.note === "The range's HQ beat" ? 'hq' : /^from the staff/i.test(r.note || '') ? 'staff' : ''; });
+      locRows_(d.division).forEach(r => { if (r.level === 'Place') places++; if (r.level === 'Beat') from[r.range + '|' + r.beat] = r.note === "The range's HQ beat" ? 'hq' : /^from the staff/i.test(r.note || '') ? 'staff' : ''; });
       X.people.forEach(p => { const k = p[3] + '|' + p[4]; (n[k] = n[k] || {})[p[0]] = (n[k][p[0]] || 0) + 1; });
       const used = {}, take = k => (used[k] = 1, n[k] || {}), names = {};
       rows.push(['hq', d.circle, d.division, '', '', '', take(DIV_HQ + '|')]);
@@ -317,7 +317,7 @@ function beats_(body, user) {
         rows.push(names[rg] ? ['odd', d.circle, d.division, rg, bt, '', n[k]] : ['nm', d.circle, d.division, rg, bt, '', n[k]]); });
     });
   } finally { HR_MEMO_ = null; }
-  const out = { rows, divisions: list.length, made: hrNow_() };
+  const out = { rows, divisions: list.length, places, made: hrNow_() };
   hrCachePut_(key, out); hrCachePut_(last, out);
   return out;
 }

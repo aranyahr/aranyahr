@@ -113,8 +113,9 @@
   async function render(el, force) {
     app = el; readUrl();
     if (!S.data || force) {
-      const seq = SH().now(); app.innerHTML = SH().loader('Building the dashboard…', 'Counting every division and cadre…');
-      const d = await SH().guard(() => API.call('overview')); S.data = d; S.home = {};
+      const seq = SH().now(), u = API.user, circ = !u.isAdmin && u.level === 'Circle' ? u.circle : '';
+      const d = await SH().guard(() => window.HR_LOADING.run(app, { title: 'Building the dashboard…', sub: circ ? circ + ' circle, all cadres' : 'West Bengal, all cadres', key: circ ? 'C:' + circ : 'WB',
+        only: ['circles', 'divisions', 'FR', 'DFR', 'FG', 'FV', 'CDL', 'BS', 'AS', 'DEO'] }, API.call('overview'), x => window.HR_LOADING.fromOverview(x, circ))); S.data = d; S.home = {};
       if (SH().left(seq)) return;   // another page was opened meanwhile
     }
     draw();
