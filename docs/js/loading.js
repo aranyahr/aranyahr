@@ -1,14 +1,15 @@
 // AranyaHR — the loading checklist: "Fetching 20 circles … 85 divisions … 427 FRs …", one line after another, each counting up and ticking,
 // with a bar for the line loading now and one for all of them.
 // HR_LOADING.run(el, {title, sub, key}, promise, totalsOf) → the promise's data, once the checklist is complete:
-//   - it always plays every line; while the server works it goes at an easy pace and waits on DL/CDL (the biggest list),
-//     and once the data is in it does the rest quickly;
+//   - it always plays every line; while the server works it goes at an easy pace and waits on DL/CDL (the biggest list, last),
+//     and once the data is in it finishes quickly;
 //   - the numbers are those of the last load for this place (key: 'WB', 'C:<circle>' or 'D:<division>'), kept in this browser, else the
 //     numbers built into the app (loading-totals.js), and they are corrected from the data when it comes (totalsOf(data) → {circles, divisions, ranges, beats, places, FR, DFR, …}).
 (function () {
   const ITEMS = [['circles', 'circles'], ['divisions', 'divisions'], ['ranges', 'ranges'], ['beats', 'beats'], ['places', 'places'],
-    ['FR', 'FRs', '#2a78d6'], ['DFR', 'DR/Frs', '#eb6834'], ['FG', 'FG/HFGs', '#1baf7a'], ['FV', 'FVs', '#eda100'], ['CDL', 'DL/CDLs', '#12869a'],
-    ['BS', 'Ban Sahayaks', '#008300'], ['AS', 'Aranya Sathis', '#6250d6'], ['DEO', 'DEOs', '#e34948']];
+    ['FR', 'FRs', '#2a78d6'], ['DFR', 'DR/Frs', '#eb6834'], ['FG', 'FG/HFGs', '#1baf7a'], ['FV', 'FVs', '#eda100'],
+    ['BS', 'Ban Sahayaks', '#008300'], ['AS', 'Aranya Sathis', '#6250d6'], ['DEO', 'DEOs', '#e34948'],
+    ['CDL', 'DL/CDLs', '#12869a']];   // DL/CDL last: the biggest list, where the checklist waits for the server
   const SLOW = 340, FAST = 70, WAIT_AT = 'CDL';
   const nf = n => Math.round(n).toLocaleString('en-IN'), esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const sleep = ms => new Promise(r => setTimeout(r, ms));
