@@ -13,6 +13,8 @@
     send: '<svg viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7Z"/></svg>',
     remove: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 4 1.5M16 17h6"/></svg>',
   };
+  // a circle or State account only views: no adding, editing, removing or verifying
+  const viewOnly = () => { const u = window.HR_API && window.HR_API.user; return !!(u && !u.isAdmin && u.level !== 'Division'); };
   const S = { meta: null, div: null, filter: 'all', cadre: 'all', q: '', open: null, editSecs: new Set(), edits: {} };
   // verified in an earlier round (Round.gs) and not yet in this one: yellow, with when and by whom
   const earlierPill = (o, long) => { const d = o.data || {}, v = d['Earlier verification'];
@@ -381,7 +383,7 @@
     const canAdd = S.filter === 'all' && !S.q.trim();          // add cards show on the unfiltered view
     let i = 0;
     const html = ['FR', 'DFR', 'FG'].map(c => {
-      const g = vis.filter(o => o.cadre === c), show = canAdd && (S.cadre === 'all' || S.cadre === c);
+      const g = vis.filter(o => o.cadre === c), show = canAdd && !viewOnly() && (S.cadre === 'all' || S.cadre === c);
       if (!g.length && !show) return '';
       const gone = g.filter(o => FL.service(o.data).kind === 'gone').length;
       return `<div class="group-h"><h3>${CADRE_TXT[c]}</h3><span>${g.length}</span>${gone ? `<small class="gone-n">incl. ${gone} not serving</small>` : ''}</div><div class="cards">${g.map(o => card(o, i++)).join('')}${show ? addCard(c) : ''}</div>`;
@@ -657,7 +659,7 @@
     const dlg = $('#scrim .dialog');
     const keepScroll = dlg.querySelector('.dbody') ? dlg.querySelector('.dbody').scrollTop : 0;
     const secHtml = s => {
-      const on = S.editSecs.has(s.id), urgent = s.id === 'posting', canEdit = s.id !== 'reference' && !o.isNew && !o.isDraft && !o.incoming && !gone;
+      const on = S.editSecs.has(s.id), urgent = s.id === 'posting', canEdit = !viewOnly() && s.id !== 'reference' && !o.isNew && !o.isDraft && !o.incoming && !gone;
       const secDone = urgent && !o.isDraft && postingVerified(d), secVer = urgent && canEdit && !editing() && !secDone;
       const req = f => (o.isDraft && ADD_REQUIRED.includes(f)) || reqF.includes(f) ? ' <span class="req" title="Required before verifying">*</span>' : '';
       const rows = s.fields.map(f => `<div class="row${['Remarks', 'Posting List Remarks', 'Remarks in Gradation List'].includes(f) ? ' full' : ''}${S.edits.hasOwnProperty(f) && !o.isDraft ? ' chg' : ''}${miss.includes(f) && !o.isDraft ? ' miss' : ''}">
@@ -718,7 +720,8 @@
         ${secs.map(secHtml).join('')}
         ${S.track ? timelineHtml(o) : ''}
       </div>
-      <div class="dfoot">${editing()
+      <div class="dfoot">${viewOnly() ? '<span class="ask">Your account can only view. The division makes the changes.</span><span class="sp"></span><button class="btn" id="okClose">Close</button>'
+        : editing()
         ? `<span class="ask">${nChanged ? `${nChanged} field${nChanged > 1 ? 's' : ''} changed` : 'Make your changes above'}</span><span class="sp"></span>
            <button class="btn" id="cancelEdit">Cancel</button><button class="btn primary" id="submitEdit" ${nChanged ? '' : 'disabled'}>${icon.send} Submit for approval</button>`
         : (o.isNew || o.incoming) ? `<span class="ask">Awaiting approval</span><span class="sp"></span><button class="btn" id="okClose">Close</button>`
@@ -752,7 +755,8 @@
       if (f === 'Circle') S.edits.Division = '';
       drawProfile();
     }));
-    if (editing()) {
+    if (viewOnly()) { $('#okClose').onclick = () => closeProfile(); }
+    else if (editing()) {
       $('#cancelEdit').onclick = () => { if (!nChanged || confirm('Discard your changes?')) { S.editSecs = new Set(); S.edits = {}; drawProfile(); } };
       $('#submitEdit').onclick = () => submitEdits(o);
     } else if (o.isNew || o.incoming || gone) {
@@ -776,6 +780,7 @@
       <span>Reason: <b>${esc(why)}</b>. ${pend ? 'The administrator will approve it.' : ''}${back ? ' <b>Restore to the cadre sent for approval.</b>' : ''} This officer is not counted in the division’s progress, and no details need to be filled or verified.</span></div>`;
   }
   function openRemove(o) {
+    if (viewOnly()) return;
     const d = o.data, nm = FL.cleanName(d.Name), first = nm.split(' ')[0];
     const names = S.div.schema[o.cadre].map(f => f.name), hasSvc = names.includes(SVC_F), hasRem = names.includes('Remarks');
     const allowed = (S.meta && S.meta.status) || FL.REMOVE_REASONS, reasons = FL.REMOVE_REASONS.filter(r => allowed.includes(r));
@@ -834,6 +839,7 @@
     };
   }
   async function restoreOfficer(o) {
+    if (viewOnly()) return;
     const nm = FL.cleanName(o.data.Name);
     if (!confirm(`Restore ${nm} to the ${CADRE_WB[o.cadre]}?\n\nThe removal is undone after the administrator approves. The officer will then need to be verified again, with the required fields filled.`)) return;
     const changes = [{ field: 'Verification', value: '' }];
@@ -850,6 +856,7 @@
   }
 
   async function verify(o, level) {
+    if (viewOnly()) return;
     if (outOfCadre(o)) return;
     level = level === 'posting' ? 'posting' : 'all';
     const miss = FL.missing(o.data, S.div.schema[o.cadre].map(f => f.name));
@@ -879,6 +886,7 @@
   }
 
   async function submitEdits(o) {
+    if (viewOnly()) return;
     const changes = Object.entries(S.edits).map(([field, value]) => ({ field, value }));
     if (!changes.length) return;
     if (S.edits.Division !== undefined && S.edits.Division !== o.data.Division) {
