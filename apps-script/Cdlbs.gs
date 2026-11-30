@@ -239,6 +239,8 @@ const inc_ = (o, k) => { o[k] = (o[k] || 0) + 1; };
 // DL/CDL is always shown as two: engaged directly (CDLD) and through an agency (CDLA); CDL is the whole list (its certificate, its page)
 const SPLIT_ = ['CDLD', 'CDLA'];
 const splitOf_ = p => p.cadre !== 'CDL' ? null : p.mode === 'Through agency' ? 'CDLA' : 'CDLD';
+// the cached summary, made again if it was made before DL/CDL was split (no CDLD / CDLA in it)
+function metaNow_() { const m = gzGet_('meta'); return m && m.divisions.every(d => d.CDLD) ? m : buildAll_().m; }
 function summary_(rows) {
   const o = { last: {}, duty: {}, blank: {}, pending: 0, x: {} };
   CADRES.concat(SPLIT_).forEach(c => { o[c] = count0_(); o.last[c] = ''; o.duty[c] = {}; o.blank[c] = 0; o.x[c] = x0_(); });
@@ -309,7 +311,7 @@ function status_(p) {
 
 /** Summary for the division picker, circle pages and the dashboard. */
 function meta_(body, user) {
-  const m = gzGet_('meta') || buildAll_().m;
+  const m = metaNow_();
   // state totals, added up from the divisions' lines
   const duty = {}, blank = {};
   let pending = 0;
@@ -555,7 +557,7 @@ function profile_(circle, division, id) {
   return { name: p.name, fields: COLS.filter(c => !/^(id|circle|division|name|orig|flag|removal)$/.test(c[0])).map(c => [c[1], p[c[0]]]), status: status_(p) };
 }
 function counts_() {
-  const m = gzGet_('meta') || buildAll_().m, out = [];
+  const m = metaNow_(), out = [];
   // done verified · mid ready to verify · wait removal waiting for the admin · todo missing details or a problem
   const row = (d, c, k, src) => Object.assign(countRow_(d.circle, d.division, c), { total: k.all, done: k.confirmed, mid: k.ready, wait: k.remove, todo: k.missing + k.problem,
     appr: k.remove + k.added, last: (d.last && d.last[src]) || '' });
