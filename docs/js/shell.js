@@ -225,7 +225,7 @@
   /* ---------------- the division's task tracker (Tasks.gs) ---------------- */
   // per cadre: verified, sheet downloaded, signed (ticked by the division), mailed to APCCF, PMC (marked by the division, approved by an admin)
   const STEPS = [['ver', 'Verification done'], ['dl', 'Sheet downloaded'], ['sign', 'Signed'], ['mail', 'Mailed to APCCF, PMC']];
-  const TK = { open: (() => { try { return localStorage.getItem('hr-tasks') !== 'closed'; } catch (e) { return true; } })() };
+  const TK = { open: (() => { try { return localStorage.getItem('hr-tasks2') === 'open'; } catch (e) { return false; } })() };
   const stOf = (D, k, s) => (D.tasks || []).find(t => t.cadre === k && t.step === s);
   const placesDone = p => !!(p && p.confirmed && !p.check);
   function tasksHtml(D, u) {
@@ -244,9 +244,12 @@
     };
     const pl = !p ? '' : placesDone(p) ? `<a class="tk-pl ok" href="#/places${u.level === 'Division' && !u.isAdmin ? '' : '/' + enc(D.division)}"><i>✓</i><b>Posting places verified</b><span>${p.ranges} ranges, ${p.beats} beats, ${p.places} places · confirmed ${esc(String(p.confirmed.on).slice(0, 10))}</span></a>`
       : `<a class="tk-pl" href="#/places${u.level === 'Division' && !u.isAdmin ? '' : '/' + enc(D.division)}"><i>!</i><b>Posting places</b><span>${p.check ? `${p.check} to verify` : 'not yet confirmed'} · ${p.ranges} ranges, ${p.beats} beats, ${p.places} places</span><em>${mine ? 'Verify places' : 'View'} ›</em></a>`;
-    return `<button class="tk-h" id="tkToggle" aria-expanded="${TK.open}"><b>Tasks</b><span class="tk-n">${done} of ${total} done</span><span class="tk-bar"><i style="width:${total ? Math.round(done * 100 / total) : 0}%"></i></span>
-        ${waiting ? `<span class="tk-w">${waiting} awaiting admin approval</span>` : ''}<span class="tk-tg" aria-hidden="true">${TK.open ? '▴' : '▾'}</span></button>
-      <div class="tk-b"${TK.open ? '' : ' hidden'}>${pl}
+    // two strips, like the Posting places one: the places, then the cadres' steps left (the table opens under it)
+    const cadLeft = cads.reduce((a, c) => a + STEPS.filter(([s]) => !doneOf(c.k, s)).length, 0), cadsLeft = cads.filter(c => STEPS.some(([s]) => !doneOf(c.k, s))).length;
+    const ct = cadLeft ? `<button class="tk-pl tk-cad" id="tkToggle" aria-expanded="${TK.open}"><i>!</i><b>Cadres</b><span>${cadLeft} task${cadLeft === 1 ? '' : 's'} left in ${cadsLeft} of ${cads.length} cadres${waiting ? ` · ${waiting} awaiting admin approval` : ''}</span><em>${TK.open ? 'Hide tasks ▴' : 'Show tasks ▾'}</em></button>`
+      : `<button class="tk-pl tk-cad ok" id="tkToggle" aria-expanded="${TK.open}"><i>✓</i><b>Cadres</b><span>all ${cads.length * STEPS.length} tasks done</span><em>${TK.open ? 'Hide ▴' : 'Show ▾'}</em></button>`;
+    return `${pl}${cads.length ? ct : ''}
+      <div class="tk-b"${TK.open ? '' : ' hidden'}>
         <div class="tscroll"><table class="tk-t"><thead><tr><th>Cadre</th>${STEPS.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead><tbody>
         ${cads.map(c => { const ps = D.people.filter(x => x.cadre === c.k), v = ps.filter(x => isDone(x.status)).length;
           return `<tr><th><b>${esc(SHORT[c.k] || c.k)}</b><small class="${v === ps.length ? 'ok' : ''}">${v} of ${ps.length} verified</small></th>${STEPS.map(([s]) => cell(c, s)).join('')}</tr>`; }).join('')}
@@ -256,7 +259,7 @@
   function wireTasks(D, u) {
     const el = $('#hrTasks'); if (!el) return;
     const redraw = () => { el.innerHTML = tasksHtml(D, u); wireTasks(D, u); };
-    $('#tkToggle').onclick = () => { TK.open = !TK.open; try { localStorage.setItem('hr-tasks', TK.open ? 'open' : 'closed'); } catch (e) {} redraw(); };
+    $('#tkToggle').onclick = () => { TK.open = !TK.open; try { localStorage.setItem('hr-tasks2', TK.open ? 'open' : 'closed'); } catch (e) {} redraw(); };
     const send = async (action, body, b) => {
       b.disabled = true;
       try { const r = await guard(() => API.call(action, Object.assign({ division: D.division }, body))); if (H.data === D) { D.tasks = r.tasks; redraw(); } }
