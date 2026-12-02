@@ -180,8 +180,15 @@ try {
   const before = done(ok(T.post({ action: 'overview', token: adm })));
   const cdlVer = books.CDL.getSheetByName('DL-CDL').v, vi = cdlVer[0].indexOf('Verification'), verRow = cdlVer.findIndex((r, i) => i && r[vi]);
   const out = T.run('hrNewRound()');
-  const after = done(ok(T.post({ action: 'overview', token: adm })));
+  const ovA = ok(T.post({ action: 'overview', token: adm })), after = done(ovA);
   if (after !== 0) note('round', after + ' still counted verified after the round started');
+  // the dashboard: those verified earlier are counted apart ("early"), and the parts still add up to the total
+  const sumOf = f => ovA.rows.reduce((n, r) => n + Object.keys(r.c).reduce((m, c) => m + (r.c[c][f] || 0), 0), 0);
+  const early = sumOf('early');
+  if (!early) note('round', 'no one counted as verified earlier');
+  if (['done', 'early', 'mid', 'wait', 'todo'].reduce((a, f) => a + sumOf(f), 0) !== sumOf('total')) note('round', 'the counts no longer add up to the total');
+  const hm = ok(T.post({ action: 'home', token: adm, division: ovA.rows.find(r => r.c.FR && r.c.FR.early).division }));
+  if (!hm.people.some(p => p.early && p.cadre === 'FR')) note('round', 'home: no one marked as verified earlier');
   const off = books.OFF.getSheetByName('FR').v, h = off[0], e = h.indexOf('Earlier verification'), eo = h.indexOf('Earlier verified on'), eb = h.indexOf('Earlier verified by');
   const kept = off.slice(1).filter(r => r[e]).length;
   if (!kept || !off.slice(1).some(r => r[e] && r[eo] && r[eb])) note('round', 'FR: earlier verification not kept with on / by');
@@ -206,7 +213,7 @@ try {
   const F2 = ok(T.post({ action: 'fv.load', token: adm, circle: fc, division: fd })), t2 = F2.rows.find(x => x.id === tgt.id);
   if (sv.ok && (!t2.ver || !t2.verPrev)) note('round', 'FV: verified again, but ' + (!t2.ver ? 'not verified' : 'the earlier one was lost'));
   if (F2.rows.filter(x => x.verPrev).length !== F.rows.filter(x => x.verPrev).length) note('round', 'FV: a save lost earlier verifications');
-  tally.round = before + ' verified before → ' + after + ' after; FR kept ' + kept + ' earlier verifications with on / by';
+  tally.round = before + ' verified before → ' + after + ' after, ' + early + ' verified earlier only; FR kept ' + kept + ' earlier verifications with on / by';
 } catch (e) { note('round', e); }
 
 console.log('Loaded: ' + real.loaded().join(', '));

@@ -62,11 +62,16 @@ Two choices at the top:
   - FV.
 
 **Download staff list** (on a division's home page and on its dashboard view):
-- FR / DR / FG as UPMC2's information sheets, one PDF;
-- every cadre as one Excel workbook, with a sheet each for officers, FV, DL - CDL, Ban Sahayak, Aranya Sathi and DEO.
+one PDF, for the cadres the person ticks (`docs/js/download.js`):
+- page 1: a summary by cadre, a range-wise abstract, the posting places, and a "Verified by" block (name, designation, office, mobile, signature, date);
+- FR, DR/Fr, FG/HFG: an information sheet per officer, three to a page, with every detail but the remarks and the posting-list / gradation-list lines;
+- FV, DL/CDL (direct and through an agency), Ban Sahayak, Aranya Sathi, DEO: a landscape table each with every detail, grouped by range.
+It names neither the app nor verification states: a division sends it once its lists are verified. Made in the browser; the PDF tool loads only when needed.
 
-Both files are made in the browser; the PDF and Excel tools load only when needed.
+**Task tracker** (top of a division's page, `apps-script/Tasks.gs`, "Tasks" tab of AranyaHR · Users): Posting places verified (from the Posting places list), and per cadre
+Verification done · Sheet downloaded · Signed (ticked by the division) · Mailed to APCCF, PMC (marked by the division, approved or returned by an admin; listed on Approvals).
 
+- **Verification rounds:** `hrNewRound()` (`apps-script/Round.gs`) starts a new round. Each person's verification moves to *Earlier verification / on / by*, and everyone is to be verified again. Anyone verified in an earlier round but not yet in this one shows in yellow: a yellow tick, "Last verified Oct 2026", and a **Verified earlier only** filter on the division page and on each cadre's list. The Progress dashboard counts them separately, in yellow, and has a switch, **Verified: This round · Now or earlier**, that counts them as verified (`#/dash?ver=once`).
 - **Three levels:** State → circle → division. Use the selectors at the top, or click any circle or division in a chart or table.
 - **Two lenses:**
   - **Progress:** how much of each list is filled and verified, and who to follow up with. It has:

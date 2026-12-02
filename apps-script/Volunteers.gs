@@ -329,6 +329,7 @@ function admin_() {
 function people_(circle, division) {
   return readAll_().filter(r => r.circle === circle && r.division === division).map(r => ({ cadre: 'FV', id: r.id, name: r.name, desig: 'Forest Volunteer',
     range: r.placeType === 'Range' ? r.placeName : 'Div HQ', place: r.placeSub || '', status: r.ver ? 'confirmed' : complete_(r) ? 'ready' : 'missing',
+    early: !r.ver && r.verPrev ? String(r.verPrevOn || '').trim() || 'yes' : '',   // verified in an earlier round (Round.gs), not yet in this one
     // beat, spot: for the Explorer ("Beat: Duttar" / "Camp: …" / "Place: …")
     beat: (/^Beat:\s*(.*)$/.exec(r.placeSub || '') || [])[1] || '', spot: (/^(?:Camp|Place):\s*(.*)$/.exec(r.placeSub || '') || [])[1] || '' }));
 }
@@ -342,7 +343,7 @@ function counts_() {
   const out = {};
   readAll_().forEach(r => {
     const k = r.circle + '|' + r.division, x = out[k] = out[k] || countRow_(r.circle, r.division, 'FV');
-    x.total++; x[r.ver ? 'done' : complete_(r) ? 'mid' : 'todo']++; x.last = laterOf_(x.last, r.updOn);
+    x.total++; x[r.ver ? 'done' : r.verPrev ? 'early' : complete_(r) ? 'mid' : 'todo']++; x.last = laterOf_(x.last, r.updOn);
   });
   return Object.keys(out).map(k => out[k]);
 }

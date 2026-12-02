@@ -68,11 +68,15 @@ function doPost(e) {
     if (a.indexOf('.') > 0) return hrJson_({ ok: true, data: callModule_(a, body, user) });
     const core = { home: home_, overview: overview_, users: users_, userDecide: userDecide_, userStatus: userStatus_, userPassword: userPassword_,
       sendVerify: sendVerify_, settings: settings_, setSetting: setSetting_, ranges: ranges_, rangeAlias: rangeAlias_, userCreate: userCreate_, userRole: userRole_,
-      locations: locations_, locSave: locSave_, explore: explore_, profile: profile_, beats: beats_ };
+      locations: locations_, locSave: locSave_, explore: explore_, profile: profile_, beats: beats_,
+      // the division's Posting places summary, for the strip every page shows until the list is verified
+      tasks: (b, u) => { const d = scopeDiv_(b, u); return d ? { division: d.division, tasks: taskRows_(d.division) } : null; },   // Tasks.gs
+      taskSet: taskSet_, taskApprove: taskApprove_, taskPending: taskPending_,
+      placesStatus: (b, u) => { const d = scopeDiv_(b, u); return d ? Object.assign({ circle: d.circle, division: d.division }, locSummary_(d.division) || {}) : null; } };
     const fn = core[a];
     if (!fn) throw new Error('Unknown action: ' + a);
     // everyone: home, overview and posting places (each checks the user's own division or circle)
-    if (['home', 'overview', 'locations', 'locSave', 'explore', 'profile', 'beats'].indexOf(a) < 0 && !user.isAdmin) throw new Error('Only administrators can do this.');
+    if (['home', 'overview', 'locations', 'locSave', 'explore', 'profile', 'beats', 'placesStatus', 'tasks', 'taskSet'].indexOf(a) < 0 && !user.isAdmin) throw new Error('Only administrators can do this.');
     if ((a === 'userCreate' || a === 'userRole') && !user.isSuper) throw new Error('Only the superadmin can create users and admins.');
     const data = fn(body, user);
     if (a === 'locSave' || a === 'rangeAlias') hrDataChanged_();
@@ -493,7 +497,7 @@ function home_(body, user) {
   const d = scopeDiv_(body, user);
   if (!d) return { division: null, people: [], lists: lists_() };
   // the people of a division are read from the three cadre lists once, then kept until something is saved (an hour at most)
-  const key = 'hr:home|' + hrDataVer_() + '|' + d.division, kept = hrCacheGet_(key);
+  const key = 'hr:home2|' + hrDataVer_() + '|' + d.division, kept = hrCacheGet_(key);
   let people, rs;
   if (kept) { people = kept.people; rs = kept.ranges; }
   else {
@@ -505,7 +509,11 @@ function home_(body, user) {
     rs = (ranges[d.division] || []).map(x => x.range);
     hrCachePut_(key, { people, ranges: rs }, 3600);
   }
-  return { circle: d.circle, division: d.division, own: ownAll_(d.circle, d.division), people, ranges: rs, lists: lists_() };
+  // places: the Posting places summary, for the "verify posting places" strip (Locations.gs)
+  let places = null; try { places = locSummary_(d.division); } catch (e) { /* the strip is left out */ }
+  // tasks: the division's task tracker (Tasks.gs), read fresh each time
+  let tasks = []; try { tasks = taskRows_(d.division); } catch (e) { /* the tracker shows nothing done */ }
+  return { circle: d.circle, division: d.division, own: ownAll_(d.circle, d.division), people, ranges: rs, lists: lists_(), places, tasks };
 }
 /** One person's details, from the cadre's own list (Explorer). body: circle, division, mod (off / fv / cdl), id. */
 function profile_(body, user) {
@@ -520,9 +528,11 @@ function profile_(body, user) {
 /**
  * One division's counts for one cadre, as every module reports them: total = done + mid + wait + todo.
  * done verified (FV: complete) · mid partly verified / ready to verify · wait awaiting the admin · todo not yet;
+ * early: not verified in this round but verified in an earlier one (Round.gs), taken out of mid / todo, so the five still add up;
  * appr: changes waiting for an admin · last: the latest save ("dd-mm-yyyy HH:mm").
  */
-function countRow_(circle, division, cadre) { return { circle, division, cadre, total: 0, done: 0, mid: 0, wait: 0, todo: 0, appr: 0, last: '' }; }
+// removed: officers removed from the cadre (a verified outcome), kept out of total and shown beside it
+function countRow_(circle, division, cadre) { return { circle, division, cadre, total: 0, done: 0, early: 0, mid: 0, wait: 0, todo: 0, appr: 0, removed: 0, last: '' }; }
 const whenKey_ = s => { const m = /^(\d{2})-(\d{2})-(\d{4})(?: (\d{2}):(\d{2}))?/.exec(s || ''); return m ? m[3] + m[2] + m[1] + (m[4] || '00') + (m[5] || '00') : ''; };
 const laterOf_ = (a, b) => whenKey_(b) > whenKey_(a) ? String(b).slice(0, 16) : a;
 /** Every division with each cadre's counts (countRow_), its active division users, and what waits for an admin. */
@@ -531,7 +541,7 @@ function overview_(body, user) {
   users.forEach(r => { if (r.status === ST.active && (r.level || 'Division') === 'Division') active[r.division] = (active[r.division] || 0) + 1; });
   const rows = divs_().map(d => ({ circle: d.circle, division: d.division, users: active[d.division] || 0, c: {} }));
   const at = {}; rows.forEach(r => at[r.division] = r);
-  const ckey = 'hr:counts|' + hrDataVer_();
+  const ckey = 'hr:counts3|' + hrDataVer_();
   let counts = hrCacheGet_(ckey);
   if (!counts) { counts = []; Object.keys(modules_()).forEach(m => modules_()[m].counts().forEach(x => counts.push([m, x]))); hrCachePut_(ckey, counts, 3600); }
   counts.forEach(([m, x]) => { const canon = canonOf_(m, x.circle, x.division), r = canon && at[canon.division]; if (r) r.c[x.cadre] = x; });

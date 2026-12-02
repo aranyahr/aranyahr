@@ -687,7 +687,14 @@ function people_(circle, division) {
   // officers removed from the cadre are not on the AranyaHR home page or in its counts (as UPMC2 leaves them out of its totals)
   return getDiv_(circle, division).officers.filter(o => !o.incoming && o.status !== 'removed').map(o => ({ cadre: o.cadre, id: o.id, name: o.data['Name'] || '',
     desig: o.data['Designation'] || '', range: o.data['Present Range / Office'] || '', place: o.data['Present Beat'] || '', status: o.status,
-    beat: o.data['Present Beat'] || '', spot: o.data['Camp / Checkpost (if any)'] || '' }));   // beat, spot: for the Explorer
+    beat: o.data['Present Beat'] || '', spot: o.data['Camp / Checkpost (if any)'] || '',   // beat, spot: for the Explorer
+    early: earlyOf_(o) }));
+}
+/** When the officer was verified in an earlier round, if not verified in this one (Round.gs); '' otherwise. */
+function earlyOf_(o) {
+  const d = o.data || {};
+  if (!String(d['Earlier verification'] || '').trim() || o.status === 'verified' || o.status === 'pending') return '';
+  return String(d['Earlier verified on'] || '').trim() || 'yes';
 }
 /** One officer, every filled column, for the Explorer's profile panel. */
 function profile_(circle, division, id) {
@@ -698,10 +705,12 @@ function profile_(circle, division, id) {
 function counts_() {
   const divs = allDivs_(), out = {};
   Object.keys(divs).forEach(k => divs[k].officers.forEach(o => {
-    if (o.incoming || o.status === 'removed') return;
+    if (o.incoming) return;
     const c = o.data['Circle'], d = o.data['Division'], key = c + '|' + d + '|' + o.cadre;
     const x = out[key] = out[key] || countRow_(c, d, o.cadre);
-    x.total++; x[{ verified: 'done', partial: 'mid', pending: 'wait' }[o.status] || 'todo']++;
+    if (o.status === 'removed') { x.removed++; return; }   // removed from the cadre: not in the total, counted apart
+    // not yet verified in this round but verified in an earlier one: "early" (partly verified this round stays "mid")
+    x.total++; x[o.status === 'unverified' && earlyOf_(o) ? 'early' : { verified: 'done', partial: 'mid', pending: 'wait' }[o.status] || 'todo']++;
     if (o.status === 'pending') x.appr++;
     x.last = laterOf_(x.last, o.data['Last Updated On']);
   }));

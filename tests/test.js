@@ -206,4 +206,22 @@ assert(/Sukna Rng\./.test(ok(T.post({ action: 'locations', token: adm, division:
   assert(!T.run("hrDefuse_({ password: '=secret' })").password.startsWith("'"), 'a password was changed');
   assert.strictEqual(T.run("hrDefuse_({ n: '-12' })").n, '-12'); assert.strictEqual(T.run("hrDefuse_({ n: '-x' })").n, "'-x");
 }
+// the task tracker (Tasks.gs): the division ticks its steps; "mailed" waits for an admin; other divisions and view-only accounts cannot tick
+{
+  let t = ok(T.post({ action: 'taskSet', token: ku, division: 'Darjeeling', cadre: 'FR', step: 'ver', done: true }));
+  assert.strictEqual(t.division, 'Kurseong', 'a division user ticks only their own division');
+  assert.strictEqual(t.tasks.find(x => x.cadre === 'FR' && x.step === 'ver').state, 'Done');
+  t = ok(T.post({ action: 'taskSet', token: ku, cadre: 'FR', step: 'mail', done: true }));
+  assert.strictEqual(t.tasks.find(x => x.step === 'mail').state, 'Sent', 'mailed waits for the admin');
+  bad(T.post({ action: 'taskApprove', token: ku, division: 'Kurseong', cadre: 'FR', approve: true }), /administrators/);
+  assert.strictEqual(ok(T.post({ action: 'taskPending', token: adm })).rows.length, 1);
+  t = ok(T.post({ action: 'taskApprove', token: adm, division: 'Kurseong', cadre: 'FR', approve: true }));
+  assert.strictEqual(t.tasks.find(x => x.step === 'mail').state, 'Approved');
+  bad(T.post({ action: 'taskSet', token: ku, cadre: 'FR', step: 'mail', done: false }), /approved/);
+  bad(T.post({ action: 'taskSet', token: ct, division: 'Kurseong', cadre: 'FR', step: 'dl', done: true }), /Only the division/);
+  bad(T.post({ action: 'taskSet', token: ku, cadre: 'XX', step: 'dl', done: true }), /Unknown task/);
+  t = ok(T.post({ action: 'taskSet', token: ku, cadre: 'FR', step: 'ver', done: false }));
+  assert(!t.tasks.some(x => x.step === 'ver'), 'unticked');
+  assert.strictEqual(ok(T.post({ action: 'home', token: ku })).tasks.length, 1, 'home carries the tasks');
+}
 console.log('All checks passed.');

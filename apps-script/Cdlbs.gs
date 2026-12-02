@@ -240,7 +240,7 @@ const inc_ = (o, k) => { o[k] = (o[k] || 0) + 1; };
 const SPLIT_ = ['CDLD', 'CDLA'];
 const splitOf_ = p => p.cadre !== 'CDL' ? null : p.mode === 'Through agency' ? 'CDLA' : 'CDLD';
 // the cached summary, made again if it was made before DL/CDL was split (no CDLD / CDLA in it)
-function metaNow_() { const m = gzGet_('meta'); return m && m.divisions.every(d => d.CDLD) ? m : buildAll_().m; }
+function metaNow_() { const m = gzGet_('meta'); return m && m.divisions.every(d => d.CDLD && d.CDLD.early != null) ? m : buildAll_().m; }
 function summary_(rows) {
   const o = { last: {}, duty: {}, blank: {}, pending: 0, x: {} };
   CADRES.concat(SPLIT_).forEach(c => { o[c] = count0_(); o.last[c] = ''; o.duty[c] = {}; o.blank[c] = 0; o.x[c] = x0_(); });
@@ -250,6 +250,8 @@ function summary_(rows) {
     if (p.state === 'add-pending' || p.state === 'remove-pending') o.pending++;
     keys.forEach(c => {
       const k = o[c]; k.all++; k[s]++; if (p.state === 'add-pending') k.added++;
+      // verified in an earlier round (Round.gs), not yet in this one: counted also as early, and whether it is ready or still to fill
+      if (p.prevVer && /^(ready|missing|problem)$/.test(s)) { k.early++; k[s === 'ready' ? 'eMid' : 'eTodo']++; }
       if (s !== 'remove') {
         if (p.duty) o.duty[c][p.duty] = (o.duty[c][p.duty] || 0) + 1; else o.blank[c]++;
         const x = o.x[c], y = /(\d{4})$/.exec(p.date || '');
@@ -328,7 +330,7 @@ function meta_(body, user) {
   }
   return out;
 }
-function count0_() { return { all: 0, missing: 0, ready: 0, problem: 0, confirmed: 0, remove: 0, added: 0, changed: 0, active: 0 }; }
+function count0_() { return { all: 0, missing: 0, ready: 0, problem: 0, confirmed: 0, remove: 0, added: 0, changed: 0, active: 0, early: 0, eMid: 0, eTodo: 0 }; }
 
 /** One division: both cadres and its certificates. */
 function load_(body) {
@@ -548,7 +550,8 @@ function log_() {
 function people_(circle, division) {
   return load_({ division }).rows.filter(p => p.state !== 'removed').map(p => ({ cadre: p.cadre === 'CDL' && p.mode === 'Through agency' ? 'CDLA' : p.cadre, id: p.id, name: p.name,
     desig: (CADRE_NAME[p.cadre] || '') + (p.cadre === 'CDL' && p.mode === 'Through agency' ? ' (Agency)' + (p.agency ? ': ' + p.agency : '') : ''), range: p.range === HQ ? 'Div HQ' : p.range, place: p.beat || p.placeName || '', status: status_(p),
-    beat: p.range === HQ ? '' : p.beat || '', spot: p.place === 'Beat' ? '' : p.placeName || '' }));   // beat, spot: for the Explorer
+    beat: p.range === HQ ? '' : p.beat || '', spot: p.place === 'Beat' ? '' : p.placeName || '',   // beat, spot: for the Explorer
+    early: p.prevVer && /^(ready|missing|problem)$/.test(status_(p)) ? String(p.prevOn || '').trim() || 'yes' : '' }));   // verified in an earlier round only
 }
 /** One worker, for the Explorer's profile panel. */
 function profile_(circle, division, id) {
@@ -559,7 +562,8 @@ function profile_(circle, division, id) {
 function counts_() {
   const m = metaNow_(), out = [];
   // done verified · mid ready to verify · wait removal waiting for the admin · todo missing details or a problem
-  const row = (d, c, k, src) => Object.assign(countRow_(d.circle, d.division, c), { total: k.all, done: k.confirmed, mid: k.ready, wait: k.remove, todo: k.missing + k.problem,
+  // early: verified in an earlier round only, taken out of mid / todo
+  const row = (d, c, k, src) => Object.assign(countRow_(d.circle, d.division, c), { total: k.all, done: k.confirmed, early: k.early || 0, mid: k.ready - (k.eMid || 0), wait: k.remove, todo: k.missing + k.problem - (k.eTodo || 0),
     appr: k.remove + k.added, last: (d.last && d.last[src]) || '' });
   m.divisions.forEach(d => CADRES.forEach(c => {
     // DL/CDL: the portal shows those engaged directly and those through an agency as two cadres

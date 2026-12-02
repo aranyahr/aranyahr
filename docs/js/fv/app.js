@@ -617,7 +617,10 @@
     const pend = cellChanged(r, 'ver'), miss = missingOf(r);
     if (r.ver) return `<div class="pn-ver on"><span class="vbadge">${icon.tick}</span><div class="grow"><b>${pend ? 'Will be verified when you save' : 'Verified'}</b><small>${pend ? '' : esc(verLine(r))}</small></div>
       ${canUnverify(r) ? `<button type="button" class="btn sm ghost" id="pnUnver">${pend ? 'Undo' : 'Remove verification'}</button>` : ''}</div>`;
-    return `<div class="pn-ver"><div class="grow"><b>Not verified</b><small>${miss.length ? 'Fill every detail first, then verify.' : 'Every detail is filled. Check them and verify.'}</small></div>
+    // verified in an earlier round (Round.gs): when, by whom, in yellow
+    const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], mm = /(\d{2})-(\d{2})-(\d{4})/.exec(r.verPrevOn || '');
+    const prev = r.verPrev ? `<span class="vtick earlier">${icon.tick}</span>Last verified ${mm ? MON[+mm[2] - 1] + ' ' + mm[3] : 'in an earlier round'}${r.verPrevBy ? ' by ' + esc(String(r.verPrevBy).split(' · ')[0]) : ''}. ` : '';
+    return `<div class="pn-ver${r.verPrev ? ' earlier' : ''}"><div class="grow"><b>${r.verPrev ? 'Not verified in this round' : 'Not verified'}</b><small>${prev}${miss.length ? 'Fill every detail first, then verify.' : 'Every detail is filled. Check them and verify.'}</small></div>
       <button type="button" class="btn sm verify" id="pnVer" ${miss.length ? 'disabled' : ''}>${icon.tick} Verify</button></div>`;
   }
   function pnState() {

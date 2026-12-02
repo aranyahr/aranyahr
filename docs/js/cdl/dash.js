@@ -37,7 +37,7 @@
   const cadres = () => f.cadre === 'both' ? SET.slice() : [f.cadre];
   const inScope = d => (!f.circle || d.circle === f.circle) && (!f.division || d.division === f.division);
   function counts(divs, cs = cadres()) {
-    const o = { all: 0, active: 0, confirmed: 0, ready: 0, missing: 0, problem: 0, remove: 0, added: 0 };
+    const o = { all: 0, active: 0, confirmed: 0, ready: 0, missing: 0, problem: 0, remove: 0, added: 0, early: 0 };   // early: verified in an earlier round only
     divs.forEach(d => cs.forEach(c => Object.keys(o).forEach(k => { o[k] += (d[c] && d[c][k]) || 0; })));
     return o;
   }
@@ -200,6 +200,7 @@
           ${cs.length > 1 ? split(cs.map(k => [NAME[k], by[k].active, COL[k]])) : `<span class="faint">${NAME[cs[0]]}</span>`}</div>
         <div class="dtiles">
           <div class="dtile"><span class="lab">Verified</span><span class="v">${fmt(c.confirmed)} <small>${pct(c.confirmed, c.active)}%</small></span><span class="meter"><i style="width:${pct(c.confirmed, c.active)}%"></i></span></div>
+          ${c.early ? `<div class="dtile early"><span class="lab">Verified earlier only</span><span class="v">${fmt(c.early)} <small>${pct(c.early, c.active)}%</small></span><span class="faint">verified in an earlier round · verify again</span></div>` : ''}
           <div class="dtile"><span class="lab">Ready to verify</span><span class="v">${fmt(c.ready)}</span><span class="faint">all filled, not yet verified</span></div>
           <div class="dtile"><span class="lab">Missing info</span><span class="v warn">${fmt(c.missing)}</span><span class="faint">${pct(c.missing, c.active)}% still to fill</span></div>
           <div class="dtile"><span class="lab">Problems</span><span class="v bad">${fmt(c.problem)}</span><span class="faint">possible double entries</span></div>

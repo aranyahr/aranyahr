@@ -64,7 +64,35 @@
     if (!e.target.closest('#hrTop .hr-menu') || e.target.closest('a')) { closeAll(); if (e.target.closest('#hrTop a')) top.classList.remove('open'); }
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeAll(); const t = document.getElementById('hrTop'); t && t.classList.remove('open'); } });
+  /* ---------------- Posting places: a reddish strip until the division has verified them ---------------- */
+  /** The strip for one division's Posting places summary p ({ranges, beats, places, check, confirmed}); '' when there is nothing to show. */
+  function placesStrip(p, u, division, base) {
+    if (!p || !(p.ranges + p.beats + p.places)) return '';
+    const href = (base || '') + 'index.html#/places' + (u.level === 'Division' && !u.isAdmin ? '' : '/' + encodeURIComponent(division)), mine = u.isAdmin || u.level === 'Division';
+    const what = `${p.ranges} range${p.ranges === 1 ? '' : 's'}, ${p.beats} beat${p.beats === 1 ? '' : 's'}, ${p.places} place${p.places === 1 ? '' : 's'}`;
+    if (p.confirmed && !p.check) return `<a class="hr-pstrip ok" href="${href}"><span class="ic" aria-hidden="true">✓</span><span class="tx"><b>Posting places confirmed</b> by ${esc(String(p.confirmed.by).split(' (')[0])} on ${esc(String(p.confirmed.on).slice(0, 10))} · ${what}</span><span class="go">Open ›</span></a>`;
+    const head = p.check ? `verify ${p.check} posting place${p.check === 1 ? '' : 's'}` : 'confirm the posting places';
+    return `<a class="hr-pstrip" href="${href}"><span class="ic" aria-hidden="true">!</span><span class="tx">${mine ? '<b>Action required:</b> ' + head : head.replace(/^./, c => c.toUpperCase())} · ${what}${p.check ? '' : ', none left to check'}</span><span class="go btn sm">${mine ? 'Verify places' : 'View places'} ›</span></a>`;
+  }
+  // division users: on every page (but the home page, which has its own, and the Posting places page itself), until verified
+  const PKEY = 'hr_places';
+  async function placesBar() {
+    const u = API.user, top = document.getElementById('hrTop'); if (!top) return;
+    let bar = document.getElementById('hrPlaces');
+    const here = page(), hash = location.hash || '#/';
+    const skip = !u || u.isAdmin || u.level !== 'Division' || (here === 'index' && (/^#\/places/.test(hash) || /^#\/?$/.test(hash) || /^#\/d\//.test(hash)));
+    if (here === 'index' && /^#\/places/.test(hash)) try { sessionStorage.removeItem(PKEY); } catch (e) {}   // they may change it there: ask again after
+    if (skip) { if (bar) bar.remove(); return; }
+    let p = null;
+    try { const c = JSON.parse(sessionStorage.getItem(PKEY) || 'null'); if (c && c.user === u.email && Date.now() - c.at < 5 * 60e3) p = c.p; } catch (e) {}
+    if (!p) { try { p = await API.call('placesStatus', {}); } catch (e) { return; } try { sessionStorage.setItem(PKEY, JSON.stringify({ user: u.email, at: Date.now(), p })); } catch (e) {} }
+    if (!p || (p.confirmed && !p.check)) { if (bar) bar.remove(); return; }   // done: no strip
+    if (!bar) { bar = document.createElement('div'); bar.id = 'hrPlaces'; bar.className = 'hr-pbar'; const sub = document.querySelector('.topbar.hr-sub'); (sub || top).after(bar); }
+    bar.innerHTML = placesStrip(p, u, p.division);
+  }
   window.addEventListener('hashchange', render);
-  window.HR_HEADER = { render };
+  window.addEventListener('hashchange', placesBar);
+  window.HR_HEADER = { render, placesStrip, placesBar };
   render();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', placesBar); else placesBar();
 })();

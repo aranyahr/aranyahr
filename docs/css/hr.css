@@ -725,3 +725,63 @@ button.ex-card:focus-visible { outline: 2px solid var(--ink); outline-offset: 1p
 .ld2-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #2f5233, #6aa06f); } .ld2-bar.now i { background: var(--c, #2f5233); }
 .ld2.fail { opacity: .55; }
 @media (prefers-reduced-motion: reduce) { .ld2 li.go .s { animation: none; } }
+/* dashboard: verified in an earlier round only (yellow), and the This round / Now or earlier switch */
+.dkpi.early b { color: #7a5b00; } .dkpi.early .kbar em { background: #f2c230; }
+.hd-early { color: #7a5b00; font-weight: 600; } small.hd-early { display: block; }
+.hd-once { display: inline-flex; align-items: center; gap: 2px; } .hd-once > .faint { font-size: 12.5px; margin-right: 6px; }
+.chip.early.on { background: #fff3c4; border-color: #f0d77a; color: #7a5b00; }
+.tick.earlier { color: #e0a800; }
+.pn-ver.earlier { background: #fffaf0; border-color: #f0d77a; } .pn-ver.earlier small .vtick { width: 15px; height: 15px; margin-right: 4px; vertical-align: -3px; }
+/* officers' dashboard: verified in an earlier round only */
+.stack .se { background: #f2c230; } .legend-s .le::before { background: #f2c230; }
+.exbar .hd-once { margin-left: auto; }
+.dtile.early { background: #fffaf0; border-color: #f0d77a; } .dtile.early .v { color: #7a5b00; }
+/* the Posting places strip: reddish until the division has verified them (division home, and every page for division users); green once confirmed */
+.hr-pstrip { display: flex; align-items: center; gap: 10px; margin: 4px 0 14px; padding: 8px 10px 8px 12px; border-radius: 10px; background: #fdebe6; border: 1px solid #f0a996; font-size: 14px; text-decoration: none; }
+a.hr-pstrip, a.hr-pstrip .tx { color: #7a2410; } a.hr-pstrip:hover { border-color: #d9603d; }
+.hr-pstrip .ic { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #d4542f; color: #fff; font-weight: 800; font-size: 12.5px; }
+.hr-pstrip .tx { flex: 1; min-width: 0; } .hr-pstrip .tx b { font-weight: 700; }
+a.hr-pstrip .go { flex: none; white-space: nowrap; background: #fff; color: #7a2410; border-color: #f0a996; }
+.hr-pstrip.ok { background: #eef7ef; border-color: #cfe3cb; } a.hr-pstrip.ok, a.hr-pstrip.ok .tx, a.hr-pstrip.ok .go { color: #2f5233; }
+.hr-pstrip.ok .ic { background: #2f9e44; } a.hr-pstrip.ok .go { background: none; border: 0; font-weight: 700; font-size: 13px; }
+.hr-pbar { max-width: var(--container, 1200px); margin: 14px auto 0; padding: 0 20px; } .hr-pbar .hr-pstrip { margin: 0; }
+@media (max-width: 600px) { .hr-pstrip { flex-wrap: wrap; } .hr-pstrip .go { margin-left: 30px; } .hr-pbar { padding: 0 12px; } }
+/* the division's task tracker, at the top of its page */
+.hr-tasks { margin: 0 0 16px; border: 1px solid var(--border); border-radius: 12px; background: #fff; overflow: hidden; }
+.tk-h { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px; cursor: pointer; font-size: 14px; }
+.tk-h:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.tk-n { color: var(--text-subtle); font-size: 13px; white-space: nowrap; }
+.tk-bar { flex: 1; max-width: 260px; height: 6px; border-radius: 3px; background: #ecebe8; overflow: hidden; } .tk-bar i { display: block; height: 100%; background: #2f9e44; }
+.tk-w { font-size: 12.5px; font-weight: 700; color: #7a5b00; background: #fff3c4; border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+.tk-tg { margin-left: auto; color: var(--text-subtle); }
+.tk-b { border-top: 1px solid var(--border); padding: 10px 14px 8px; }
+.tk-pl { display: flex; align-items: center; gap: 10px; padding: 7px 10px; margin-bottom: 8px; border-radius: 8px; background: #fdebe6; border: 1px solid #f0a996; color: #7a2410; text-decoration: none; font-size: 13.5px; flex-wrap: wrap; }
+.tk-pl i, .tk-c i { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-style: normal; font-weight: 800; font-size: 11.5px; flex: none; }
+.tk-pl i { background: #d4542f; color: #fff; } .tk-pl span { flex: 1; color: inherit; } .tk-pl em { font-style: normal; font-weight: 700; }
+.tk-pl.ok { background: #eef7ef; border-color: #cfe3cb; color: #2f5233; } .tk-pl.ok i { background: #2f9e44; }
+.tk-t { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tk-t th, .tk-t td { padding: 5px 6px; border-bottom: 1px solid #f0efec; text-align: left; vertical-align: middle; }
+.tk-t thead th { font-size: 11.5px; font-weight: 700; color: var(--text-subtle); white-space: nowrap; }
+.tk-t tbody th { font-weight: 400; white-space: nowrap; } .tk-t tbody th b { display: block; font-size: 13px; }
+.tk-t tbody th small { font-size: 11.5px; color: #b42318; } .tk-t tbody th small.ok { color: #1d6b31; }
+.tk-c { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 2px 10px 2px 6px; border-radius: 999px; border: 1px dashed #c9c7c1; background: #fff; font: inherit; font-size: 12.5px; color: var(--text-subtle); cursor: pointer; white-space: nowrap; }
+.tk-c i { border: 1.5px solid #c9c7c1; }
+.tk-c:hover:not(:disabled) { border-color: var(--ink); }
+.tk-c:disabled { cursor: default; }
+.tk-c.done { border: 1px solid #b7dcbf; background: #eef7ef; color: #1d6b31; } .tk-c.done i { background: #2f9e44; border-color: #2f9e44; color: #fff; }
+.tk-c.ok { font-weight: 700; }
+.tk-c.sent { border: 1px solid #f0d77a; background: #fff8dc; color: #7a5b00; cursor: default; } .tk-c.sent i { border-color: #e0a800; color: #7a5b00; }
+.tk-c.ret { border: 1px solid #f0a996; background: #fdebe6; color: #7a2410; } .tk-c.ret i { background: #d4542f; border-color: #d4542f; color: #fff; }
+.tk-ap { display: inline-flex; gap: 4px; margin-left: 6px; } .tk-ap .btn { min-height: 28px; padding: 0 10px; }
+.tk-undo { border: 0; background: none; color: var(--link); font: inherit; font-size: 12px; cursor: pointer; margin-left: 4px; }
+.tk-note { margin: 6px 0 0; font-size: 12px; color: var(--text-subtle); }
+.tk-list { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; font-size: 13px; }
+/* the staff list download: pick the cadres */
+.hr-dlh { display: flex; align-items: baseline; justify-content: space-between; font-size: 14px; } .hr-dlh span { font-size: 13px; color: var(--text-subtle); }
+.hr-dlh .linkish { border: 0; background: none; padding: 0; font: inherit; color: var(--link); cursor: pointer; }
+.hr-dlcads { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
+.hr-dlcad { display: flex; align-items: flex-start; gap: 10px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.hr-dlcad:has(input:checked) { border-color: #9fcfa9; background: #f3faf4; }
+.hr-dlcad input { margin-top: 3px; width: 16px; height: 16px; accent-color: #1d6b31; flex: none; }
+.hr-dlcad b { display: block; font-size: 13.5px; color: var(--ink); } .hr-dlcad small { font-size: 12px; color: var(--text-subtle); }
+.hr-dlnote { margin: 2px 0 0; font-size: 12.5px; } .hr-dl #dlGo { justify-self: start; }

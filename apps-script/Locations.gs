@@ -60,7 +60,19 @@ function locReadAll_() {
   divs_().forEach(d => { try { c.put('hr:loc|' + d.division, JSON.stringify(by[d.division] || []), 3600); } catch (e) { /* too big: read again next time */ } });
   return Object.assign(t, { by });
 }
-function locForget_(division) { CacheService.getScriptCache().removeAll(['hr:loc|' + division, 'hr:ranges']); }
+function locForget_(division) { CacheService.getScriptCache().removeAll(['hr:loc|' + division, 'hr:ranges', 'hr:locsum|' + division]); }
+// an entry the division is asked about ("To check" on the Posting places page; the same rule as toCheck in places.js)
+const LOC_CHECK_ = /please check|from the staff lists|not in the location mapping|officers' list|staff are posted here/i;
+/** For the division's home page: how many ranges, beats and places, how many to check, and whether the list is confirmed. */
+function locSummary_(division) {
+  if (!locHas_()) return null;
+  const c = CacheService.getScriptCache(), key = 'hr:locsum|' + division, hit = c.get(key);
+  if (hit) return JSON.parse(hit);
+  const rows = locRows_(division), n = lv => rows.filter(r => r.level === lv).length;
+  const o = { ranges: n('Range'), beats: n('Beat'), places: n('Place'), check: rows.filter(r => LOC_CHECK_.test(r.note || '')).length, confirmed: locConfirmed_(division) };
+  c.put(key, JSON.stringify(o), 3600);
+  return o;
+}
 
 /** The ranges of every division for matching people's ranges: [{range, keys}], from the Level "Range" rows. */
 function locRanges_() {
