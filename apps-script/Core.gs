@@ -8,7 +8,7 @@
  */
 
 const HR = { TZ: 'Asia/Kolkata', USERS: 'Users', DIVS: 'Divisions', RANGES: 'Ranges', SETTINGS: 'Settings', APP: 'AranyaHR' };
-const HR_SESSION_HOURS = 6, HR_MAX_FAILS = 5, HR_LOCK_MIN = 15, HR_CODE_MIN = 30;
+const HR_SESSION_HOURS = 6, HR_MAX_FAILS = 5, HR_LOCK_MIN = 15;
 const USER_COLS = [['email', 'Email'], ['level', 'Level'], ['circle', 'Circle'], ['division', 'Division'], ['name', 'Name'], ['desig', 'Designation'],
   ['phone', 'Mobile'], ['status', 'Status'], ['verified', 'Email verified'], ['password', 'Password'], ['on', 'Signed up on'], ['approvedBy', 'Approved by'],
   ['approvedOn', 'Approved on'], ['last', 'Last sign-in'], ['oldSalt', 'Old salt'], ['oldHash', 'Old hash']];
@@ -19,7 +19,7 @@ const ST = { active: 'Active', pending: 'Pending approval', disabled: 'Disabled'
 // the column of the Divisions tab that holds each module's own "Circle | Division"
 const MOD_COL = { off: 'In FR DFR FG', fv: 'In FV', cdl: 'In CDL+BS' };
 const DIV_HQ = 'Div HQ', NOT_MATCHED = 'Range not matched';
-const SETTINGS_DEFAULT = { 'Email code at sign-up': 'No' };
+const SETTINGS_DEFAULT = {};   // no settings are changed from the website now (the app sends no e-mail)
 
 function modules_() { return { off: Officers, fv: Volunteers, cdl: Cdlbs }; }
 function hrLocal_() {
@@ -48,26 +48,20 @@ function prefixedProps_(p) {
 
 /* ============================================================ HTTP */
 
-/** GET: a health check, or ?verify=<token> from the "verify your email" link. */
-function doGet(e) {
-  const t = e && e.parameter && e.parameter.verify;
-  if (!t) return hrJson_({ ok: true, app: 'AranyaHR API', time: hrNow_() });
-  let msg;
-  try { msg = 'Thank you. ' + verifyEmail_(t) + ' is verified.'; } catch (err) { msg = err.message; }
-  return HtmlService.createHtmlOutput('<div style="font:16px sans-serif;padding:40px;text-align:center"><b>AranyaHR</b><p>' + msg + '</p></div>');
-}
+/** GET: a health check. */
+function doGet() { return hrJson_({ ok: true, app: 'AranyaHR API', time: hrNow_() }); }
 
 function doPost(e) {
   try {
     const body = hrDefuse_(JSON.parse((e && e.postData && e.postData.contents) || '{}')), a = String(body.action || '');
     if (a === 'logout') { hrLogout_(body.token); return hrJson_({ ok: true, data: {} }); }
-    const open = { login: hrLogin_, lists: lists_, divisionUsers: divisionUsers_, signup: signup_, signupVerify: signupVerify_,
-      forgotStart: forgotStart_, forgotVerify: forgotVerify_ };
+    // the app sends no e-mail: no sign-up codes and no password-reset codes; an admin sets a forgotten password on the Users page
+    const open = { login: hrLogin_, lists: lists_, divisionUsers: divisionUsers_, signup: signup_ };
     if (open[a]) return hrJson_({ ok: true, data: open[a](body) });
     const user = hrAuth_(body.token);
     if (a.indexOf('.') > 0) return hrJson_({ ok: true, data: callModule_(a, body, user) });
     const core = { home: home_, overview: overview_, users: users_, userDecide: userDecide_, userStatus: userStatus_, userPassword: userPassword_,
-      sendVerify: sendVerify_, settings: settings_, setSetting: setSetting_, ranges: ranges_, rangeAlias: rangeAlias_, userCreate: userCreate_, userRole: userRole_,
+      settings: settings_, setSetting: setSetting_, ranges: ranges_, rangeAlias: rangeAlias_, userCreate: userCreate_, userRole: userRole_,
       locations: locations_, locSave: locSave_, explore: explore_, profile: profile_, beats: beats_,
       // the division's Posting places summary, for the strip every page shows until the list is verified
       tasks: (b, u) => { const d = scopeDiv_(b, u); return d ? { division: d.division, tasks: taskRows_(d.division) } : null; },   // Tasks.gs
@@ -170,7 +164,6 @@ function hrSha_(s) {
 }
 /** CDL+BS's password hash (500 rounds), only to let users moved from CDL+BS sign in once with their old password. */
 function oldHash_(salt, pw) { let h = hrSha_(salt + pw); for (let i = 1; i < 500; i++) h = hrSha_(salt + h); return h; }
-function hrMail_(to, subject, text) { MailApp.sendEmail({ to, subject, body: text, name: HR.APP }); }
 function hrLock_(fn) { const l = LockService.getScriptLock(); l.waitLock(25000); try { return fn(); } finally { l.releaseLock(); } }
 function readTabRows_(name, cols) {
   const sh = hrTab_(name), v = sh.getDataRange().getValues(), head = (v[0] || []).map(h => String(h).trim()), rows = [];
@@ -191,7 +184,6 @@ function settingsAll_() {
   c.put('hr:settings', JSON.stringify(o), 600);
   return o;
 }
-const emailCodeOn_ = () => /^yes$/i.test(settingsAll_()['Email code at sign-up']);
 function settings_() { return { settings: settingsAll_() }; }
 function setSetting_(body) {
   const key = String(body.key || ''), value = String(body.value || '');
@@ -234,7 +226,7 @@ function canonOf_(m, circle, division) {
 function lists_() {
   const circles = [], by = {};
   divs_().forEach(d => { if (!by[d.circle]) { by[d.circle] = { circle: d.circle, divisions: [] }; circles.push(by[d.circle]); } by[d.circle].divisions.push(d.division); });
-  return { circles, levels: LEVELS, emailCode: emailCodeOn_() };
+  return { circles, levels: LEVELS };
 }
 
 /* ============================================================ ranges
@@ -279,7 +271,7 @@ function hrLogin_(body) {
   const u = hrEmail_(body.username), pw = String(body.password || '');
   if (!u || !pw) throw new Error('Enter your email and password.');
   const failKey = 'hr:fail|' + u, fails = Number(cache.get(failKey) || 0);
-  if (fails >= HR_MAX_FAILS) throw new Error('Too many wrong attempts. Try again after ' + HR_LOCK_MIN + ' minutes, or reset your password.');
+  if (fails >= HR_MAX_FAILS) throw new Error('Too many wrong attempts. Try again after ' + HR_LOCK_MIN + ' minutes, or ask the admin to set a new password.');
   const wrong = () => { cache.put(failKey, String(fails + 1), HR_LOCK_MIN * 60); return new Error('Wrong email or password.'); };
   let user;
   const acc = hrLocal_().accounts[u];
@@ -323,7 +315,7 @@ function hrAuth_(token) {
   return user;
 }
 
-/* ============================================================ sign-up and password reset */
+/* ============================================================ sign-up and passwords (set by the admin) */
 
 /** How many users a division already has (for the "second user" note on the sign-up form). */
 function divisionUsers_(body) {
@@ -348,19 +340,11 @@ function cleanSignup_(body) {
   if (u.desig.length < 2) throw new Error('Write your designation.');
   if (!/^[6-9]\d{9}$/.test(u.phone)) throw new Error('Write a 10-digit mobile number.');
   if (u.password.length < 8) throw new Error('The password must have at least 8 characters.');
-  if (hrLocal_().accounts[u.email] || readUsers_().rows.some(r => r.email === u.email)) throw new Error('This email already has an account. Sign in, or use "Forgot password".');
+  if (hrLocal_().accounts[u.email] || readUsers_().rows.some(r => r.email === u.email)) throw new Error('This email already has an account. Sign in, or ask the admin to set a new password.');
   return u;
 }
-/** Sign-up. With "Email code at sign-up" on, a code is emailed first (signupVerify finishes it); otherwise the account is made at once. */
-function signup_(body) {
-  const u = cleanSignup_(body);
-  if (!emailCodeOn_()) return createUser_(u, false);
-  const code = String(Math.floor(100000 + Math.random() * 900000));
-  CacheService.getScriptCache().put('hr:su|' + u.email, JSON.stringify({ code, user: u }), HR_CODE_MIN * 60);
-  hrMail_(u.email, HR.APP + ': your sign-up code', 'Your sign-up code is ' + code + '.\nIt is valid for ' + HR_CODE_MIN + ' minutes.\n\nIf you did not sign up, ignore this email.');
-  return { sent: true };
-}
-function signupVerify_(body) { const o = takeCode_('hr:su|' + hrEmail_(body.email), body.code); return createUser_(o.user, true); }
+/** Sign-up: the account is made at once and waits for the admin's approval. */
+function signup_(body) { return createUser_(cleanSignup_(body), false); }
 /** The superadmin makes an account for someone, a user or an admin: it works at once (it is approved by the superadmin). */
 function userCreate_(body, user) {
   const admin = body.level === ADMIN, u = cleanSignup_(Object.assign({}, body, admin ? { level: 'State' } : {}));
@@ -394,36 +378,6 @@ function createUser_(u, verified, extra) {
     ? 'You are the second user for ' + u.division + '. Your account is made, but please contact the admin to approve it.'
     : 'Your account is made. It will work after the admin approves it.' };
 }
-function takeCode_(key, code) {
-  const cache = CacheService.getScriptCache(), s = cache.get(key);
-  if (!s) throw new Error('The code has expired. Please ask for a new one.');
-  const o = JSON.parse(s);
-  if (String(code || '').trim() !== o.code) {
-    o.tries = (o.tries || 0) + 1;
-    if (o.tries >= 5) cache.remove(key); else cache.put(key, JSON.stringify(o), HR_CODE_MIN * 60);
-    throw new Error(o.tries >= 5 ? 'Too many wrong codes. Please ask for a new one.' : 'That code is not right. Please check the email.');
-  }
-  cache.remove(key);
-  return o;
-}
-function forgotStart_(body) {
-  const email = hrEmail_(body.email);
-  if (!HR_EMAIL_OK.test(email)) throw new Error('Write the email you signed up with.');
-  if (readUsers_().rows.some(x => x.email === email && x.status === ST.active)) {
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    CacheService.getScriptCache().put('hr:rs|' + email, JSON.stringify({ code }), HR_CODE_MIN * 60);
-    hrMail_(email, HR.APP + ': password reset code', 'Your password reset code is ' + code + '.\nIt is valid for ' + HR_CODE_MIN + ' minutes.\n\nIf you did not ask for this, ignore this email; your password stays the same.');
-  }
-  return { sent: true };
-}
-function forgotVerify_(body) {
-  const email = hrEmail_(body.email), pw = String(body.password || '');
-  if (pw.length < 8) throw new Error('The password must have at least 8 characters.');
-  takeCode_('hr:rs|' + email, body.code);
-  setPassword_(email, pw, { verified: 'Yes' });   // the code reached their inbox
-  CacheService.getScriptCache().remove('hr:fail|' + email);
-  return { done: true };
-}
 function setPassword_(email, pw, extra) {
   hrLock_(() => {
     const t = readUsers_(), r = t.rows.find(x => x.email === email);
@@ -443,11 +397,10 @@ function users_() {
 function withUser_(email, fn) {
   return hrLock_(() => { const t = readUsers_(), r = t.rows.find(x => x.email === hrEmail_(email)); if (!r) throw new Error('No account with this email.'); return fn(t, r); });
 }
-/** Approve or reject a pending account; the user is told by email (if that fails, the decision still stands). */
+/** Approve or reject a pending account (the admin tells the person; the app sends no e-mail). */
 function userDecide_(body, user) {
   const ok = !!body.approve;
   const r = withUser_(body.email, (t, r) => { guardAdminRow_(r, user); setCells_(t, r, { status: ok ? ST.active : ST.rejected, approvedBy: user.name, approvedOn: hrNow_() }); return r; });
-  try { if (ok) hrMail_(r.email, HR.APP + ': your account is approved', 'Your AranyaHR account (' + (r.division || r.circle || 'State') + ') is approved. You can sign in now.'); } catch (e) {}
   return users_();
 }
 function userStatus_(body, user) {
@@ -462,24 +415,8 @@ function userPassword_(body, user) {
   if (pw.length < 8) throw new Error('The password must have at least 8 characters.');
   withUser_(body.email, (t, r) => guardAdminRow_(r, user));
   setPassword_(hrEmail_(body.email), pw);
+  CacheService.getScriptCache().remove('hr:fail|' + hrEmail_(body.email));   // a locked-out user can sign in with the new password at once
   return users_();
-}
-/** Emails a link that marks the address as verified (valid 7 days). */
-function sendVerify_(body) {
-  const email = hrEmail_(body.email);
-  withUser_(email, () => 0);
-  const token = Utilities.getUuid().replace(/-/g, '');
-  PropertiesService.getScriptProperties().setProperty('hr:ev|' + token, JSON.stringify({ email, until: Date.now() + 7 * 864e5 }));
-  hrMail_(email, HR.APP + ': please verify your email', 'Please open this link to verify your email for AranyaHR:\n' + ScriptApp.getService().getUrl() + '?verify=' + token + '\n\nIf you do not use AranyaHR, ignore this email.');
-  return { sent: true };
-}
-function verifyEmail_(token) {
-  const props = PropertiesService.getScriptProperties(), s = props.getProperty('hr:ev|' + token);
-  const o = s && JSON.parse(s);
-  if (!o || o.until < Date.now()) throw new Error('This link has expired. Please ask the admin for a new one.');
-  withUser_(o.email, (t, r) => setCells_(t, r, { verified: 'Yes' }));
-  props.deleteProperty('hr:ev|' + token);
-  return o.email;
 }
 
 /* ============================================================ home, overview, ranges */
@@ -587,7 +524,6 @@ function hrSetup() {
     const sh = blank ? first.setName(name) : ss.insertSheet(name);
     sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setWrap(true);
     sh.setFrozenRows(1);
-    if (name === HR.SETTINGS) sh.getRange(2, 1, 1, 2).setValues([['Email code at sign-up', 'No']]);
   });
   Object.keys(modules_()).forEach(m => { modules_()[m].setup(); Logger.log(m + ': ready'); });
   locTabs_();

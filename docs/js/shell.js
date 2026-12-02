@@ -1,7 +1,8 @@
 // AranyaHR — sign-in, sign-up, the division home (all cadres, by range) and the admin pages.
 // Each cadre's own work (verify, edit, approve) is done on its own page: officers.html, fv.html, cdl.html.
 (function () {
-  const API = window.HR_API, CFG = API.config, HELP = CFG.HELP, ADMIN = CFG.ADMIN;
+  const API = window.HR_API, CFG = API.config, HELP = CFG.HELP, ADMIN = CFG.ADMIN, MORE = CFG.HELP_MORE || [];
+  const moreHelp = () => MORE.map(m => ` · <b>${esc(m.name)}</b> · <a href="tel:${m.tel}">${esc(m.phone)}</a>`).join('');
   const $ = (s, el = document) => el.querySelector(s);
   const app = $('#app');
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -47,13 +48,13 @@
     catch (e) { toast(e.message || 'Something went wrong.', true); if (e.auth) { go('#/'); route(); } throw e; }
   }
   const helpStrip = () => `<div class="help-strip"><span class="hq" aria-hidden="true">?</span>
-    <span>Need help? Contact <b>${esc(HELP.name)}</b>, ${esc(HELP.office)} · <a href="tel:${HELP.tel}">${esc(HELP.phone)}</a></span></div>`;
+    <span>Need help? Contact <b>${esc(HELP.name)}</b>, ${esc(HELP.office)} · <a href="tel:${HELP.tel}">${esc(HELP.phone)}</a>${moreHelp()}</span></div>`;
 
   /* ---------------- header ---------------- */
   // the header (header.js) shows who is signed in, the menus and Sign out
   const renderWho = () => window.HR_HEADER && window.HR_HEADER.render();
 
-  /* ---------------- sign in, sign up, forgot password ---------------- */
+  /* ---------------- sign in, sign up, forgot password (the admin sets a new one; the app sends no e-mail) ---------------- */
   const A = { email: '', msg: '', lists: null, form: {}, pw: '' };
   const card = (title, sub, body) => `<section class="signin"><div class="card hr-auth"><img class="emb" src="assets/emblem.svg" alt="National Emblem of India">
     <h1>${title}</h1>${sub ? `<p class="muted">${sub}</p>` : ''}${A.msg ? `<div class="notice info">${esc(A.msg)}</div>` : ''}${body}${helpStrip()}</div></section>`;
@@ -97,7 +98,7 @@
       ${field('name', 'Your name', 'text', `autocomplete="name" value="${esc(ff.name || '')}"`)}
       <div class="hr-two">${field('desig', 'Designation', 'text', `value="${esc(ff.desig || '')}" placeholder="e.g. Head Clerk"`)}${field('phone', 'Mobile number', 'tel', `inputmode="numeric" autocomplete="tel" value="${esc(ff.phone || '')}"`)}</div>
       <div class="hr-two">${field('password', 'Password <span class="faint">(8+ characters)</span>', 'password', 'autocomplete="new-password"')}${field('password2', 'Password again', 'password', 'autocomplete="new-password"')}</div>
-      <button class="btn primary" type="submit">${L.emailCode ? 'Send me a code' : 'Create my account'}</button>${formErr}</form>
+      <button class="btn primary" type="submit">Create my account</button>${formErr}</form>
       <p class="hr-alt">Already have an account? <a href="#/">Sign in</a></p>`);
     const f = $('#f'), keep = () => { ['circle', 'division', 'email', 'name', 'desig', 'phone'].forEach(k => { if (f[k]) ff[k] = f[k].value; }); };
     f.querySelectorAll('[data-level]').forEach(b => b.onclick = () => { keep(); ff.level = b.dataset.level; renderSignup(); });
@@ -125,38 +126,16 @@
   function signedUp(r, email) {
     A.email = email;
     if (r.token) { A.form = {}; toast('Welcome! Your account is ready.'); start(); return; }
-    if (r.sent) { renderCode(); return; }
     A.form = {};
     app.innerHTML = card('Waiting for approval', esc(r.message), `<p>Admin: <b>${esc(ADMIN.name)}</b>, <a href="mailto:${esc(ADMIN.email)}">${esc(ADMIN.email)}</a></p>
       <p class="hr-alt"><a href="#/">Back to sign in</a></p>`);
   }
-  function renderCode() {
-    app.innerHTML = card('Check your email', `We sent a 6-digit code to <b>${esc(A.email)}</b>. It may be in the spam folder.`, `<form class="form" id="f">
-      ${field('code', 'Code', 'text', 'inputmode="numeric" autocomplete="one-time-code" maxlength="6" required')}
-      <button class="btn primary" type="submit">Create my account</button>${formErr}</form><p class="hr-alt"><a href="#/signup">Change the details</a></p>`);
-    $('#f').onsubmit = e => { e.preventDefault(); submitting(e.target, 'Please wait…', async () => signedUp(await API.open('signupVerify', { email: A.email, code: e.target.code.value }), A.email)); };
+  function renderForgot() {
+    app.innerHTML = card('Forgot password', 'The PMC cell sets a new password for you. Call with the e-mail address you signed up with and your division.',
+      `<ul class="hr-call">${[{ name: HELP.name + ', PMC Cell, ' + HELP.office, phone: HELP.phone, tel: HELP.tel }].concat(MORE).map(m => `<li><b>${esc(m.name)}</b><a href="tel:${m.tel}">${esc(m.phone)}</a></li>`).join('')}</ul>
+      <p class="hr-alt"><a href="#/">Back to sign in</a></p>`);
   }
-  function renderForgot(step) {
-    if (step !== 'reset') {
-      app.innerHTML = card('Forgot password', 'We will email you a code to set a new password.', `<form class="form" id="f">
-        ${field('email', 'Email you signed up with', 'email', `autocomplete="email" required value="${esc(A.email)}"`)}
-        <button class="btn primary" type="submit">Send me a code</button>${formErr}</form><p class="hr-alt"><a href="#/">Back to sign in</a></p>`);
-      $('#f').onsubmit = e => { e.preventDefault(); A.email = e.target.email.value.trim(); submitting(e.target, 'Please wait…', async () => { await API.open('forgotStart', { email: A.email }); renderForgot('reset'); }); };
-      return;
-    }
-    app.innerHTML = card('Set a new password', `If <b>${esc(A.email)}</b> has an account, a code is on its way. It may be in the spam folder.`, `<form class="form" id="f">
-      ${field('code', 'Code', 'text', 'inputmode="numeric" autocomplete="one-time-code" maxlength="6" required')}
-      <div class="hr-two">${field('password', 'New password <span class="faint">(8+ characters)</span>', 'password', 'autocomplete="new-password"')}${field('password2', 'New password again', 'password', 'autocomplete="new-password"')}</div>
-      <button class="btn primary" type="submit">Set the new password</button>${formErr}</form><p class="hr-alt"><a href="#/forgot">Send a new code</a></p>`);
-    $('#f').onsubmit = e => {
-      e.preventDefault(); const f = e.target;
-      submitting(f, 'Please wait…', async () => {
-        if (f.password.value !== f.password2.value) throw new Error('The two passwords are not the same.');
-        await API.open('forgotVerify', { email: A.email, code: f.code.value, password: f.password.value });
-        A.msg = 'Your password has been changed. Please sign in.'; go('#/'); route();
-      });
-    };
-  }
+
 
   /* ---------------- home: one division, every cadre, by range ---------------- */
   const H = { data: null, range: 'all', cadre: 'all', q: '' };
@@ -349,15 +328,14 @@
       <div class="toolbar"><div class="chips">${chip('Pending approval', 'Waiting')}${chip('Active', 'Active')}${chip('Disabled', 'Disabled')}${chip('Rejected', 'Rejected')}${chip('', 'Everyone')}</div>
         <select id="ul" class="hr-select"><option value="">All levels</option>${['Division', 'Circle', 'State', 'Admin'].map(l => `<option ${U.level === l ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="uq" type="search" placeholder="Search name, email, division" value="${esc(U.q)}"></label></div>
-      <div class="tablecard"><div class="tscroll"><table class="hr-table"><thead><tr><th>Name</th><th>For</th><th>Email · Mobile</th><th>Status</th><th>Email verified</th><th>Password</th><th></th></tr></thead><tbody>
+      <div class="tablecard"><div class="tscroll"><table class="hr-table"><thead><tr><th>Name</th><th>For</th><th>Email · Mobile</th><th>Status</th><th>Password</th><th></th></tr></thead><tbody>
         ${list.length ? list.map(r => `<tr><td><b>${esc(r.name)}</b><div class="faint">${esc(r.desig)} · signed up ${esc(r.on)}</div></td><td>${where(r)}</td>
           <td>${esc(r.email)}<div class="faint">${esc(r.phone)}</div></td><td>${pill(r.status)}${r.approvedBy ? `<div class="faint">${esc(r.approvedBy)}, ${esc(r.approvedOn)}</div>` : ''}</td>
-          <td>${r.verified === 'Yes' ? '<span class="pill verified">Yes</span>' : `<span class="pill unverified">No</span> <button class="btn sm ghost" data-a="verify" data-e="${esc(r.email)}">Send email</button>`}</td>
           <td>${!mine(r) ? '<span class="faint">—</span>' : r.password ? (U.show[r.email] ? `<code>${esc(r.password)}</code>` : `<button class="btn sm ghost" data-a="show" data-e="${esc(r.email)}">Show</button>`) : '<span class="faint">set at next sign-in</span>'}</td>
           <td><div class="hr-acts">${!mine(r) ? '<span class="faint">managed by the superadmin</span>' : `${r.status === 'Pending approval' ? `<button class="btn sm good" data-a="approve" data-e="${esc(r.email)}">Approve</button><button class="btn sm" data-a="reject" data-e="${esc(r.email)}">Reject</button>`
             : r.status === 'Active' ? `<button class="btn sm" data-a="disable" data-e="${esc(r.email)}">Disable</button>` : `<button class="btn sm" data-a="enable" data-e="${esc(r.email)}">Enable</button>`}
             <button class="btn sm ghost" data-a="pass" data-e="${esc(r.email)}">Set password</button>
-            ${sup && r.status === 'Active' ? (r.level === 'Admin' ? `<button class="btn sm ghost" data-a="unadmin" data-e="${esc(r.email)}">Remove admin</button>` : `<button class="btn sm ghost" data-a="admin" data-e="${esc(r.email)}">Make admin</button>`) : ''}`}</div></td></tr>`).join('') : '<tr><td colspan="7" class="faint" style="padding:22px">No one here.</td></tr>'}
+            ${sup && r.status === 'Active' ? (r.level === 'Admin' ? `<button class="btn sm ghost" data-a="unadmin" data-e="${esc(r.email)}">Remove admin</button>` : `<button class="btn sm ghost" data-a="admin" data-e="${esc(r.email)}">Make admin</button>`) : ''}`}</div></td></tr>`).join('') : '<tr><td colspan="6" class="faint" style="padding:22px">No one here.</td></tr>'}
       </tbody></table></div></div>
       <div class="tablecard" style="margin-top:18px;padding:14px 16px"><b>Superadmin</b> <span class="faint">(in Config.local.gs in Apps Script; makes users and admins here)</span>
         <div class="faint" style="margin-top:6px">${U.data.accounts.map(a => `${esc(a.username)} · ${esc(a.name)} · last sign-in ${esc(a.last || 'not yet')}`).join('<br>')}</div></div>`;
@@ -377,7 +355,7 @@
       <div class="dhead"><div><h2>Create a user</h2><div class="sub">The account works at once. Tell them their email and password.</div></div><button class="x" aria-label="Close">×</button></div>
       <div class="dbody"><form class="form" id="nf" novalidate style="margin-top:0">
         <label>Account for<div class="seg hr-seg">${['Division', 'Circle', 'State', 'Admin'].map(l => `<button type="button" data-level="${l}" class="${l === ff.level ? 'on' : ''}">${l}</button>`).join('')}</div></label>
-        ${ff.level === 'Admin' ? '<div class="notice info" style="margin:0">An admin sees every division and cadre, approves changes and new accounts, and manages users, ranges and settings. Only you can create admins.</div>' : ''}
+        ${ff.level === 'Admin' ? '<div class="notice info" style="margin:0">An admin sees every division and cadre, approves changes and new accounts, and manages users and ranges. Only you can create admins.</div>' : ''}
         ${ff.level === 'State' || ff.level === 'Admin' ? '' : `<label>Circle<select name="circle"><option value="">— Choose —</option>${circles.map(c => `<option ${c.circle === ff.circle ? 'selected' : ''}>${esc(c.circle)}</option>`).join('')}</select></label>`}
         ${ff.level === 'Division' ? `<label>Division<select name="division" ${circle ? '' : 'disabled'}><option value="">— Choose —</option>${circle ? circle.divisions.map(d => `<option ${d === ff.division ? 'selected' : ''}>${esc(d)}</option>`).join('') : ''}</select></label>` : ''}
         <label>Email <span class="faint">(they sign in with it)</span><input name="email" type="email" value="${esc(ff.email || '')}"></label>
@@ -401,7 +379,7 @@
   }
   async function userAct(a, email, btn) {
     if (a === 'show') { U.show[email] = 1; renderUsers(); return; }
-    let body = { email }, action = { approve: 'userDecide', reject: 'userDecide', disable: 'userStatus', enable: 'userStatus', pass: 'userPassword', verify: 'sendVerify', admin: 'userRole', unadmin: 'userRole' }[a];
+    let body = { email }, action = { approve: 'userDecide', reject: 'userDecide', disable: 'userStatus', enable: 'userStatus', pass: 'userPassword', admin: 'userRole', unadmin: 'userRole' }[a];
     if (a === 'admin' || a === 'unadmin') { body.admin = a === 'admin'; if (!confirm((a === 'admin' ? 'Make ' + email + ' an admin? They will see every division, approve changes and manage users.' : 'Remove admin from ' + email + '? They go back to their own account.') + ' They will be signed out.')) return; }
     if (a === 'approve' || a === 'reject') body.approve = a === 'approve';
     if (a === 'disable' || a === 'enable') body.active = a === 'enable';
@@ -413,7 +391,7 @@
       const r = await API.call(action, body);
       if (r && r.rows) U.data = r;
       if (left(seq)) return;
-      toast({ approve: 'Approved. They have been told by email.', reject: 'Rejected', disable: 'Disabled; they are signed out', enable: 'Enabled', pass: 'Password set', verify: 'Verification email sent', admin: 'Now an admin', unadmin: 'No longer an admin' }[a]);
+      toast({ approve: 'Approved. Tell them they can sign in now.', reject: 'Rejected', disable: 'Disabled; they are signed out', enable: 'Enabled', pass: 'Password set', admin: 'Now an admin', unadmin: 'No longer an admin' }[a]);
       renderUsers();
     } catch (e) { toast(e.message, true); btn.disabled = false; }
   }
@@ -451,21 +429,6 @@
     });
   }
 
-  /* ---------------- admin: settings ---------------- */
-  async function renderSettings() {
-    app.innerHTML = loader('Reading the settings…');
-    const seq = now(), s = (await guard(() => API.call('settings'))).settings, on = /^yes$/i.test(s['Email code at sign-up']);
-    if (left(seq)) return;
-    app.innerHTML = `<div class="head"><div><h1 class="page-title">Settings.</h1></div></div>
-      <div class="tablecard" style="padding:18px 20px"><b>Email code at sign-up</b>
-        <p class="faint" style="margin:4px 0 12px">On: a 6-digit code is emailed and must be entered before the account is made. Off: the account is made at once; you can send anyone a verification email from the Users page.</p>
-        <div class="seg hr-seg"><button data-v="Yes" class="${on ? 'on' : ''}">On</button><button data-v="No" class="${on ? '' : 'on'}">Off</button></div></div>`;
-    app.querySelectorAll('[data-v]').forEach(b => b.onclick = async () => {
-      const seq = now();
-      try { await API.call('setSetting', { key: 'Email code at sign-up', value: b.dataset.v }); toast('Saved'); if (!left(seq)) renderSettings(); } catch (e) { toast(e.message, true); }
-    });
-  }
-
   /* ---------------- router ---------------- */
   function start() { renderWho(); if (!location.hash || location.hash === '#/' || location.hash === '#/signup') { history.replaceState(null, '', '#/'); } route(); }
   async function route() {
@@ -483,7 +446,6 @@
       else if (u.isAdmin && parts[0] === 'approvals') await renderApprovals();
       else if (u.isAdmin && parts[0] === 'users') await renderUsers(true);
       else if (u.isAdmin && parts[0] === 'ranges') await renderRanges(parts[1]);
-      else if (u.isAdmin && parts[0] === 'settings') await renderSettings();
       else if (parts[0] === 'explore') await window.HR_EXPLORE.render(app, parts.slice(1));
       else if (parts[0] === 'places') await window.HR_PLACES.render(app, parts[1] || '');
       else await renderHome('');

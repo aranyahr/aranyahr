@@ -40,7 +40,7 @@ bad(T.post({ action: 'login', username: 'grv', password: 'nope' }), /Wrong/);
 const ov0 = ok(T.post({ action: 'overview', token: adm })); assert.strictEqual(ov0.pendingUsers, 4);
 const us = ok(T.post({ action: 'users', token: adm })); assert(us.rows.find(r => r.email === 'two@x.in').password === 'password12');
 ok(T.post({ action: 'userDecide', token: adm, email: 'ccf@x.in', approve: true }));
-assert(T.mail.some(m => m.to === 'ccf@x.in' && /approved/.test(m.subject)));
+assert.strictEqual(T.mail.length, 0, 'the app sends no e-mail');
 const ccf = ok(T.post({ action: 'login', username: 'ccf@x.in', password: 'password12' })).token;
 ok(T.post({ action: 'userDecide', token: adm, email: 'dj@x.in', approve: true }));
 const djTok = ok(T.post({ action: 'login', username: 'dj@x.in', password: 'password12' })).token;
@@ -108,16 +108,14 @@ ok(T.post({ action: 'off.submit', token: ku, cadre: 'DFR', id: 'D1', changes: [{
 const rg = ok(T.post({ action: 'ranges', token: adm, division: 'Kurseong' })); console.log('Ranges Kurseong:', JSON.stringify(rg));
 ok(T.post({ action: 'rangeAlias', token: adm, division: 'Kurseong', range: 'Bagdogra', value: 'Bagdogra R' }));
 
-// settings: email code at sign-up; admin's verify link
-ok(T.post({ action: 'setSetting', token: adm, key: 'Email code at sign-up', value: 'Yes' }));
-assert(ok(T.post({ action: 'lists' })).emailCode);
-assert(ok(T.post(Object.assign({ action: 'signup', email: 'jal@x.in', level: 'Division', circle: 'Northern', division: 'Jalpaiguri' }, base))).sent);
-const code = /code is (\d{6})/.exec(T.mail[T.mail.length - 1].body)[1];
-assert(ok(T.post({ action: 'signupVerify', email: 'jal@x.in', code })).pending);
-ok(T.post({ action: 'sendVerify', token: adm, email: 'dj@x.in' }));
-const tok = /verify=(\w+)/.exec(T.mail[T.mail.length - 1].body)[1];
-assert(/is verified/.test(T.ctx.doGet({ parameter: { verify: tok } })));
-assert.strictEqual(ok(T.post({ action: 'users', token: adm })).rows.find(r => r.email === 'dj@x.in').verified, 'Yes');
+// no e-mail: no codes, no verify links; the admin sets a forgotten password, which also lifts a lock-out
+bad(T.post({ action: 'forgotStart', email: 'dj@x.in' }), /sign in|Unknown/i);
+bad(T.post({ action: 'sendVerify', token: adm, email: 'dj@x.in' }), /Unknown action/);
+assert(!ok(T.post({ action: 'lists' })).emailCode);
+for (let i = 0; i < 5; i++) T.post({ action: 'login', username: 'dj@x.in', password: 'wrong-pass' });
+bad(T.post({ action: 'login', username: 'dj@x.in', password: 'password12' }), /Too many wrong attempts.*admin/);
+ok(T.post({ action: 'userPassword', token: adm, email: 'dj@x.in', password: 'newpass123' }));
+assert(ok(T.post({ action: 'login', username: 'dj@x.in', password: 'newpass123' })).token, 'signs in with the password the admin set');
 ok(T.post({ action: 'userStatus', token: adm, email: 'dj@x.in', active: false }));
 bad(T.post({ action: 'home', token: djTok }), /disabled/);
 // superadmin: only grv creates users, and they work at once
@@ -224,4 +222,5 @@ assert(/Sukna Rng\./.test(ok(T.post({ action: 'locations', token: adm, division:
   assert(!t.tasks.some(x => x.step === 'ver'), 'unticked');
   assert.strictEqual(ok(T.post({ action: 'home', token: ku })).tasks.length, 1, 'home carries the tasks');
 }
+assert.strictEqual(T.mail.length, 0, 'the app sends no e-mail');
 console.log('All checks passed.');

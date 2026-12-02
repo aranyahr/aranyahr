@@ -1,6 +1,6 @@
 # AranyaHR
 
-One web app for the staff of the Directorate of Forests, West Bengal: **FR, DR/Fr, FG/HFG, Forest Volunteers, DL/CDL, Ban Sahayak, Aranya Sathi and DEO**. A user signs in for their division, circle or the state. The home page shows everyone in the division in every cadre, and can be filtered by range. Admins get an overview of every division, approvals for each cadre, users, ranges and settings.
+One web app for the staff of the Directorate of Forests, West Bengal: **FR, DR/Fr, FG/HFG, Forest Volunteers, DL/CDL, Ban Sahayak, Aranya Sathi and DEO**. A user signs in for their division, circle or the state. The home page shows everyone in the division in every cadre, and can be filtered by range. Admins get an overview of every division, approvals for each cadre, users and ranges.
 
 AranyaHR is built from the three earlier apps. Their code is reused with small changes, and their screens, sheet tabs and columns stay the same:
 
@@ -14,7 +14,7 @@ AranyaHR is built from the three earlier apps. Their code is reused with small c
 
 ```
 GitHub Pages (docs/)                 ──►  "AranyaHR API" (one Apps Script project)   ──►  Google Drive folder "AranyaHR"
- index.html   sign-in · home · admin       Core.gs  sign-in, users, divisions, ranges        AranyaHR · Users      Users · Divisions · Ranges · Settings
+ index.html   sign-in · home · admin       Core.gs  sign-in, users, divisions, ranges        AranyaHR · Users      Users · Divisions · Ranges · Settings · Tasks
  officers.html  UPMC2's screens            Officers.gs    (UPMC2's code)                     AranyaHR · FR DFR FG  FR · DFR · FG-HFG · Change Log · Lists
  fv.html        FV's screens               Volunteers.gs  (FV's code)                        AranyaHR · FV         Volunteers · Change Log · Lists
  cdl.html       CDL+BS's screens           Cdlbs.gs       (CDL+BS's code, + AS and DEO)      AranyaHR · CDL+BS     DL-CDL · Ban Sahayak · Change Log · Certificates · Lists
@@ -29,12 +29,12 @@ GitHub Pages (docs/)                 ──►  "AranyaHR API" (one Apps Script 
 | Circle | every division of the circle | nothing | after the admin approves |
 | State | everything | nothing | after the admin approves |
 | **Superadmin** `grv` (`Config.local.gs`) | everything | everything; the only one who creates users and admins, and changes admins' accounts | always |
-| **Admin** (made by the superadmin on the Users page) | everything | everything: approvals, users (not admins), ranges, settings | as soon as it is made |
+| **Admin** (made by the superadmin on the Users page) | everything | everything: approvals, users (not admins), ranges | as soon as it is made |
 
-- **Sign-up** is on the AranyaHR page. Every new account waits on the admin's **Users** page until it is approved; the person is emailed when it is. When a division already has a user, the form tells the new person that they will be the second user and must ask the admin to approve the account.
+- **Sign-up** is on the AranyaHR page. Every new account waits on the admin's **Users** page until it is approved; the admin tells the person (the app sends no e-mail). When a division already has a user, the form tells the new person that they will be the second user and must ask the admin to approve the account.
 - **Passwords are kept as plain text**, as decided: in the Password column of the Users tab, and admins' in `Config.local.gs`. Keep the **AranyaHR · Users** sheet shared with nobody, and hide and protect its Users tab. The website shows a password only to an admin, on the Users page.
 - **Users moved from CDL+BS** keep their old password. CDL+BS kept only a hash, so the hash is checked once at their next sign-in; the typed password is saved then and the hash is removed.
-- **Email verification is optional.** Settings → "Email code at sign-up" (off by default) asks for a 6-digit code before the account is made. On the Users page, **Send email** mails anyone a link that marks their address as verified. "Forgot password" always sends a code.
+- **The app sends no e-mail.** No sign-up codes, approval mails or password-reset codes. A user who forgets the password asks the admin, who sets a new one on the Users page (**Set password**); that also lifts a lock-out after wrong attempts.
 - The server enforces all of this. A division user's request is always for their own division, whatever the website sends.
 
 ## Header
@@ -45,7 +45,7 @@ Every page has the same AranyaHR header:
   - **Division wise**: state, circle and division;
   - **Cadre wise ›** FR · DR/Fr · FG/HFG, DL / CDL and Ban Sahayak, Forest Volunteers, Aranya Sathi and DEO, or all cadres at a glance.
 - **Approvals** and **Users** (admins).
-- The user menu, with Ranges, Settings and Sign out.
+- The user menu, with Ranges and Sign out.
 
 Division users get **Lists ▾** with their own division's four cadre pages instead of Dashboard. On a cadre's page, that cadre's own bar sits just below as a sub-header, with its name and its own links (dashboard, reports, approvals, change log, help). On phones the header folds into a ☰ menu.
 
@@ -116,7 +116,7 @@ The sheets are already made, in Drive → **AranyaHR** (owned by aranyahr.pmc@gm
 1. Go to https://script.google.com, signed in as aranyahr.pmc@gmail.com. Click **New project** and rename it `AranyaHR API`. Move it into the AranyaHR folder in Drive (optional).
 2. Add the script files and paste in the contents of `apps-script/`: `Core.gs` (replace the default `Code.gs` with it), `Locations.gs`, `Officers.gs`, `Volunteers.gs`, `Cdlbs.gs`, `Refresh.gs`, and the private `Config.local.gs` from this computer (`Config.example.gs` is the blank template).
 3. In **Project Settings (⚙)**, tick **Show "appsscript.json" manifest file in editor**, then replace it with `apps-script/appsscript.json`.
-4. Select **hrSetup** and click **Run**. Allow the permissions (Sheets, sending email, the timer). For "Google hasn't verified this app", click **Advanced → Go to AranyaHR API (unsafe)**; it is your own script. The log shows each sheet, the number of divisions and users, and sets up the 10-minute `warm` timer.
+4. Select **hrSetup** and click **Run**. Allow the permissions (Sheets, Drive read-only, the timer). For "Google hasn't verified this app", click **Advanced → Go to AranyaHR API (unsafe)**; it is your own script. The log shows each sheet, the number of divisions and users, and sets up the 10-minute `warm` timer.
 5. Check the **Divisions** and **Ranges** tabs of AranyaHR · Users (see above).
 6. **Deploy → New deployment → ⚙ → Web app**: Execute as **Me**, Who has access **Anyone**. Copy the URL that ends in `/exec`.
 

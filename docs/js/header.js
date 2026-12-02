@@ -21,7 +21,7 @@
     const on = (cond) => cond ? ' on' : '';
     const dashOn = here === 'index' ? /^#\/dash/.test(hash) : here !== 'index';
     const items = u ? [
-      `<a class="hr-link${on(here === 'index' && !/^#\/(dash|approvals|users|ranges|settings|places|explore)/.test(hash))}" href="index.html#/">Home</a>`,
+      `<a class="hr-link${on(here === 'index' && !/^#\/(dash|approvals|users|ranges|places|explore)/.test(hash))}" href="index.html#/">Home</a>`,
       `<a class="hr-link${on(here === 'index' && /^#\/explore/.test(hash))}" href="index.html#/explore">Explorer</a>`,
       viewer ? `<a class="hr-link${on(here === 'index' && /^#\/places/.test(hash))}" href="index.html#/places">Posting places</a>` : '',
       viewer ? `<div class="hr-dd"><button class="hr-link${on(dashOn)}" data-hr-dd aria-haspopup="true" aria-expanded="false">Dashboard <span aria-hidden="true">▾</span></button>
@@ -48,7 +48,7 @@
       ${u ? `<div class="hr-dd hr-user"><button class="hr-me" data-hr-dd aria-haspopup="true" aria-expanded="false"><span class="hr-av">${esc(String(u.name || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase())}</span><span class="hr-hide-sm">${esc(u.name)}</span> <span aria-hidden="true">▾</span></button>
         <div class="hr-menu hr-right" role="menu"><div class="hr-who"><b>${esc(u.name)}</b><span>${esc(where)} · ${esc(u.email || u.username)}</span></div>
           <a role="menuitem" href="index.html#/places">Posting places</a>
-          ${u.isAdmin ? '<a role="menuitem" href="index.html#/ranges">Ranges</a><a role="menuitem" href="index.html#/settings">Settings</a>' : ''}
+          ${u.isAdmin ? '<a role="menuitem" href="index.html#/ranges">Ranges</a>' : ''}
           <button role="menuitem" data-hr-out>Sign out</button></div></div>` : ''}
     </div>`;
   }
