@@ -5,12 +5,17 @@
   const CADRES = [['FR', 'Forest Rangers'], ['DFR', 'Deputy Rangers / Foresters'], ['FG', 'Forest Guards & HFG']];
   const BANDS = [[0, 2, 'Under 2'], [2, 3, '2–3'], [3, 5, '3–5'], [5, 8, '5–8'], [8, 99, '8+']];
   const BASIS = { posting: 'Range / beat', division: 'Division', circle: 'Circle' };
-  const VER = { verified: 'All verified', corrected: 'All verified (corrected)', partial: 'Posting verified only', pending: 'Awaiting approval', unverified: 'Not verified', removed: 'Removed from cadre' };
-  const isFull = v => v === 'verified' || v === 'corrected';
+  // early: not verified in this round, but verified in an earlier one (Round.gs); yellow. "Now or earlier" (D.once) counts it as verified.
+  const VER = { verified: 'All verified', corrected: 'All verified (corrected)', partial: 'Posting verified only', pending: 'Awaiting approval', early: 'Verified earlier only', unverified: 'Not verified', removed: 'Removed from cadre' };
+  const isFull = v => v === 'verified' || v === 'corrected' || (v === 'early' && D.once);
+  const slot = v => isFull(v) ? 'v' : v === 'partial' ? 'h' : v === 'pending' ? 'p' : v === 'early' ? 'e' : 'u';   // the parts of the bars
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const monthOf = s => { const m = /(\d{2})-(\d{2})-(\d{4})/.exec(s || ''); return m ? MON[+m[2] - 1] + ' ' + m[3] : ''; };
+  const anyEarly = () => ((D.data[D.cadre] || {}).officers || []).some(o => o.x.ver === 'early');
   const HOME = { yes: 'Yes', no: 'No', unknown: 'Not known' };
   const MATCH = ['Matched', 'Matched (name differs)', 'Posting list shows other division', 'Not present in posting list', 'Not in Gradation List'];
   const EMPTY = { q: '', circle: '', division: '', ver: '', home: '', basis: 'posting', band: '', min: '', match: '', desig: '', retire: '', missing: '', svc: '' };
-  const D = { excl: true, cadre: 'FR', data: {}, loading: {}, f: Object.assign({}, EMPTY), limit: 3, sort: { k: 'circle', dir: 1 }, shown: 100, by: 'circle', dsort: 'low' };
+  const D = { excl: true, once: false, cadre: 'FR', data: {}, loading: {}, f: Object.assign({}, EMPTY), limit: 3, sort: { k: 'circle', dir: 1 }, shown: 100, by: 'circle', dsort: 'low' };
 
   /* ---------------- data ---------------- */
   const yrs = s => { const d = FL.toDate(s); return d ? Math.max(0, (Date.now() - d) / (365.25 * 864e5)) : null; };
@@ -20,7 +25,7 @@
     o.x = {
       posting: yrs(d[postF]), division: yrs(d['Division Date']), circle: yrs(d['Circle Date']),
       home: h && r ? (h === r ? 'yes' : 'no') : 'unknown',
-      ver: o.status === 'verified' ? (d.Verification === 'Corrected' ? 'corrected' : 'verified') : o.status,
+      ver: o.status === 'verified' ? (d.Verification === 'Corrected' ? 'corrected' : 'verified') : o.status === 'unverified' && String(d['Earlier verification'] || '').trim() ? 'early' : o.status,
       retire: (() => { const t = FL.toDate(d['Date of Retirement']); return t ? (t - Date.now()) / (365.25 * 864e5) : null; })(),
       svc: FL.service(d).v, gone: FL.service(d).kind === 'gone' || o.status === 'removed',
       name: FL.cleanName(d.Name), search: [d.Name, o.id, d['Present Range / Office'], d['Present Beat'], d.Remarks, d['Posting List Remarks'], d.Division].join(' ').toLowerCase(),
@@ -118,7 +123,7 @@
   function drawTabs() {
     const el = $('#ctabs'); if (!el) return;
     el.innerHTML = CADRES.map(([c, label]) => {
-      const d = D.data[c], list = d ? d.officers.filter(o => !FL.outOfCadre(o) && (!D.excl || !o.x.gone)) : [], tot = d ? list.length : null, v = list.filter(o => o.x.ver === 'verified' || o.x.ver === 'corrected').length, p = pct(v, tot);
+      const d = D.data[c], list = d ? d.officers.filter(o => !FL.outOfCadre(o) && (!D.excl || !o.x.gone)) : [], tot = d ? list.length : null, v = list.filter(o => isFull(o.x.ver)).length, p = pct(v, tot);
       return `<button class="ctab${c === D.cadre ? ' on' : ''}" data-c="${c}">
         <span class="ring sm" style="--p:${p}"><i>${d ? p + '%' : '…'}</i></span>
         <span><b>${label}</b><small>${d ? `${n(tot)} officers · ${n(v)} verified` : 'loading…'}</small></span></button>`;
@@ -140,7 +145,8 @@
     const opt = (v, l, cur) => `<option value="${A().esc(v)}"${v === cur ? ' selected' : ''}>${A().esc(l)}</option>`;
     $('#dbody').innerHTML = `
       <div class="exbar"><button class="tc-switch${D.excl ? ' on' : ''}" id="exSwitch" role="switch" aria-checked="${D.excl}"><span class="knob" aria-hidden="true"></span>Exclude officers no longer in the division</button>
-        <span class="faint" id="exNote"></span></div>
+        <span class="faint" id="exNote"></span>
+        ${anyEarly() ? `<div class="seg hd-once" id="onceSeg" title="Officers verified in an earlier round, not yet in this one, show in yellow"><span class="faint">Verified</span><button data-once="" class="${D.once ? '' : 'on'}">This round</button><button data-once="1" class="${D.once ? 'on' : ''}">Now or earlier</button></div>` : ''}</div>
       <section class="kpis dk" id="kpis"></section>
       <section class="charts" id="charts"></section>
       <section class="fbar" id="fbar">
@@ -183,6 +189,7 @@
     mm.querySelectorAll('input').forEach(i => i.onchange = () => setF({ svc: [...mm.querySelectorAll('input:checked')].map(x => x.value).join('|') }));
     $('#fsvcClear').onclick = () => setF({ svc: '' });
     $('#fsvcDone').onclick = shut;
+    document.querySelectorAll('#onceSeg [data-once]').forEach(b => b.onclick = () => { D.once = !!b.dataset.once; document.querySelectorAll('#onceSeg [data-once]').forEach(x => x.classList.toggle('on', x === b)); drawTabs(); drawDynamic(); });
     $('#exSwitch').onclick = () => { D.excl = !D.excl; const b = $('#exSwitch'); b.classList.toggle('on', D.excl); b.setAttribute('aria-checked', String(D.excl)); saveUrl(); drawTabs(); syncControls(); drawDynamic(); };
     drawDynamic();
   }
@@ -200,7 +207,7 @@
       $('#fsvcMenu').querySelectorAll('input').forEach(i => i.checked = picked.includes(i.value));
     }
     const hidden = everyone().filter(o => !serving(o)).length, en = $('#exNote');
-    const rm = (D.data[D.cadre] || { officers: [] }).officers.filter(FL.outOfCadre).length, rmTxt = rm ? ` · ${n(rm)} removed from the cadre, never counted` : '';
+    const rm = (D.data[D.cadre] || { officers: [] }).officers.filter(FL.outOfCadre).length, rmTxt = rm ? ` · ${n(rm)} removed from the cadre (verified earlier), not counted` : '';
     if (en) en.textContent = (D.excl ? (hidden ? `${n(hidden)} deceased / retired / promoted hidden` : 'No deceased, retired or promoted officers in this cadre') : `Showing everyone, including ${n(everyone().filter(o => o.x.gone).length)} not serving`) + rmTxt;
   }
 
@@ -209,17 +216,18 @@
 
   function kpis() {
     const v = view(), tot = all().length;
-    const c = { verified: 0, partial: 0, pending: 0, unverified: 0 }, home = { yes: 0 }; let over = 0, nip = 0;
-    v.forEach(o => { c[o.x.ver === 'corrected' ? 'verified' : o.x.ver]++; if (o.x.home === 'yes') home.yes++; if (o.x.posting != null && o.x.posting >= D.limit) over++;
+    const c = { verified: 0, partial: 0, pending: 0, early: 0, unverified: 0 }, home = { yes: 0 }; let over = 0, nip = 0;
+    v.forEach(o => { c[isFull(o.x.ver) ? 'verified' : o.x.ver]++; if (o.x.home === 'yes') home.yes++; if (o.x.posting != null && o.x.posting >= D.limit) over++;
       if (o.data['Posting List Match'] === 'Not present in posting list') nip++; });
     const card = (k, label, val, sub, cls, active) => `<button class="kpi dkpi ${cls}${active ? ' on' : ''}" data-k="${k}">
       <span>${label}</span><b>${n(val)}</b><small>${sub}</small><i class="kbar"><em style="width:${pct(val, v.length || 1)}%"></em></i></button>`;
     $('#kpis').innerHTML = [
       card('all', 'Officers in view', v.length, v.length === tot ? 'whole cadre' : `of ${n(tot)} in cadre`, 'ink', false),
-      card('verified', 'All details verified', c.verified, pct(c.verified, v.length) + '% of view', 'good', D.f.ver === 'anyverified'),
+      card('verified', D.once ? 'Verified, now or earlier' : anyEarly() ? 'Verified this round' : 'All details verified', c.verified, pct(c.verified, v.length) + '% of view', 'good', D.f.ver === 'anyverified'),
       card('partial', 'Posting verified only', c.partial, pct(c.partial, v.length) + '% of view', 'blue', D.f.ver === 'partial'),
       card('pending', 'Awaiting approval', c.pending, pct(c.pending, v.length) + '% of view', 'violet', D.f.ver === 'pending'),
-      card('unverified', 'Not verified', c.unverified, pct(c.unverified, v.length) + '% of view', 'muted', D.f.ver === 'unverified'),
+      ...(!D.once && anyEarly() ? [card('early', 'Verified earlier only', c.early, pct(c.early, v.length) + '% of view · verify again', 'early', D.f.ver === 'early')] : []),
+      card('unverified', anyEarly() ? 'Never verified' : 'Not verified', c.unverified, pct(c.unverified, v.length) + '% of view', 'muted', D.f.ver === 'unverified'),
       card('home', 'Posted in home district', home.yes, pct(home.yes, v.length) + '% of view', 'hot', D.f.home === 'yes'),
       card('over', `Over ${D.limit} yrs in range/beat`, over, pct(over, v.length) + '% of view', 'warn', D.f.basis === 'posting' && String(D.f.min) === String(D.limit)),
       card('nip', 'Not in posting list', nip, pct(nip, v.length) + '% of view', 'warn2', D.f.match === 'Not present in posting list'),
@@ -228,7 +236,7 @@
       const k = b.dataset.k, f = D.f;
       if (k === 'all') setF(Object.assign({}, EMPTY));
       if (k === 'verified') setF({ ver: f.ver === 'anyverified' ? '' : 'anyverified' });
-      if (k === 'pending' || k === 'unverified' || k === 'partial') setF({ ver: f.ver === k ? '' : k });
+      if (k === 'pending' || k === 'unverified' || k === 'partial' || k === 'early') setF({ ver: f.ver === k ? '' : k });
       if (k === 'home') setF({ home: f.home === 'yes' ? '' : 'yes' });
       if (k === 'over') { const onNow = f.basis === 'posting' && String(f.min) === String(D.limit); setF({ basis: 'posting', min: onNow ? '' : String(D.limit), band: '' }); }
       if (k === 'nip') setF({ match: f.match === 'Not present in posting list' ? '' : 'Not present in posting list' });
@@ -238,25 +246,25 @@
   function charts() {
     const esc = A().esc;
     // 1. verification by circle
-    const byC = {}; view('circle').forEach(o => { const c = byC[o.data.Circle] = byC[o.data.Circle] || { v: 0, h: 0, p: 0, u: 0, t: 0 }; c.t++; c[o.x.ver === 'pending' ? 'p' : o.x.ver === 'unverified' ? 'u' : o.x.ver === 'partial' ? 'h' : 'v']++; });
+    const byC = {}; view('circle').forEach(o => { const c = byC[o.data.Circle] = byC[o.data.Circle] || { v: 0, h: 0, p: 0, e: 0, u: 0, t: 0 }; c.t++; c[slot(o.x.ver)]++; });
     const order = (A().S.meta.circles || []).map(c => c.circle);
     const cRows = Object.entries(byC).sort((a, b) => (order.indexOf(a[0]) + 1 || 99) - (order.indexOf(b[0]) + 1 || 99));
     const maxT = Math.max(1, ...cRows.map(r => r[1].t));
-    const circleChart = cRows.map(([c, x]) => `<button class="hrow${D.f.circle === c ? ' on' : ''}" data-circle="${esc(c)}" title="${esc(c)}: ${x.v} all verified, ${x.h} posting verified, ${x.p} awaiting, ${x.u} not verified">
+    const circleChart = cRows.map(([c, x]) => `<button class="hrow${D.f.circle === c ? ' on' : ''}" data-circle="${esc(c)}" title="${esc(c)}: ${x.v} all verified, ${x.h} posting verified, ${x.p} awaiting, ${x.e ? x.e + ' verified earlier only, ' : ''}${x.u} not verified">
       <span class="hl">${esc(c)}</span><span class="hb"><span class="stack" style="width:${Math.max(4, x.t * 100 / maxT)}%">
-        <i class="sv" style="flex:${x.v}"></i><i class="sh" style="flex:${x.h}"></i><i class="sp" style="flex:${x.p}"></i><i class="su" style="flex:${x.u}"></i></span></span>
+        <i class="sv" style="flex:${x.v}"></i><i class="sh" style="flex:${x.h}"></i><i class="sp" style="flex:${x.p}"></i><i class="se" style="flex:${x.e}"></i><i class="su" style="flex:${x.u}"></i></span></span>
       <span class="hn num">${pct(x.v, x.t)}%<small> · ${x.t}</small></span></button>`).join('') || '<p class="faint">No officers.</p>';
     // 1b. the same, division-wise (keeps the circle filter, so a chosen circle shows only its divisions)
     let divChart = '';
     if (D.by === 'division') {
-      const byDv = {}; view('division').forEach(o => { const k = o.data.Circle + '|' + o.data.Division, x = byDv[k] = byDv[k] || { c: o.data.Circle, d: o.data.Division, v: 0, h: 0, p: 0, u: 0, t: 0 }; x.t++; x[o.x.ver === 'pending' ? 'p' : o.x.ver === 'unverified' ? 'u' : o.x.ver === 'partial' ? 'h' : 'v']++; });
+      const byDv = {}; view('division').forEach(o => { const k = o.data.Circle + '|' + o.data.Division, x = byDv[k] = byDv[k] || { c: o.data.Circle, d: o.data.Division, v: 0, h: 0, p: 0, e: 0, u: 0, t: 0 }; x.t++; x[slot(o.x.ver)]++; });
       const dRows = Object.values(byDv).sort(D.dsort === 'size' ? (a, b) => b.t - a.t || a.d.localeCompare(b.d)
         : D.dsort === 'az' ? (a, b) => a.d.localeCompare(b.d) || a.c.localeCompare(b.c)
         : (a, b) => a.v / a.t - b.v / b.t || b.t - a.t);
       const maxD = Math.max(1, ...dRows.map(x => x.t));
-      divChart = `<div class="dvlist">${dRows.map(x => `<button class="hrow dv${D.f.division === x.d && D.f.circle === x.c ? ' on' : ''}" data-dc="${esc(x.c)}" data-dd="${esc(x.d)}" title="${esc(x.d)}, ${esc(x.c)}: ${x.v} all verified, ${x.h} posting verified, ${x.p} awaiting, ${x.u} not verified">
+      divChart = `<div class="dvlist">${dRows.map(x => `<button class="hrow dv${D.f.division === x.d && D.f.circle === x.c ? ' on' : ''}" data-dc="${esc(x.c)}" data-dd="${esc(x.d)}" title="${esc(x.d)}, ${esc(x.c)}: ${x.v} all verified, ${x.h} posting verified, ${x.p} awaiting, ${x.e ? x.e + ' verified earlier only, ' : ''}${x.u} not verified">
         <span class="hl"><b>${esc(x.d)}</b><small>${esc(x.c)}</small></span><span class="hb"><span class="stack" style="width:${Math.max(4, x.t * 100 / maxD)}%">
-          <i class="sv" style="flex:${x.v}"></i><i class="sh" style="flex:${x.h}"></i><i class="sp" style="flex:${x.p}"></i><i class="su" style="flex:${x.u}"></i></span></span>
+          <i class="sv" style="flex:${x.v}"></i><i class="sh" style="flex:${x.h}"></i><i class="sp" style="flex:${x.p}"></i><i class="se" style="flex:${x.e}"></i><i class="su" style="flex:${x.u}"></i></span></span>
         <span class="hn num">${pct(x.v, x.t)}%<small> · ${x.t}</small></span></button>`).join('') || '<p class="faint">No officers.</p>'}</div>
         <p class="faint dvcount">${dRows.length} division${dRows.length === 1 ? '' : 's'}${D.f.circle ? ' in ' + esc(D.f.circle) : ''}</p>`;
     }
@@ -276,14 +284,14 @@
         <text x="60" y="57" text-anchor="middle" class="dbig">${pct(hc.yes, vh.length)}%</text><text x="60" y="73" text-anchor="middle" class="dsm">in home district</text></svg>
       <div class="dleg">${[['yes', '#c4320a'], ['no', '#2f9e44'], ['unknown', '#d6d4cf']].map(([k, col]) => `<button class="lg${D.f.home === k ? ' on' : ''}" data-home="${k}"><i style="background:${col}"></i>${HOME[k]}<b class="num">${n(hc[k])}</b></button>`).join('')}</div></div>`;
     // 4. divisions needing attention
-    const byD = {}; view('division').forEach(o => { const k = o.data.Circle + '|' + o.data.Division, x = byD[k] = byD[k] || { c: o.data.Circle, d: o.data.Division, u: 0, h: 0, t: 0 }; x.t++; if (o.x.ver === 'unverified') x.u++; if (o.x.home === 'yes') x.h++; });
+    const byD = {}; view('division').forEach(o => { const k = o.data.Circle + '|' + o.data.Division, x = byD[k] = byD[k] || { c: o.data.Circle, d: o.data.Division, u: 0, h: 0, t: 0 }; x.t++; if (o.x.ver === 'unverified' || (o.x.ver === 'early' && !D.once)) x.u++; if (o.x.home === 'yes') x.h++; });
     const top = Object.values(byD).sort((a, b) => (b.u + b.h * 2) - (a.u + a.h * 2)).filter(x => x.u || x.h).slice(0, 8), maxA = Math.max(1, ...top.map(x => x.t));
     const attention = top.map(x => `<button class="arow${D.f.division === x.d ? ' on' : ''}" data-c="${esc(x.c)}" data-d="${esc(x.d)}">
         <span class="al"><b>${esc(x.d)}</b><small>${esc(x.c)}</small></span>
         <span class="ab"><i class="au" style="width:${x.u * 100 / maxA}%"></i><i class="ah" style="width:${x.h * 100 / maxA}%"></i></span>
         <span class="an num">${x.u} <small>not verified</small> · ${x.h} <small>home</small></span></button>`).join('') || '<p class="faint">Nothing needs attention in this view.</p>';
     $('#charts').innerHTML = `
-      <div class="chart"><div class="chart-h"><h3>Verification by ${D.by}</h3>${byToggle}</div><div class="legend-s"><span class="lv">All verified</span><span class="lh2">Posting only</span><span class="lp">Awaiting</span><span class="lu">Not verified</span></div>${dSortSel}${D.by === 'division' ? divChart : circleChart}</div>
+      <div class="chart"><div class="chart-h"><h3>Verification by ${D.by}</h3>${byToggle}</div><div class="legend-s"><span class="lv">All verified</span><span class="lh2">Posting only</span><span class="lp">Awaiting</span>${!D.once && anyEarly() ? '<span class="le">Verified earlier only</span>' : ''}<span class="lu">Not verified</span></div>${dSortSel}${D.by === 'division' ? divChart : circleChart}</div>
       <div class="chart"><h3>Tenure</h3>${tenureChart}</div>
       <div class="chart"><h3>Posted in home district</h3>${donut}</div>
       <div class="chart"><h3>Divisions needing attention</h3><div class="legend-s"><span class="lu2">Not verified</span><span class="lh">Home district</span></div>${attention}</div>`;
@@ -328,7 +336,7 @@
     ['range', 'Range / beat', o => (o.data['Present Range / Office'] || '') + (o.data['Present Beat'] || '')],
     ['rdist', 'Range district', o => o.data['District in which Range lies'] || ''], ['hdist', 'Home district', o => o.data['Home District'] || ''],
     ['posting', 'Yrs range / beat', o => o.x.posting], ['division', 'Yrs division', o => o.x.division], ['circleY', 'Yrs circle', o => o.x.circle],
-    ['ver', 'Verification', o => ({ verified: 1, corrected: 2, partial: 3, pending: 4, unverified: 5, removed: 6 })[o.x.ver]], ['match', 'Posting list', o => o.data['Posting List Match'] || ''],
+    ['ver', 'Verification', o => ({ verified: 1, corrected: 2, partial: 3, pending: 4, early: 5, unverified: 6, removed: 7 })[o.x.ver]], ['match', 'Posting list', o => o.data['Posting List Match'] || ''],
   ];
   function sorted(list) {
     const c = COLS.find(x => x[0] === D.sort.k) || COLS[2], dir = D.sort.dir;
@@ -347,14 +355,14 @@
     $('#tbl').innerHTML = `<div class="tscroll"><table class="dtable"><thead><tr>${th}</tr></thead><tbody>${rows.map(o => {
       const d = o.data, x = o.x, k = o.cadre + '|' + o.id, same = x.home === 'yes';
       return `<tr data-k="${esc(k)}" tabindex="0">
-        <td><div class="tn">${esc(x.name)}${isFull(x.ver) ? A().TICK : x.ver === 'partial' ? A().TICK_P : ''}</div><div class="faint num">${esc(o.id)}</div>${x.svc !== 'Working' ? `<span class="pill svc-${FL.service(d).kind}">${esc(FL.service(d).short)}</span>` : ''}</td>
+        <td><div class="tn">${esc(x.name)}${x.ver === 'early' ? A().TICK.replace('class="tick"', 'class="tick earlier"') : isFull(x.ver) ? A().TICK : x.ver === 'partial' ? A().TICK_P : ''}</div><div class="faint num">${esc(o.id)}</div>${x.svc !== 'Working' ? `<span class="pill svc-${FL.service(d).kind}">${esc(FL.service(d).short)}</span>` : ''}</td>
         <td><span class="tag">${esc(d.Designation || o.cadre)}</span></td>
         <td>${esc(d.Circle)}<div class="faint">${esc(d.Division)}</div></td>
         <td>${esc(d['Present Range / Office']) || '<span class="faint">—</span>'}${d['Present Beat'] ? `<div class="faint">${esc(d['Present Beat'])}</div>` : ''}</td>
         <td>${same ? `<span class="hd">${esc(d['District in which Range lies'])}</span>` : esc(d['District in which Range lies']) || '<span class="faint">—</span>'}</td>
         <td>${same ? `<span class="hd">${esc(d['Home District'])}</span>` : esc(d['Home District']) || '<span class="faint">—</span>'}</td>
         <td class="r">${yr(x.posting, true)}</td><td class="r">${yr(x.division)}</td><td class="r">${yr(x.circle)}</td>
-        <td><span class="pill ${x.ver === 'corrected' ? 'verified' : x.ver}">${VER[x.ver]}</span>${(isFull(x.ver) || x.ver === 'partial') && d['Last Updated By'] ? `<div class="faint vby">${esc(d['Last Updated By'].split(' · ')[0].replace(/\s*\(.*\)$/, ''))}${d['Last Updated On'] ? ' · ' + esc(d['Last Updated On'].slice(0, 10)) : ''}</div>` : ''}</td>
+        <td>${x.ver === 'early' ? `<span class="pill earlier" title="${esc('Earlier round: ' + d['Earlier verification'] + (d['Earlier verified by'] ? ' by ' + d['Earlier verified by'] : '') + (d['Earlier verified on'] ? ' on ' + d['Earlier verified on'] : ''))}">Last verified ${esc(monthOf(d['Earlier verified on']) || 'earlier')}</span>` : `<span class="pill ${x.ver === 'corrected' ? 'verified' : x.ver}">${VER[x.ver]}</span>`}${(isFull(x.ver) || x.ver === 'partial') && d['Last Updated By'] ? `<div class="faint vby">${esc(d['Last Updated By'].split(' · ')[0].replace(/\s*\(.*\)$/, ''))}${d['Last Updated On'] ? ' · ' + esc(d['Last Updated On'].slice(0, 10)) : ''}</div>` : ''}</td>
         <td class="${d['Posting List Match'] === 'Not present in posting list' ? 'nip' : ''}">${esc(d['Posting List Match'] || '')}</td></tr>`;
     }).join('')}</tbody></table></div>
       <div class="tfoot"><span class="faint">Showing ${n(rows.length)} of ${n(list.length)} · click a row to open the profile · exports include every matching row</span>
@@ -394,14 +402,14 @@
     const list = sorted(view()); if (!list.length) return A().toast('Nothing to export.', true);
     const b = A().busy(`Preparing the report (${list.length} officers)…`, false, 'pdf');
     try {
-      const c = { verified: 0, partial: 0, pending: 0, unverified: 0 }; let home = 0, over = 0;
-      list.forEach(o => { c[o.x.ver === 'corrected' ? 'verified' : o.x.ver]++; if (o.x.home === 'yes') home++; if (o.x.posting != null && o.x.posting >= D.limit) over++; });
+      const c = { verified: 0, partial: 0, pending: 0, early: 0, unverified: 0 }; let home = 0, over = 0;
+      list.forEach(o => { c[isFull(o.x.ver) ? 'verified' : o.x.ver]++; if (o.x.home === 'yes') home++; if (o.x.posting != null && o.x.posting >= D.limit) over++; });
       const f1 = y => y == null ? '' : y.toFixed(1);
       const name = await PDF.report({
         title: CADRES.find(x => x[0] === D.cadre)[1] + ' · posting register',
         subtitle: `Data as of ${D.data[D.cadre].builtAt} · ${list.length} officers`,
         filters: filterLabels().map(x => x[1]).join('  ·  ') || 'none (whole cadre)',
-        kpis: [['Officers', list.length], ['All verified', c.verified, '#1d6b31'], ['Posting verified only', c.partial, '#1f4f9e'], ['Awaiting approval', c.pending, '#51308f'], ['Not verified', c.unverified, '#6b6a66'],
+        kpis: [['Officers', list.length], ['All verified', c.verified, '#1d6b31'], ['Posting verified only', c.partial, '#1f4f9e'], ['Awaiting approval', c.pending, '#51308f'], ...(c.early ? [['Verified earlier only', c.early, '#7a5b00']] : []), ['Not verified', c.unverified, '#6b6a66'],
           ['In home district', home, '#c4320a'], [`Over ${D.limit} yrs in range/beat`, over, '#8a4510']],
         columns: [{ label: '#', w: 16, num: true }, { label: 'Officer', w: 88, bold: true }, { label: 'HRMS ID', w: 54 }, { label: 'Desig.', w: 28 },
           { label: 'Circle', w: 48 }, { label: 'Division', w: 60 }, { label: 'Range / beat', w: '*' }, { label: 'Range district', w: 54 }, { label: 'Home district', w: 54 },

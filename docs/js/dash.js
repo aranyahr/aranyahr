@@ -14,14 +14,19 @@
   const KS = Object.keys(COL);
   const SHORTK = { DFR: 'DR/Fr', FG: 'FG/HFG', CDL: 'DL/CDL', CDLA: 'DL/CDL (Agency)' };   // the short names beside the bars
   // progress stages, in UPMC's colours: verified green, partly verified light green, awaiting the admin violet, not yet grey
-  const STAGES = [['done', 'Verified', 'var(--prelims)'], ['mid', 'Partly verified / ready', '#8fd19e'], ['wait', 'Awaiting the admin', 'var(--interview)'], ['todo', 'Not yet', '#d6d4cf']];
+  // plus, in yellow, people verified only in an earlier round (Round.gs). "Now or earlier" (S.once) counts them as verified.
+  const EARLY_C = '#f2c230';
+  const STAGES_NOW = [['done', 'Verified this round', 'var(--prelims)'], ['early', 'Verified earlier only', EARLY_C], ['mid', 'Partly verified / ready', '#8fd19e'], ['wait', 'Awaiting the admin', 'var(--interview)'], ['todo', 'Not yet', '#d6d4cf']];
+  const STAGES_ONCE = [['done', 'Verified, now or earlier', 'var(--prelims)']].concat(STAGES_NOW.slice(2));
+  const stages = () => S.once ? STAGES_ONCE : STAGES_NOW;
+  const verWord = () => S.once ? 'verified (now or earlier)' : 'verified this round';
   // divisions by how much is verified (ordered: dark green = all, orange = far behind)
   const DIVST = [['complete', 'All verified', '#1d6b31'], ['high', '75–99% verified', '#2f9e44'], ['mid', '25–74% verified', '#8fd19e'], ['low', 'Under 25% verified', 'var(--optional)'], ['empty', 'No one listed', '#d6d4cf']];
   // green heat scale for "% verified" (light = none, dark = all)
   const HEAT = ['#eef8f0', '#dff3e2', '#b5e2bf', '#8fd19e', '#5bb672', '#2f9e44', '#1d6b31'];
   const heat = p => HEAT[Math.min(HEAT.length - 1, Math.floor(p / 100 * (HEAT.length - 1) + 0.0001))];
 
-  const S = { data: null, home: {}, by: 'division', circle: '', division: '', cadre: '', view: 'progress', sort: 'low', tsort: { k: 'pct', dir: 1 } };
+  const S = { data: null, home: {}, by: 'division', circle: '', division: '', cadre: '', view: 'progress', sort: 'low', once: false, tsort: { k: 'pct', dir: 1 } };
   // "By cadre": each cadre's own dashboard in the earlier apps (admins); others get those apps' lists
   const HUB = [
     { title: 'FR, DR/Fr, FG/HFG', sub: 'Officers: posting, home district and service details', ks: ['FR', 'DFR', 'FG'], dash: 'officers.html#/dash', list: 'officers.html#/circles',
@@ -35,11 +40,14 @@
   const label = k => SH().CAD[k].label;
 
   /* ---------------- numbers ---------------- */
-  const zero = () => ({ total: 0, done: 0, mid: 0, wait: 0, todo: 0, appr: 0, last: '' });
+  const zero = () => ({ total: 0, done: 0, early: 0, mid: 0, wait: 0, todo: 0, appr: 0, removed: 0, last: '' });
   const whenKey = s => { const m = /^(\d{2})-(\d{2})-(\d{4})(?: (\d{2}):(\d{2}))?/.exec(s || ''); return m ? m[3] + m[2] + m[1] + (m[4] || '00') + (m[5] || '00') : ''; };
   const ks = () => S.cadre ? [S.cadre] : KS;
-  function add(a, x) { ['total', 'done', 'mid', 'wait', 'todo', 'appr'].forEach(f => a[f] += x[f] || 0); if (whenKey(x.last) > whenKey(a.last)) a.last = x.last; return a; }
+  // "now or earlier": the earlier-only people move into done (a.early stays 0); otherwise they are their own, yellow, part
+  function add(a, x) { ['total', 'done', 'mid', 'wait', 'todo', 'appr', 'removed'].forEach(f => a[f] += x[f] || 0); a[S.once ? 'done' : 'early'] += x.early || 0;
+    if (whenKey(x.last) > whenKey(a.last)) a.last = x.last; return a; }
   const ofRow = (r, list = ks()) => list.reduce((a, k) => r.c[k] ? add(a, r.c[k]) : a, zero());
+  const anyEarly = () => S.data.rows.some(r => KS.some(k => r.c[k] && r.c[k].early));
   const ofRows = (rows, list = ks()) => rows.reduce((a, r) => add(a, ofRow(r, list)), zero());
   const stage = x => { if (!x.total) return 'empty'; const p = x.done / x.total; return p >= 1 ? 'complete' : p >= 0.75 ? 'high' : p >= 0.25 ? 'mid' : 'low'; };
   const notStarted = x => x.total && !(x.done + x.mid + x.wait);
@@ -53,8 +61,8 @@
   /** 100% stacked progress bar. */
   function progBar(x, title) {
     if (!x.total) return '<div class="hd-bar empty"></div>';
-    const t = tip(tipLines(title, STAGES.map(([k, l, c]) => [c, l, `${n(x[k])} · ${pct(x[k], x.total)}%`])));
-    return `<div class="hd-bar"${t}>${STAGES.map(([k, l, c]) => x[k] ? `<i style="flex:${x[k]} 1 0;background:${c}"></i>` : '').join('')}</div>`;
+    const t = tip(tipLines(title, stages().map(([k, l, c]) => [c, l, `${n(x[k])} · ${pct(x[k], x.total)}%`])));
+    return `<div class="hd-bar"${t}>${stages().map(([k, l, c]) => x[k] ? `<i style="flex:${x[k]} 1 0;background:${c}"></i>` : '').join('')}</div>`;
   }
   /** Stacked bar of people by cadre, as long as its total against max. */
   function mixBar(r, max, title) {
@@ -95,12 +103,12 @@
     const q = new URLSearchParams(location.hash.split('?')[1] || ''), u = API.user;
     S.by = q.get('by') === 'cadre' ? 'cadre' : 'division';
     S.circle = q.get('circle') || ''; S.division = q.get('division') || ''; S.cadre = KS.includes(q.get('cadre')) ? q.get('cadre') : '';
-    S.view = q.get('view') === 'workforce' ? 'workforce' : 'progress'; S.sort = ['low', 'size', 'az'].includes(q.get('sort')) ? q.get('sort') : 'low';
+    S.view = q.get('view') === 'workforce' ? 'workforce' : 'progress'; S.once = q.get('ver') === 'once'; S.sort = ['low', 'size', 'az'].includes(q.get('sort')) ? q.get('sort') : 'low';
     if (!u.isAdmin && u.level === 'Circle') S.circle = u.circle;
   }
   function saveUrl() {
     const p = new URLSearchParams();
-    [['by', S.by === 'cadre' ? 'cadre' : ''], ['circle', S.circle], ['division', S.division], ['cadre', S.cadre], ['view', S.view === 'progress' ? '' : S.view], ['sort', S.sort === 'low' ? '' : S.sort]].forEach(([k, v]) => { if (v) p.set(k, v); });
+    [['by', S.by === 'cadre' ? 'cadre' : ''], ['circle', S.circle], ['division', S.division], ['cadre', S.cadre], ['view', S.view === 'progress' ? '' : S.view], ['ver', S.once ? 'once' : ''], ['sort', S.sort === 'low' ? '' : S.sort]].forEach(([k, v]) => { if (v) p.set(k, v); });
     history.replaceState(null, '', '#/dash' + (p.toString() ? '?' + p : ''));
   }
   const set = patch => { Object.assign(S, patch); saveUrl(); draw(); };
@@ -128,19 +136,24 @@
     const rows = S.data.rows, admin = API.user.isAdmin;
     app.innerHTML = `<div class="dash hd"><div class="head"><div><h1 class="page-title">All cadres at a glance.</h1>
         <p class="page-sub">${n(ofRows(rows, KS).total)} people in all cadres · data as of ${esc(S.data.builtAt || 'now')}</p></div></div>
+      <div class="hd-filters">${onceSeg()}</div>
       <div class="hd-hub">${HUB.map(h => {
         const x = ofRows(rows, h.ks), started = rows.filter(r => { const y = ofRow(r, h.ks); return y.total && !notStarted(y); }).length, listed = rows.filter(r => ofRow(r, h.ks).total).length;
         return `<section class="hd-hubcard">
           <div class="hd-hubh">${ring(pct(x.done, x.total))}<div><h3>${esc(h.title)}</h3><p>${esc(h.sub)}</p></div></div>
-          <div class="hd-hubn"><span><b>${n(x.total)}</b> people</span><span><b>${pct(x.done, x.total)}%</b> ${h.ks[0] === 'FV' ? 'complete' : 'verified'}</span><span><b>${listed}</b> divisions listed</span>${x.appr ? `<span><b class="hd-viol">${n(x.appr)}</b> awaiting the admin</span>` : ''}</div>
+          <div class="hd-hubn"><span><b>${n(x.total)}</b> people</span><span><b>${pct(x.done, x.total)}%</b> ${verWord()}</span>${x.early ? `<span><b class="hd-early">${n(x.early)}</b> verified earlier only</span>` : ''}<span><b>${listed}</b> divisions listed</span>${x.appr ? `<span><b class="hd-viol">${n(x.appr)}</b> awaiting the admin</span>` : ''}</div>
           ${progBar(x, h.title)}
           ${h.ks.length > 1 ? `<div class="hd-cbars">${h.ks.map(k => { const y = ofRows(rows, [k]); return `<div class="hd-cbar"><span>${esc(SHORTK[k] || k)}</span><div>${progBar(y, label(k))}</div><b>${n(y.total)}</b></div>`; }).join('')}</div>` : ''}
           <div class="hd-hubf"><a class="btn primary" href="${admin ? h.dash : h.list}">${admin ? 'Open the dashboard' : 'Open the lists'} ›</a>
             ${admin ? h.links.map(([t, href]) => `<a class="btn sm ghost" href="${href}">${t}</a>`).join('') : ''}
             <span class="faint">${started} of ${listed} divisions started</span></div>
         </section>`; }).join('')}</div>
-      ${legend(STAGES.map(st => [st[2], st[1]]))}</div>`;
+      ${legend(stages().map(st => [st[2], st[1]]))}</div>`;
+    wireOnce(app);
   }
+  /** The switch: verified this round only, or now or earlier (an earlier round's verification counts too). */
+  const onceSeg = () => anyEarly() ? `<div class="seg hr-seg hd-once" title="People verified in an earlier round, not yet in this one, show in yellow"><span class="faint">Verified</span><button data-once="" class="${S.once ? '' : 'on'}">This round</button><button data-once="1" class="${S.once ? 'on' : ''}">Now or earlier</button></div>` : '';
+  const wireOnce = el => el.querySelectorAll('[data-once]').forEach(b => b.onclick = () => set({ once: !!b.dataset.once }));
 
   async function draw() {
     if (S.by === 'cadre') { drawHub(); return; }
@@ -153,7 +166,7 @@
     const allTot = ofRows(inScope, KS);
     app.innerHTML = `<div class="dash hd">
       <div class="head"><div><h1 class="page-title">${esc(where)}.</h1>
-        <p class="page-sub">${n(tot.total)} ${S.cadre ? esc(label(S.cadre)) : 'people in all cadres'}${S.division ? '' : ` · ${inScope.length} division${inScope.length === 1 ? '' : 's'}`} · ${pct(tot.done, tot.total)}% verified · data as of ${esc(S.data.builtAt || 'now')}</p></div>
+        <p class="page-sub">${n(tot.total)} ${S.cadre ? esc(label(S.cadre)) : 'people in all cadres'}${S.division ? '' : ` · ${inScope.length} division${inScope.length === 1 ? '' : 's'}`} · ${pct(tot.done, tot.total)}% ${verWord()}${tot.early ? ` · <span class="hd-early">${n(tot.early)} verified earlier only</span>` : ''}${tot.removed ? ` · <span class="faint" title="Officers marked removed from the cadre (FR, DR/Fr, FG/HFG) in the earlier verification. Not counted in the totals.">${n(tot.removed)} removed from the cadre (verified earlier, not counted)</span>` : ''} · data as of ${esc(S.data.builtAt || 'now')}</p></div>
         <span class="sp"></span><div class="dash-actions"><button class="btn sm" id="hdRefresh">↻ Refresh</button><button class="btn sm" id="hdCsv">↓ CSV</button></div></div>
       <div class="hd-filters">
         <div class="hd-scope"><span class="faint">View</span>
@@ -161,6 +174,7 @@
           <select id="hdC" class="hr-select" ${circleFixed ? 'disabled' : ''}><option value="">All circles</option>${circles.map(c => `<option ${c === S.circle ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select><span class="sep">›</span>
           <select id="hdD" class="hr-select" ${S.circle ? '' : 'disabled'}><option value="">${S.circle ? 'All divisions' : 'Division'}</option>${divs.map(r => `<option ${r.division === S.division ? 'selected' : ''}>${esc(r.division)}</option>`).join('')}</select></div>
         <div class="seg hr-seg hd-view"><button data-view="progress" class="${S.view === 'progress' ? 'on' : ''}">Progress</button><button data-view="workforce" class="${S.view === 'workforce' ? 'on' : ''}">Workforce</button></div>
+        ${S.view === 'progress' ? onceSeg() : ''}
         <div class="chips hd-cadres"><button class="chip ${!S.cadre ? 'on' : ''}" data-cadre="">All cadres<span class="n">${n(allTot.total)}</span></button>
           ${KS.map(k => { const x = ofRows(inScope, [k]); return `<button class="chip ${S.cadre === k ? 'on' : ''}" data-cadre="${k}" title="${esc(label(k))}"><i class="hd-dot" style="background:${COL[k]}"></i>${k}<span class="n">${n(x.total)}</span></button>`; }).join('')}</div>
       </div>
@@ -171,6 +185,7 @@
     $('#hdC').onchange = e => set({ circle: e.target.value, division: '' });
     $('#hdD').onchange = e => set({ division: e.target.value });
     app.querySelectorAll('[data-view]').forEach(b => b.onclick = () => set({ view: b.dataset.view }));
+    wireOnce(app);
     app.querySelectorAll('[data-cadre]').forEach(b => b.onclick = () => set({ cadre: b.dataset.cadre }));
     const body = $('#hdBody');
     if (S.division) {
@@ -220,7 +235,8 @@
     const kpi = (cls, title, big, small, p) => `<div class="kpi dkpi ${cls}"><span>${title}</span><b>${big}</b><small>${small}</small>${p == null ? '' : `<i class="kbar"><em style="width:${p}%"></em></i>`}</div>`;
     return `
       <div class="kpis hd-kpis">
-        ${kpi('good', 'Verified', pct(t.done, t.total) + '%', `${n(t.done)} of ${n(t.total)} people`, pct(t.done, t.total))}
+        ${kpi('good', S.once ? 'Verified, now or earlier' : 'Verified this round', pct(t.done, t.total) + '%', `${n(t.done)} of ${n(t.total)} people`, pct(t.done, t.total))}
+        ${!S.once && t.early ? kpi('early', 'Verified earlier only', pct(t.early, t.total) + '%', `${n(t.early)} people · to verify again`, pct(t.early, t.total)) : ''}
         ${kpi('good', 'Divisions complete', `${st.complete.length}<small> / ${listed}</small>`, 'everyone listed is verified', pct(st.complete.length, listed))}
         ${kpi('warn', 'Not started', ns.length, 'divisions with people listed, nothing done yet', pct(ns.length, listed))}
         ${kpi('violet', 'Awaiting the admin', n(t.appr), API.user.isAdmin ? '<a href="#/approvals">open approvals ›</a>' : 'changes sent by divisions')}
@@ -229,7 +245,7 @@
       </div>
       <div class="hd-grid">
         <section class="chart hd-wide"><div class="chart-h"><h3>Progress by ${kind}</h3>${sortSeg()}</div>
-          ${legend(STAGES.map(s => [s[2], s[1]]))}
+          ${legend(stages().map(s => [s[2], s[1]]))}
           <div class="hd-rank">${U.map(x => `<div class="hd-row" data-drill="${esc(x.drill)}" tabindex="0" role="button">
             <div class="hd-name"><b>${esc(x.name)}</b><small>${n(x.x.total)} people${x.r ? ` · ${x.r.users ? x.r.users + ' user' + (x.r.users > 1 ? 's' : '') : '<span class="hd-warn">no user</span>'}` : ` · ${x.rows.length} division${x.rows.length === 1 ? '' : 's'}`} · saved ${esc(ago(x.x.last))}</small></div>
             ${progBar(x.x, x.name)}<div class="hd-pct">${x.x.total ? pct(x.x.done, x.x.total) + '%' : '—'}</div></div>`).join('') || '<p class="faint">No divisions here.</p>'}</div></section>
@@ -247,10 +263,10 @@
   }
   function heatmap(rows) {
     const byC = {}; rows.forEach(r => (byC[r.circle] = byC[r.circle] || []).push(r));
-    const cell = (r, k) => { const x = r.c[k]; if (!x || !x.total) return `<td class="hd-hc none"${tip(tipLines(r.division + ' · ' + k, [['', 'No one listed', '']]))}>·</td>`;
+    const cell = (r, k) => { if (!r.c[k] || !r.c[k].total) return `<td class="hd-hc none"${tip(tipLines(r.division + ' · ' + k, [['', 'No one listed', '']]))}>·</td>`; const x = ofRow(r, [k]);
       const p = pct(x.done, x.total); return `<td class="hd-hc${S.cadre && S.cadre !== k ? ' dim' : ''}" style="background:${heat(p)};color:${p >= 72 ? '#fff' : 'var(--ink)'}"
-        ${tip(tipLines(r.division + ' · ' + label(k), STAGES.map(([f, l, c]) => [c, l, n(x[f])]).concat([['', 'Last save', esc(ago(x.last))]])))} data-drill="${esc(r.circle + '|' + r.division)}">${p}</td>`; };
-    return `<section class="chart hd-block"><div class="chart-h"><h3>Division × cadre · % verified</h3>
+        ${tip(tipLines(r.division + ' · ' + label(k), stages().map(([f, l, c]) => [c, l, n(x[f])]).concat([['', 'Last save', esc(ago(x.last))]])))} data-drill="${esc(r.circle + '|' + r.division)}">${p}</td>`; };
+    return `<section class="chart hd-block"><div class="chart-h"><h3>Division × cadre · % ${verWord()}</h3>
         <div class="hd-scale"><span>0%</span>${HEAT.map(c => `<i style="background:${c}"></i>`).join('')}<span>100%</span><span class="hd-none">· no one listed</span></div></div>
       <div class="tscroll hd-heatwrap"><table class="hd-heat"><thead><tr><th>Division</th>${KS.map(k => `<th${tip(esc(label(k)))}><i class="hd-dot" style="background:${COL[k]}"></i>${k}</th>`).join('')}<th>All</th></tr></thead><tbody>
         ${Object.keys(byC).map(c => `${S.circle ? '' : `<tr class="hd-grp"><td colspan="${KS.length + 2}">${esc(c)}</td></tr>`}
@@ -262,9 +278,9 @@
     return `<section class="hd-block"><h3 class="hd-h3">By cadre</h3><div class="hd-cards">${KS.map(k => {
       const x = ofRows(rows, [k]), none = rows.filter(r => !r.c[k] || !r.c[k].total).length, ns = rows.filter(r => r.c[k] && notStarted(r.c[k])).length;
       return `<button class="hd-card${S.cadre === k ? ' on' : ''}${x.total ? '' : ' empty'}" data-setcadre="${S.cadre === k ? '' : k}" style="--c:${COL[k]}">
-        <div class="hd-ch">${ring(pct(x.done, x.total), 'sm')}<div><b>${esc(label(k))}</b><small>${n(x.total)} people · ${n(x.done)} ${k === 'FV' ? 'complete' : 'verified'}</small></div></div>
+        <div class="hd-ch">${ring(pct(x.done, x.total), 'sm')}<div><b>${esc(label(k))}</b><small>${n(x.total)} people · ${n(x.done)} ${S.once ? 'verified' : 'verified this round'}${x.early ? ` · <span class="hd-early">${n(x.early)} earlier only</span>` : ''}</small></div></div>
         ${progBar(x, label(k))}
-        <small class="hd-foot">${ns ? `<span class="hd-warn">${ns} not started</span> · ` : ''}${none ? `${none} division${none > 1 ? 's' : ''} with no one listed` : 'listed in every division'}</small></button>`;
+        <small class="hd-foot">${x.removed ? `${n(x.removed)} removed from the cadre, not counted · ` : ''}${ns ? `<span class="hd-warn">${ns} not started</span> · ` : ''}${none ? `${none} division${none > 1 ? 's' : ''} with no one listed` : 'listed in every division'}</small></button>`;
     }).join('')}</div></section>`;
   }
   function table(rows) {
@@ -322,16 +338,18 @@
   }
 
   /* ---------------- one division ---------------- */
-  const bucket = s => ({ verified: 'done', added: 'done', confirmed: 'done', partial: 'mid', ready: 'mid', pending: 'wait', remove: 'wait' }[s] || 'todo');
+  const bucket0 = s => ({ verified: 'done', added: 'done', confirmed: 'done', partial: 'mid', ready: 'mid', pending: 'wait', remove: 'wait' }[s] || 'todo');
+  // as the server counts: verified earlier only = not verified now, nothing done this round (officers' "partial" stays mid)
+  const bucket = p => { const b = bucket0(p.status); return p.early && (b === 'todo' || (b === 'mid' && p.status !== 'partial')) ? (S.once ? 'done' : 'early') : b; };
   function byRange(h, everyCadre) {
     const people = h.people.filter(p => everyCadre || !S.cadre || p.cadre === S.cadre), order = ['Div HQ'].concat(h.ranges.filter(r => r !== 'Div HQ'), ['Range not matched']);
-    const by = {}; people.forEach(p => { const x = by[p.range] = by[p.range] || { name: p.range, x: zero(), c: {} }; x.x.total++; x.x[bucket(p.status)]++; const c = x.c[p.cadre] = x.c[p.cadre] || zero(); c.total++; c[bucket(p.status)]++; });
+    const by = {}; people.forEach(p => { const x = by[p.range] = by[p.range] || { name: p.range, x: zero(), c: {} }; x.x.total++; x.x[bucket(p)]++; const c = x.c[p.cadre] = x.c[p.cadre] || zero(); c.total++; c[bucket(p)]++; });
     return order.filter(r => by[r]).map(r => by[r]).concat(Object.keys(by).filter(r => !order.includes(r)).map(r => by[r]));
   }
   function divisionHead(h, r) {
     const x = ofRow(r), stl = stage(x);
-    return `<div class="hd-divhead"><div class="hd-dbig">${ring(pct(x.done, x.total))}<div><b>${n(x.done)} of ${n(x.total)} verified</b><small>${S.cadre ? esc(label(S.cadre)) : 'all cadres'} · last save ${esc(ago(x.last))}</small></div></div>
-      <div class="hd-dfacts"><span><b>${h.ranges.length}</b> ranges</span><span><b class="hd-viol">${x.appr}</b> awaiting the admin</span><span><b class="${r.users ? '' : 'hd-warn'}">${r.users}</b> AranyaHR user${r.users === 1 ? '' : 's'}</span>
+    return `<div class="hd-divhead"><div class="hd-dbig">${ring(pct(x.done, x.total))}<div><b>${n(x.done)} of ${n(x.total)} ${verWord()}</b>${x.early ? `<small class="hd-early">${n(x.early)} verified earlier only · to verify again</small>` : ''}<small>${S.cadre ? esc(label(S.cadre)) : 'all cadres'} · last save ${esc(ago(x.last))}</small></div></div>
+      <div class="hd-dfacts"><span><b>${h.ranges.length}</b> ranges</span><span><b class="hd-viol">${x.appr}</b> awaiting the admin</span>${x.removed ? `<span title="Removed from the cadre in the earlier verification; not counted"><b>${n(x.removed)}</b> removed from the cadre</span>` : ''}<span><b class="${r.users ? '' : 'hd-warn'}">${r.users}</b> AranyaHR user${r.users === 1 ? '' : 's'}</span>
         <span class="hd-st"><i style="background:${DIVST.find(d => d[0] === stl)[2]}"></i>${DIVST.find(d => d[0] === stl)[1]}</span></div>
       <div class="hd-dacts"><button class="btn primary" id="hdDl">↓ Download staff list</button><a class="btn soft" href="#/d/${enc(h.division)}">Open the division’s people ›</a></div></div>`;
   }
@@ -339,12 +357,12 @@
     const ranges = byRange(h);
     return `${divisionHead(h, r)}
       <div class="hd-grid hd-even">
-        <section class="chart"><h3>By cadre</h3>${legend(STAGES.map(s => [s[2], s[1]]))}
-          <div class="hd-rank">${ks().filter(k => r.c[k] && r.c[k].total).map(k => { const x = r.c[k]; return `<div class="hd-row" data-open="${k}" tabindex="0" role="button" title="Open ${esc(label(k))}">
+        <section class="chart"><h3>By cadre</h3>${legend(stages().map(s => [s[2], s[1]]))}
+          <div class="hd-rank">${ks().filter(k => r.c[k] && r.c[k].total).map(k => { const x = ofRow(r, [k]); return `<div class="hd-row" data-open="${k}" tabindex="0" role="button" title="Open ${esc(label(k))}">
             <div class="hd-name"><b><i class="hd-dot" style="background:${COL[k]}"></i>${esc(label(k))}</b><small>${n(x.total)} · saved ${esc(ago(x.last))}${x.appr ? ` · <span class="hd-viol">${x.appr} awaiting admin</span>` : ''}</small></div>
             ${progBar(x, label(k))}<div class="hd-pct">${pct(x.done, x.total)}%</div></div>`; }).join('') || '<p class="faint">No one listed yet.</p>'}</div>
           ${ks().filter(k => !r.c[k] || !r.c[k].total).length ? `<p class="faint hd-note">No one listed yet: ${ks().filter(k => !r.c[k] || !r.c[k].total).map(k => esc(label(k))).join(', ')}.</p>` : ''}</section>
-        <section class="chart"><h3>By range</h3>${legend(STAGES.map(s => [s[2], s[1]]))}
+        <section class="chart"><h3>By range</h3>${legend(stages().map(s => [s[2], s[1]]))}
           <div class="hd-rank">${ranges.map(g => `<div class="hd-row"><div class="hd-name"><b>${esc(g.name)}</b><small>${n(g.x.total)} people</small></div>${progBar(g.x, g.name)}<div class="hd-pct">${pct(g.x.done, g.x.total)}%</div></div>`).join('') || '<p class="faint">No one listed yet.</p>'}</div></section>
       </div>
       ${rangeHeat(h, byRange(h, true))}`;
@@ -355,8 +373,8 @@
     if (!ranges.length) return '';
     const cell = (g, k) => { const x = g.c[k]; if (!x) return '<td class="hd-hc none">·</td>';
       const p = pct(x.done, x.total); return `<td class="hd-hc${S.cadre && S.cadre !== k ? ' dim' : ''}" style="background:${heat(p)};color:${p >= 72 ? '#fff' : 'var(--ink)'};cursor:default"
-        ${tip(tipLines(g.name + ' · ' + label(k), STAGES.map(([f, l, c]) => [c, l, n(x[f])])))}>${p}</td>`; };
-    return `<section class="chart hd-block"><div class="chart-h"><h3>Range × cadre · % verified</h3>
+        ${tip(tipLines(g.name + ' · ' + label(k), stages().map(([f, l, c]) => [c, l, n(x[f])])))}>${p}</td>`; };
+    return `<section class="chart hd-block"><div class="chart-h"><h3>Range × cadre · % ${verWord()}</h3>
         <div class="hd-scale"><span>0%</span>${HEAT.map(c => `<i style="background:${c}"></i>`).join('')}<span>100%</span><span class="hd-none">· no one listed</span></div></div>
       <div class="tscroll"><table class="hd-heat"><thead><tr><th>Range</th>${present.map(k => `<th${tip(esc(label(k)))}><i class="hd-dot" style="background:${COL[k]}"></i>${k}</th>`).join('')}<th>All</th></tr></thead><tbody>
         ${ranges.map(g => `<tr><td class="hd-dn" style="cursor:default">${esc(g.name)}</td>${present.map(k => cell(g, k)).join('')}<td class="hd-all">${pct(g.x.done, g.x.total)}%</td></tr>`).join('')}
@@ -379,9 +397,9 @@
   /* ---------------- CSV of what is in view ---------------- */
   function csv() {
     const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-    const head = ['Circle', 'Division', 'Cadre', 'People', 'Verified', 'Partly verified / ready', 'Awaiting the admin', 'Not yet', 'Changes awaiting admin', 'Last save', 'Division users'];
+    const head = ['Circle', 'Division', 'Cadre', 'People', 'Verified this round', 'Verified earlier only', 'Partly verified / ready', 'Awaiting the admin', 'Not yet', 'Changes awaiting admin', 'Removed from the cadre (not counted)', 'Last save', 'Division users'];
     const lines = [head.map(q).join(',')];
-    scopeRows().forEach(r => ks().forEach(k => { const x = r.c[k] || zero(); lines.push([r.circle, r.division, label(k), x.total, x.done, x.mid, x.wait, x.todo, x.appr, x.last, r.users].map(q).join(',')); }));
+    scopeRows().forEach(r => ks().forEach(k => { const x = r.c[k] || zero(); lines.push([r.circle, r.division, label(k), x.total, x.done, x.early || 0, x.mid, x.wait, x.todo, x.appr, x.removed || 0, x.last, r.users].map(q).join(',')); }));
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' }));
     a.download = 'AranyaHR ' + (S.division || S.circle || 'West Bengal') + (S.cadre ? ' ' + S.cadre : '') + '.csv';

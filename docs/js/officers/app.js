@@ -17,11 +17,14 @@
   const viewOnly = () => { const u = window.HR_API && window.HR_API.user; return !!(u && !u.isAdmin && u.level !== 'Division'); };
   const S = { meta: null, div: null, filter: 'all', cadre: 'all', q: '', open: null, editSecs: new Set(), edits: {} };
   // verified in an earlier round (Round.gs) and not yet in this one: yellow, with when and by whom
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const monthOf = s => { const m = /(\d{2})-(\d{2})-(\d{4})/.exec(s || ''); return m ? MON[+m[2] - 1] + ' ' + m[3] : ''; };
+  const isEarly = o => !!(o.data || {})['Earlier verification'] && !['verified', 'removed', 'pending'].includes(o.status) && !o.incoming && !o.isNew;
   const earlierPill = (o, long) => { const d = o.data || {}, v = d['Earlier verification'];
-    if (!v || o.status === 'verified' || o.status === 'removed') return '';
-    const on = d['Earlier verified on'] || '', by = String(d['Earlier verified by'] || '').split(' · ')[0];
-    return long ? `<span class="pill earlier">Verified earlier${on ? ' on ' + esc(on.slice(0, 10)) : ''}${by ? ' by ' + esc(by) : ''}</span>`
-      : `<span class="pill earlier" title="${esc('Verified earlier (' + v + ')' + (on ? ' on ' + on : '') + (by ? ' by ' + by : ''))}">Verified earlier${on ? ' · ' + esc(on.slice(0, 10)) : ''}</span>`; };
+    if (!isEarly(o)) return '';
+    const on = d['Earlier verified on'] || '', by = String(d['Earlier verified by'] || '').split(' · ')[0], mon = monthOf(on);
+    return long ? `<span class="pill earlier" title="${esc('Earlier round: ' + v + (on ? ' on ' + on : '') + '. Verify again for this round.')}">Last verified ${mon ? esc(mon) : 'earlier'}${by ? ' by ' + esc(by) : ''} · verify again</span>`
+      : `<span class="pill earlier" title="${esc('Verified earlier (' + v + ')' + (on ? ' on ' + on : '') + (by ? ' by ' + by : '') + '. Verify again for this round.')}">Last verified ${mon ? esc(mon) : 'earlier'}</span>`; };
   const STATUS_TXT = { verified: 'All details verified', partial: 'Posting verified · rest pending', pending: 'Awaiting approval', unverified: 'Not verified', removed: 'Removed from cadre' };
   const V_ALL = 'Verified - All correct', V_POSTING = 'Verified - Posting and home district';
   const fullyVerified = d => d.Verification === V_ALL || d.Verification === 'Corrected';
@@ -281,7 +284,7 @@
 
   /* ---------------- division: officer cards ---------------- */
   const FILTERS = [
-    ['all', 'All', () => true], ['unverified', 'Not verified', o => o.status === 'unverified'], ['partial', 'Posting verified', o => o.status === 'partial'], ['verified', 'All verified', o => o.status === 'verified'],
+    ['all', 'All', () => true], ['unverified', 'Not verified', o => o.status === 'unverified'], ['partial', 'Posting verified', o => o.status === 'partial'], ['verified', 'All verified', o => o.status === 'verified'], ['earlier', 'Verified earlier only', isEarly],
     ['pending', 'Awaiting approval', o => o.status === 'pending'], ['attn', 'Needs attention', o => FL.needsAttention(o.data)],
   ];
   const CADRE_TXT = { FR: 'Forest Rangers', DFR: 'Deputy Rangers / Foresters', FG: 'Forest Guards & HFG' };
@@ -320,7 +323,7 @@
         <div class="bar"><i class="v" style="width:${pct(n.verified, list.length)}%"></i><i class="h" style="width:${pct(n.partial, list.length)}%"></i><i class="p" style="width:${pct(n.pending, list.length)}%"></i></div>
         <div class="legend"><span style="--c:var(--prelims)">All verified ${n.verified}</span><span style="--c:#8fd19e">Posting verified ${n.partial}</span><span style="--c:var(--interview)">Awaiting approval ${n.pending}</span><span style="--c:var(--border-strong)">Not verified ${n.unverified}</span></div></div>
       <div class="toolbar">
-        <div class="chips" id="fchips">${FILTERS.map(([k, l, f]) => `<button class="chip${S.filter === k ? ' on' : ''}" data-f="${k}">${l}<span class="n">${list.filter(f).length}</span></button>`).join('')}${removed.length ? `<button class="chip rm-chip${S.filter === 'removed' ? ' on' : ''}" data-f="removed">Removed from cadre<span class="n">${removed.length}</span></button>` : ''}</div>
+        <div class="chips" id="fchips">${FILTERS.filter(([k, l, f]) => k !== 'earlier' || S.filter === k || list.some(f)).map(([k, l, f]) => `<button class="chip${k === 'earlier' ? ' early' : ''}${S.filter === k ? ' on' : ''}" data-f="${k}">${l}<span class="n">${list.filter(f).length}</span></button>`).join('')}${removed.length ? `<button class="chip rm-chip${S.filter === 'removed' ? ' on' : ''}" data-f="removed">Removed from cadre<span class="n">${removed.length}</span></button>` : ''}</div>
         ${cadres.length > 1 ? `<div class="chips" id="cchips"><button class="chip${S.cadre === 'all' ? ' on' : ''}" data-c="all">All cadres</button>${cadres.map(c => `<button class="chip${S.cadre === c ? ' on' : ''}" data-c="${c}">${c === 'FG' ? 'FG / HFG' : c}</button>`).join('')}</div>` : ''}
         <label class="search">${icon.search}<input id="q" placeholder="Search name or HRMS ID" value="${esc(S.q)}"></label>
       </div>
@@ -348,7 +351,8 @@
   const TICK = '<svg class="tick" viewBox="0 0 24 24" aria-label="Verified" role="img"><path fill="currentColor" d="M22.5 12.5c0-1.58-.875-2.95-2.148-3.6.154-.435.238-.905.238-1.4 0-2.21-1.71-3.998-3.818-3.998-.47 0-.92.084-1.336.25C14.818 2.415 13.51 1.5 12 1.5s-2.816.917-3.437 2.25c-.415-.165-.866-.25-1.336-.25-2.11 0-3.818 1.79-3.818 4 0 .494.083.964.237 1.4-1.272.65-2.147 2.018-2.147 3.6 0 1.495.782 2.798 1.942 3.486-.02.17-.032.34-.032.514 0 2.21 1.708 4 3.818 4 .47 0 .92-.086 1.335-.25.62 1.334 1.926 2.25 3.437 2.25 1.512 0 2.818-.916 3.437-2.25.415.163.865.248 1.336.248 2.11 0 3.818-1.79 3.818-4 0-.174-.012-.344-.033-.513 1.158-.687 1.943-1.99 1.943-3.484z"/><path fill="#fff" d="M10.6 16.3 6.9 12.6l1.4-1.4 2.3 2.3 5.1-5.1 1.4 1.4z"/></svg>';
   // outline tick: only the posting and home district are verified
   const TICK_P = '<svg class="tick" viewBox="0 0 24 24" aria-label="Posting and home district verified" role="img"><title>Posting and home district verified</title><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m8 12.3 2.7 2.7L16.2 9.5"/></svg>';
-  const tickOf = o => o.status === 'verified' ? TICK : o.status === 'partial' ? TICK_P : '';
+  // yellow tick: verified in an earlier round, not yet in this one
+  const tickOf = o => o.status === 'verified' ? TICK : o.status === 'partial' ? TICK_P : isEarly(o) ? TICK.replace('class="tick"', 'class="tick earlier"').replace('aria-label="Verified"', 'aria-label="Verified in an earlier round"') : '';
 
   function card(o, i) {
     if (outOfCadre(o)) return removedCard(o, i);

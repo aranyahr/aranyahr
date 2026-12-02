@@ -27,6 +27,10 @@
   const STATUS = { verified: ['Verified', 'verified'], partial: ['Posting verified', 'partial'], pending: ['Awaiting approval', 'pending'], unverified: ['Not verified', 'unverified'],
     added: ['Complete', 'verified'], missing: ['Details missing', 'attn'], confirmed: ['Verified', 'verified'], ready: ['Ready to verify', 'partial'], problem: ['Problem', 'attn'], remove: ['Removal pending', 'pending'] };
   const isDone = s => (STATUS[s] || [])[1] === 'verified';
+  // verified in an earlier round (Round.gs), not yet in this one: "Last verified Oct 2026", in yellow
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const monthOf = s => { const m = /(\d{2})-(\d{2})-(\d{4})/.exec(s || ''); return m ? MON[+m[2] - 1] + ' ' + m[3] : ''; };
+  const earlyPill = p => p.early ? ` <span class="pill earlier" title="Verified in an earlier round${p.early !== 'yes' ? ' on ' + esc(p.early) : ''}. To be verified again in this round.">Last verified${monthOf(p.early) ? ' ' + monthOf(p.early) : ' earlier'}</span>` : '';
 
   /* ---------------- loading animation (UPMC's tree) ---------------- */
   const TREE = `<svg class="tree" viewBox="0 0 64 64" aria-hidden="true">
@@ -179,7 +183,9 @@
     const D = H.data, u = API.user, all = D.people;
     const inR = p => H.range === 'all' || p.range === H.range;
     const here = all.filter(inR), q = H.q.toLowerCase();
-    const list = here.filter(p => (H.cadre === 'all' || p.cadre === H.cadre) && (!q || (p.name + ' ' + p.place + ' ' + p.rawRange).toLowerCase().includes(q)))
+    const inC = p => H.cadre === 'all' || p.cadre === H.cadre, nEarly = here.filter(p => inC(p) && p.early).length;
+    if (!nEarly) H.early = false;
+    const list = here.filter(p => inC(p) && (!H.early || p.early) && (!q || (p.name + ' ' + p.place + ' ' + p.rawRange).toLowerCase().includes(q)))
       .sort((a, b) => CADRES.findIndex(c => c.k === a.cadre) - CADRES.findIndex(c => c.k === b.cadre) || a.name.localeCompare(b.name));
     const ranges = ['Div HQ'].concat(D.ranges.filter(r => r !== 'Div HQ')).concat(all.some(p => p.range === 'Range not matched') ? ['Range not matched'] : []);
     const n = r => all.filter(p => p.range === r).length;
@@ -187,6 +193,7 @@
     app.innerHTML = `${u.level === 'Division' && !u.isAdmin ? '' : `<div class="crumbs"><a href="#/">All divisions</a><span class="sep">/</span><span>${esc(D.circle)}</span><span class="sep">/</span><span>${esc(D.division)}</span></div>`}
       <div class="head"><div><h1 class="page-title">${esc(D.division)}</h1><p class="page-sub">${esc(D.circle)} circle · ${all.length} people in all cadres${u.isAdmin || u.level === 'Division' ? '' : ' · view only'}</p></div>
         <span class="sp"></span><a class="btn soft" href="#/explore/~beats/${enc(D.circle)}/${enc(D.division)}">Explore ›</a><a class="btn soft" href="#/places${u.level === 'Division' && !u.isAdmin ? '' : '/' + enc(D.division)}">Posting places</a><button class="btn soft" id="dlBtn">↓ Download staff list</button></div>
+      <section class="hr-tasks" id="hrTasks">${tasksHtml(D, u)}</section>
       <div class="hr-ranges"><span class="faint">Range</span><div class="chips">
         <button class="chip ${H.range === 'all' ? 'on' : ''}" data-range="all">All<span class="n">${all.length}</span></button>
         ${ranges.map(r => `<button class="chip ${H.range === r ? 'on' : ''}" data-range="${esc(r)}">${esc(r)}<span class="n">${n(r)}</span></button>`).join('')}</div></div>
@@ -194,21 +201,75 @@
         <div class="ring" style="--p:${pct(done, total)}"><i>${pct(done, total)}%</i></div>
         <div class="t"><b>${esc(c.label)}</b><span class="num">${total} · ${done} ${c.k === 'FV' ? 'complete' : 'verified'}</span><br><span class="hr-open">Open ›</span></div></a>`).join('')}</div>
       <div class="toolbar hr-toolbar"><div class="chips"><button class="chip ${H.cadre === 'all' ? 'on' : ''}" data-cadre="all">All cadres<span class="n">${here.length}</span></button>
-        ${by.filter(x => x.total).map(({ c, total }) => `<button class="chip ${H.cadre === c.k ? 'on' : ''}" data-cadre="${c.k}">${esc(SHORT[c.k] || c.k)}<span class="n">${total}</span></button>`).join('')}</div>
+        ${by.filter(x => x.total).map(({ c, total }) => `<button class="chip ${H.cadre === c.k ? 'on' : ''}" data-cadre="${c.k}">${esc(SHORT[c.k] || c.k)}<span class="n">${total}</span></button>`).join('')}
+        ${nEarly ? `<button class="chip early ${H.early ? 'on' : ''}" id="earlyF" title="Verified in an earlier round, not yet in this one">Verified earlier only<span class="n">${nEarly}</span></button>` : ''}</div>
         <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="Search name or place" value="${esc(H.q)}"></label></div>
       <div class="tablecard"><div class="tscroll"><table class="hr-table"><thead><tr><th>Name</th><th>Cadre</th><th>Range</th><th>Beat / place</th><th>Status</th></tr></thead><tbody>
         ${list.length ? list.map(p => { const st = STATUS[p.status] || [p.status, 'unverified']; return `<tr data-open="${p.cadre}" tabindex="0"><td><b>${esc(p.name)}</b>${p.desig && p.desig !== CAD[p.cadre].label && p.desig !== p.cadre ? `<div class="faint">${esc(p.desig)}</div>` : ''}</td>
           <td>${esc(p.cadre)}</td><td>${esc(p.range)}${p.range === 'Range not matched' || (p.rawRange && p.rawRange !== p.range && p.range !== 'Div HQ') ? `<div class="faint">${esc(p.rawRange)}</div>` : ''}</td>
-          <td>${esc(p.place)}</td><td><span class="pill ${st[1]}">${esc(st[0])}</span></td></tr>`; }).join('') : '<tr><td colspan="5" class="faint" style="padding:22px">No one here with this filter.</td></tr>'}
+          <td>${esc(p.place)}</td><td><span class="pill ${st[1]}">${esc(st[0])}</span>${earlyPill(p)}</td></tr>`; }).join('') : '<tr><td colspan="5" class="faint" style="padding:22px">No one here with this filter.</td></tr>'}
       </tbody></table></div></div>`;
     $('#dlBtn').onclick = () => window.HR_DOWNLOAD.open(D);
+    wireTasks(D, u);
     app.querySelectorAll('[data-range]').forEach(b => b.onclick = () => { H.range = b.dataset.range; drawHome(); });
     app.querySelectorAll('[data-cadre]').forEach(b => b.onclick = () => { H.cadre = b.dataset.cadre; drawHome(); });
+    if ($('#earlyF')) $('#earlyF').onclick = () => { H.early = !H.early; drawHome(); };
     $('#q').oninput = e => { H.q = e.target.value; const at = e.target.selectionStart; drawHome(); const i = $('#q'); i.focus(); i.setSelectionRange(at, at); };
     app.querySelectorAll('[data-open]').forEach(el => {
       const open = e => { e.preventDefault(); openCadre(el.dataset.open); };
       el.onclick = open; el.onkeydown = e => { if (e.key === 'Enter') open(e); };
     });
+  }
+  /** One line above the cadre tiles: the division's Posting places to verify, or confirmed (header.js draws it). */
+  const placesStrip = (D, u) => window.HR_HEADER && window.HR_HEADER.placesStrip ? window.HR_HEADER.placesStrip(D.places, u, D.division) : '';
+  /* ---------------- the division's task tracker (Tasks.gs) ---------------- */
+  // per cadre: verified, sheet downloaded, signed (ticked by the division), mailed to APCCF, PMC (marked by the division, approved by an admin)
+  const STEPS = [['ver', 'Verification done'], ['dl', 'Sheet downloaded'], ['sign', 'Signed'], ['mail', 'Mailed to APCCF, PMC']];
+  const TK = { open: (() => { try { return localStorage.getItem('hr-tasks') !== 'closed'; } catch (e) { return true; } })() };
+  const stOf = (D, k, s) => (D.tasks || []).find(t => t.cadre === k && t.step === s);
+  const placesDone = p => !!(p && p.confirmed && !p.check);
+  function tasksHtml(D, u) {
+    const mine = u.isAdmin || (u.level === 'Division' && u.division === D.division), p = D.places;
+    const cads = CADRES.filter(c => D.people.some(x => x.cadre === c.k));
+    const doneOf = (k, s) => { const t = stOf(D, k, s); return t && (s === 'mail' ? t.state === 'Approved' : !!t.state); };
+    const total = cads.length * STEPS.length + (p ? 1 : 0), done = cads.reduce((a, c) => a + STEPS.filter(([s]) => doneOf(c.k, s)).length, 0) + (placesDone(p) ? 1 : 0);
+    const waiting = cads.filter(c => (stOf(D, c.k, 'mail') || {}).state === 'Sent').length;
+    const who = t => t && t.by ? ` title="${esc(t.by.split(' (')[0] + ', ' + t.on.slice(0, 10) + (t.apBy ? ' · ' + t.state.toLowerCase() + ' by ' + t.apBy + ', ' + t.apOn.slice(0, 10) : ''))}"` : '';
+    const cell = (c, s) => {
+      const t = stOf(D, c.k, s), st = t ? t.state : '', dis = mine ? '' : ' disabled';
+      if (s !== 'mail') return `<td><button class="tk-c${st ? ' done' : ''}" data-tk="${c.k}|${s}"${dis}${who(t)} aria-pressed="${!!st}"><i>${st ? '✓' : ''}</i>${st ? esc(t.on.slice(0, 5)) : ''}</button></td>`;
+      if (st === 'Sent') return `<td><span class="tk-c sent"${who(t)}><i>…</i>Sent · awaiting admin</span>${u.isAdmin ? `<span class="tk-ap"><button class="btn sm good" data-ap="${c.k}|1">Approve</button><button class="btn sm" data-ap="${c.k}|0">Return</button></span>` : mine ? `<button class="tk-undo" data-tk="${c.k}|mail|0" title="Not sent after all">Undo</button>` : ''}</td>`;
+      if (st === 'Approved') return `<td><button class="tk-c done ok" data-tk="${c.k}|mail"${u.isAdmin ? '' : ' disabled'}${who(t)}><i>✓</i>Approved</button></td>`;
+      return `<td><button class="tk-c${st === 'Returned' ? ' ret' : ''}" data-tk="${c.k}|mail"${dis}${who(t)}><i>${st === 'Returned' ? '!' : ''}</i>${st === 'Returned' ? 'Returned · send again' : mine ? 'Mark as sent' : ''}</button></td>`;
+    };
+    const pl = !p ? '' : placesDone(p) ? `<a class="tk-pl ok" href="#/places${u.level === 'Division' && !u.isAdmin ? '' : '/' + enc(D.division)}"><i>✓</i><b>Posting places verified</b><span>${p.ranges} ranges, ${p.beats} beats, ${p.places} places · confirmed ${esc(String(p.confirmed.on).slice(0, 10))}</span></a>`
+      : `<a class="tk-pl" href="#/places${u.level === 'Division' && !u.isAdmin ? '' : '/' + enc(D.division)}"><i>!</i><b>Posting places</b><span>${p.check ? `${p.check} to verify` : 'not yet confirmed'} · ${p.ranges} ranges, ${p.beats} beats, ${p.places} places</span><em>${mine ? 'Verify places' : 'View'} ›</em></a>`;
+    return `<button class="tk-h" id="tkToggle" aria-expanded="${TK.open}"><b>Tasks</b><span class="tk-n">${done} of ${total} done</span><span class="tk-bar"><i style="width:${total ? Math.round(done * 100 / total) : 0}%"></i></span>
+        ${waiting ? `<span class="tk-w">${waiting} awaiting admin approval</span>` : ''}<span class="tk-tg" aria-hidden="true">${TK.open ? '▴' : '▾'}</span></button>
+      <div class="tk-b"${TK.open ? '' : ' hidden'}>${pl}
+        <div class="tscroll"><table class="tk-t"><thead><tr><th>Cadre</th>${STEPS.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead><tbody>
+        ${cads.map(c => { const ps = D.people.filter(x => x.cadre === c.k), v = ps.filter(x => isDone(x.status)).length;
+          return `<tr><th><b>${esc(SHORT[c.k] || c.k)}</b><small class="${v === ps.length ? 'ok' : ''}">${v} of ${ps.length} verified</small></th>${STEPS.map(([s]) => cell(c, s)).join('')}</tr>`; }).join('')}
+        </tbody></table></div>
+        <p class="tk-note">${mine ? 'Tick each step when it is done. “Mailed to APCCF, PMC” is approved by the admin.' : 'Ticked by the division.'} Point at a tick to see who and when.</p></div>`;
+  }
+  function wireTasks(D, u) {
+    const el = $('#hrTasks'); if (!el) return;
+    const redraw = () => { el.innerHTML = tasksHtml(D, u); wireTasks(D, u); };
+    $('#tkToggle').onclick = () => { TK.open = !TK.open; try { localStorage.setItem('hr-tasks', TK.open ? 'open' : 'closed'); } catch (e) {} redraw(); };
+    const send = async (action, body, b) => {
+      b.disabled = true;
+      try { const r = await guard(() => API.call(action, Object.assign({ division: D.division }, body))); if (H.data === D) { D.tasks = r.tasks; redraw(); } }
+      catch (e) { b.disabled = false; }
+    };
+    el.querySelectorAll('[data-tk]').forEach(b => b.onclick = () => {
+      const [k, s, off] = b.dataset.tk.split('|'), t = stOf(D, k, s);
+      const done = off === '0' ? false : !(t && t.state && t.state !== 'Returned');
+      if (s === 'ver' && done) { const ps = D.people.filter(x => x.cadre === k), v = ps.filter(x => isDone(x.status)).length;
+        if (v < ps.length && !confirm(`${v} of ${ps.length} ${SHORT[k] || k} are verified on AranyaHR. Mark the verification as done anyway?`)) return; }
+      send('taskSet', { cadre: k, step: s, done }, b);
+    });
+    el.querySelectorAll('[data-ap]').forEach(b => b.onclick = () => { const [k, a] = b.dataset.ap.split('|'); send('taskApprove', { cadre: k, approve: a === '1' }, b); });
   }
   /** Opens a cadre's page at this division, with the range chosen here (and the right tab on the CDL+BS page). */
   function openCadre(k) {
@@ -253,13 +314,15 @@
   /* ---------------- admin: approvals ---------------- */
   async function renderApprovals() {
     app.innerHTML = loader('Collecting what is waiting…', 'Asking every cadre…');
-    const seq = now(), [ov, off, cdl] = await Promise.all([loadOverview(true), API.call('off.adminSummary').catch(() => null), API.call('cdl.pending').catch(() => null)]);
+    const seq = now(), [ov, off, cdl, tk] = await Promise.all([loadOverview(true), API.call('off.adminSummary').catch(() => null), API.call('cdl.pending').catch(() => null), API.call('taskPending').catch(() => null)]);
     if (left(seq)) return;
     const n = ks => cdl ? cdl.rows.filter(p => ks.includes(p.cadre)).length : '—';
     const box = (title, count, sub, href) => `<a class="tile" href="${href}" style="text-decoration:none"><div class="t"><b>${esc(title)}</b><span>${sub}</span><br><span class="num hr-big">${count}</span> <span class="faint">waiting</span></div></a>`;
     app.innerHTML = `<div class="head"><div><h1 class="page-title">Approvals.</h1><p class="page-sub">What is waiting for an admin, cadre by cadre. Each opens that cadre’s own approval screen.</p></div></div>
       <div class="tiles">
         ${box('User accounts', ov.pendingUsers, 'New accounts waiting for approval', '#/users')}
+        <div class="tile"><div class="t"><b>Mailed to APCCF, PMC</b><span>Staff lists the divisions say they have mailed. Approve on the division’s page.</span><br><span class="num hr-big">${tk ? tk.rows.length : '—'}</span> <span class="faint">waiting</span>
+          ${tk && tk.rows.length ? `<div class="tk-list">${[...new Set(tk.rows.map(r => r.division))].map(dv => `<a href="#/d/${enc(dv)}">${esc(dv)} · ${tk.rows.filter(r => r.division === dv).map(r => esc(SHORT[r.cadre] || r.cadre)).join(', ')}</a>`).join('')}</div>` : ''}</div></div>
         ${box('FR, DR/Fr, FG', off ? off.pending : '—', 'Corrections and new officers sent by divisions', 'officers.html#/admin')}
         ${box('DL / CDL and Ban Sahayak', n(['CDL', 'CDLA', 'BS']), 'New DLs / CDLs and removals', 'cdl.html#/approvals')}
         ${box('Aranya Sathi and DEO', n(['AS', 'DEO']), 'Removals', 'cdl.html?set=sathi#/approvals')}

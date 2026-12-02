@@ -252,9 +252,11 @@
   const whole = c => /^CDL./.test(c || '') ? 'CDL' : c;   // CDLD / CDLA → the CDL list they are part of
   const inPart = (p, c) => !/^CDL./.test(c || '') || (c === 'CDLA') === (p.mode === 'Through agency');
   function people(div, cadre = 'CDL') { return st.people.filter(p => p.division === div && p.state !== 'removed' && (!cadre || (p.cadre === whole(cadre) && inPart(p, cadre)))); }
+  // verified in an earlier round (Round.gs), not yet in this one
+  const earlyOnly = (p, s) => !!p.prevVer && /^(ready|missing|problem)$/.test(s || status(p));
   function counts(list) {
-    const c = { all: 0, missing: 0, ready: 0, problem: 0, confirmed: 0, remove: 0, added: 0, changed: 0 };
-    list.forEach(p => { const s = status(p); if (s === 'removed') return; c.all++; c[s]++; if (p.state === 'add-pending') c.added++; if (changed(p).length) c.changed++; });
+    const c = { all: 0, missing: 0, ready: 0, problem: 0, confirmed: 0, remove: 0, added: 0, changed: 0, early: 0 };
+    list.forEach(p => { const s = status(p); if (s === 'removed') return; c.all++; c[s]++; if (p.state === 'add-pending') c.added++; if (changed(p).length) c.changed++; if (earlyOnly(p, s)) c.early++; });
     c.active = c.all - c.remove;
     return c;
   }
@@ -343,6 +345,6 @@
     get pendingLoaded() { return !LIVE || !!st.pendingRows; }, get logLoaded() { return !LIVE || !!st.logAt; }, api: API, get saving() { return waiting; },
     onError: fn => { hooks.error = fn; }, onBusy: fn => { hooks.busy = fn; }, BS_PAY, CADRES, DUTIES, PLACES, HQ, DIV_PLACES, RANGE_PLACES, MODES, show: fmt, original, changed, lastEdit, DISTRICTS, REASONS, LABEL, REQUIRED, REQUIRED_BS,
     get user() { return st.user; }, get log() { return st.log; }, get all() { return st.people; }, get pendingCount() { return LIVE ? (st.meta ? st.meta.pending : 0) : pending().length; },
-    find, people, counts, divisions, status, missing, update, confirm, unconfirm, bulk, markNotWorking, undoRemoval, resolveFlag,
+    find, people, counts, earlyOnly, divisions, status, missing, update, confirm, unconfirm, bulk, markNotWorking, undoRemoval, resolveFlag,
     addPerson, pending, decide, similar, canCertify, certify, reopen, locked, certifiedBy: (div, cadre) => st.certified[ck(div, cadre)] || null, signIn, signOut, reset };
 })();

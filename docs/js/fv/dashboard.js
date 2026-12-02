@@ -43,7 +43,7 @@
   const SELS = [['circle', 'Circle'], ['division', 'Division'], ['status', 'Details'], ['ver', 'Verification'], ['place', 'Place of posting'], ['duty', 'Nature of works'], ['qual', 'Qualification'], ['age', 'Age'], ['miss', 'Missing detail']];
   const EMPTY = { q: '', circle: '', division: '', status: '', ver: '', place: '', duty: '', qual: '', age: '', joined: '', miss: '' };
   const D = {
-    f: Object.assign({}, EMPTY), tab: 'overview', at: 0, rows: [], log: [], logTotal: 0, sheetUrl: '', meta: null,
+    once: false, f: Object.assign({}, EMPTY), tab: 'overview', at: 0, rows: [], log: [], logTotal: 0, sheetUrl: '', meta: null,
     by: 'circle', dsort: 'low', sort: { k: 'circle', dir: 1 }, shown: 100,
     dv: { show: 'all', sort: 'circle' }, L: { act: 'all', days: '', who: '', q: '', day: '' }, rp: { only: false, days: '30' },
   };
@@ -53,7 +53,8 @@
     const v = A().fromServer(Object.assign({}, r)), miss = A().missingOfSaved(r), dob = when(r.dob), doj = when(r.doj);
     const age = dob ? Math.floor((Date.now() - dob) / (365.2425 * DAY)) : null;
     const place = v.placeType === 'Div HQ' ? 'Div HQ' : v.placeType === 'Range' ? (SUBS.includes(v.subType) ? v.subType : 'Range (not specified)') : 'Not given';
-    return { r, v, miss, done: !miss.length, ver: !!r.ver, list: A().fromList(r), age, ageBand: age == null ? 'Not given' : (AGES.find(b => age >= b[1] && age < b[2]) || AGES[0])[0],
+    // early: verified in an earlier round only (Round.gs); "Now or earlier" (D.once) counts it as verified
+    return { r, v, miss, done: !miss.length, ver0: !!r.ver, early: !r.ver && !!r.verPrev, get ver() { return this.ver0 || (D.once && this.early); }, list: A().fromList(r), age, ageBand: age == null ? 'Not given' : (AGES.find(b => age >= b[1] && age < b[2]) || AGES[0])[0],
       doj, jk: doj ? doj.getFullYear() + '-' + p2(doj.getMonth() + 1) : '', place, duty: v.duty || 'Not given', qual: r.qual || 'Not given',
       text: [r.name, r.circle, r.division, r.qual, r.deptRef, r.dirRef, r.apptRef, r.placeName, r.placeSub, r.works, r.id, r.updBy].join(' ').toLowerCase() };
   }
@@ -62,7 +63,7 @@
   function view(skip) {
     const f = D.f, q = f.q.trim().toLowerCase(), sk = k => skip === k || (skip === 'circle' && k === 'division');
     return D.rows.filter(x => (sk('circle') || !f.circle || x.r.circle === f.circle) && (sk('division') || !f.division || x.r.division === f.division)
-      && (sk('status') || !f.status || (f.status === 'done') === x.done) && (sk('ver') || !f.ver || (f.ver === 'yes') === x.ver) && (sk('place') || !f.place || x.place === f.place)
+      && (sk('status') || !f.status || (f.status === 'done') === x.done) && (sk('ver') || !f.ver || (f.ver === 'early' ? x.early && !x.ver0 : (f.ver === 'yes') === x.ver)) && (sk('place') || !f.place || x.place === f.place)
       && (sk('duty') || !f.duty || x.duty === f.duty) && (sk('qual') || !f.qual || x.qual === f.qual) && (sk('age') || !f.age || x.ageBand === f.age)
       && (sk('joined') || !f.joined || x.jk.startsWith(f.joined)) && (sk('miss') || !f.miss || x.miss.includes(f.miss)) && (sk('q') || !q || x.text.includes(q)));
   }
@@ -85,7 +86,7 @@
     if (f.circle) out.push(['circle', `Circle: ${f.circle}`]);
     if (f.division) out.push(['division', `Division: ${f.division}`]);
     if (f.status) out.push(['status', f.status === 'done' ? 'Added (all details)' : 'Details missing']);
-    if (f.ver) out.push(['ver', f.ver === 'yes' ? 'Verified' : 'Not verified']);
+    if (f.ver) out.push(['ver', f.ver === 'yes' ? 'Verified' : f.ver === 'early' ? 'Verified earlier only' : 'Not verified']);
     if (f.place) out.push(['place', `Posted at: ${f.place}`]);
     if (f.duty) out.push(['duty', `Works: ${f.duty}`]);
     if (f.qual) out.push(['qual', `Qualification: ${f.qual}`]);
@@ -119,9 +120,10 @@
     const started = new Set(D.rows.map(x => x.r.circle + '|' + x.r.division)).size;
     $('#asof').textContent = `As of ${stamp()} · ${n(D.rows.length)} volunteers from ${n(started)} divisions · click any card, bar or slice to filter.`;
     const sh = $('#dSheet'); if (D.sheetUrl) { sh.href = D.sheetUrl; sh.classList.remove('hidden'); }
-    $('#dwrap').innerHTML = `<div class="kpis dk" id="kpis"></div><div class="dtabs" id="dtabs" role="tablist"></div>
+    $('#dwrap').innerHTML = `${D.rows.some(x => x.early) ? `<div class="exbar"><div class="seg hd-once" id="onceSeg" title="Volunteers verified in an earlier round, not yet in this one, show in yellow"><span class="faint">Verified</span><button data-once="" class="${D.once ? '' : 'on'}">This round</button><button data-once="1" class="${D.once ? 'on' : ''}">Now or earlier</button></div></div>` : ''}<div class="kpis dk" id="kpis"></div><div class="dtabs" id="dtabs" role="tablist"></div>
       <div class="fbar" id="fbar"></div><div id="dbody"></div>`;
     drawFbar(); wire(); drawAll();
+    document.querySelectorAll('#onceSeg [data-once]').forEach(b => b.onclick = () => { D.once = !!b.dataset.once; document.querySelectorAll('#onceSeg [data-once]').forEach(x => x.classList.toggle('on', x === b)); drawAll(); });
   }
   function setTab(t) {
     D.tab = t; history.replaceState(null, '', '#/admin' + (t === 'overview' ? '' : '/' + t));
@@ -160,7 +162,7 @@
         h = opt('', 'All divisions') + D.meta.circles.filter(x => !f.circle || x.circle === f.circle).map(x => `<optgroup label="${esc(x.circle)}">${x.divisions
           .map(d => opt(x.circle + '|' + d, d, c[x.circle + '|' + d] || 0, f.circle === x.circle && f.division === d)).join('')}</optgroup>`).join('');
       } else if (k === 'status') { const c = tally(view('status'), x => x.done ? 'done' : 'missing'); h = opt('', 'All') + opt('done', 'Added (all details)', c.done || 0, f.status === 'done') + opt('missing', 'Details missing', c.missing || 0, f.status === 'missing'); }
-      else if (k === 'ver') { const c = tally(view('ver'), x => x.ver ? 'yes' : 'no'); h = opt('', 'All') + opt('yes', 'Verified', c.yes || 0, f.ver === 'yes') + opt('no', 'Not verified', c.no || 0, f.ver === 'no'); }
+      else if (k === 'ver') { const c = tally(view('ver'), x => x.ver ? 'yes' : 'no'); h = opt('', 'All') + opt('yes', 'Verified', c.yes || 0, f.ver === 'yes') + opt('no', 'Not verified', c.no || 0, f.ver === 'no') + (D.rows.some(x => x.early) ? opt('early', 'Verified earlier only', view('ver').filter(x => x.early).length, f.ver === 'early') : ''); }
       else { const c = tally(view(k), x => k === 'miss' ? x.miss : x[k === 'age' ? 'ageBand' : k]); h = opt('', 'All') + LISTS[k](c).filter(v => c[v] || f[k] === v).map(v => opt(v, v, c[v] || 0, f[k] === v)).join(''); }
       s.innerHTML = h;
     });
@@ -225,6 +227,7 @@
     if (k === 'all') { D.f = Object.assign({}, EMPTY); $('#fq').value = ''; return drawAll(); }
     if (k === 'done' || k === 'missing') return setF({ status: f.status === k ? '' : k });
     if (k === 'ver') return setF({ ver: f.ver === 'no' ? '' : 'no' });
+    if (k === 'early') return setF({ ver: f.ver === 'early' ? '' : 'early' });
     if (k === 'divs' || k === 'notstarted') { D.dv.show = k === 'divs' ? 'all' : 'notstarted'; return setTab('divisions'); }
     if (k === 'log') { Object.assign(D.L, { days: '7', day: '' }); return setTab('log'); }
     if (k === 'age' || k === 'field') {
@@ -235,7 +238,8 @@
 
   /* ---------------- KPI cards ---------------- */
   function kpis() {
-    const v = view(), f = D.f, done = v.filter(x => x.done).length, miss = v.length - done, ver = v.filter(x => x.ver).length, lst = v.filter(x => x.list).length;
+    const v = view(), f = D.f, done = v.filter(x => x.done).length, miss = v.length - done, ver = v.filter(x => x.ver).length, lst = v.filter(x => x.list && x.ver0).length;
+    const early = v.filter(x => x.early).length, anyE = D.rows.some(x => x.early);
     const divs = scopeDivs(), has = new Set(D.rows.map(x => x.r.circle + '|' + x.r.division)), started = divs.filter(d => has.has(d.c + '|' + d.d)).length;
     const ages = v.filter(x => x.age != null), avg = ages.length ? ages.reduce((a, x) => a + x.age, 0) / ages.length : null;
     const field = v.filter(x => x.place === 'Beat' || x.place === 'Camp').length;
@@ -244,7 +248,8 @@
       ['all', 'Volunteers entered', n(v.length), v.length === D.rows.length ? 'every saved entry' : `of ${n(D.rows.length)} in all`, 'muted', 100, !hasF()],
       ['done', 'Added', n(done), `${pct(done, v.length)}% have all details`, 'good', pct(done, v.length), f.status === 'done'],
       ['missing', 'Details missing', n(miss), 'saved, not complete', 'warn', pct(miss, v.length), f.status === 'missing'],
-      ['ver', 'Verified', `${n(ver)}<small class="of"> / ${n(v.length)}</small>`, `${n(lst)} in Directorate list · ${n(v.length - ver)} not verified`, 'blue', pct(ver, v.length), f.ver === 'no'],
+      ['ver', !anyE ? 'Verified' : D.once ? 'Verified, now or earlier' : 'Verified this round', `${n(ver)}<small class="of"> / ${n(v.length)}</small>`, `${n(lst)} in Directorate list · ${n(v.length - ver)} not verified`, 'blue', pct(ver, v.length), f.ver === 'no'],
+      ...(anyE && !D.once ? [['early', 'Verified earlier only', n(early), `${pct(early, v.length)}% · to verify again`, 'early', pct(early, v.length), f.ver === 'early']] : []),
       ['divs', 'Divisions reporting', `${n(started)}<small class="of"> / ${n(divs.length)}</small>`, `${pct(started, divs.length)}% have started`, 'blue', pct(started, divs.length)],
       ['notstarted', 'Not started', n(divs.length - started), 'divisions with no entry', divs.length - started ? 'hot' : 'muted', pct(divs.length - started, divs.length)],
       ['age', 'Average age', avg == null ? '—' : avg.toFixed(1), `${n(ages.length)} with date of birth`, 'violet', null],
@@ -389,7 +394,7 @@
         <td>${place}</td>
         <td>${v.duty ? esc(v.duty) : '<span class="faint">—</span>'}${v.wdet ? `<div class="faint">${esc(v.wdet)}</div>` : ''}</td>
         <td>${x.done ? '<span class="pill verified">Complete</span>' : `<span class="pill attn">${x.miss.length} missing</span><div class="faint">${esc(x.miss.slice(0, 3).join(', '))}${x.miss.length > 3 ? '…' : ''}</div>`}</td>
-        <td>${x.ver ? `<span class="pill vpill">✓ Verified</span><div class="faint">${x.list ? 'Directorate list' : esc(String(r.verBy || '').split(' (')[0])}</div>` : '<span class="pill nv">Not verified</span>'}</td></tr>`;
+        <td>${x.early && !x.ver0 ? `<span class="pill earlier" title="${esc('Verified in an earlier round' + (r.verPrevOn ? ' on ' + r.verPrevOn : '') + (r.verPrevBy ? ' by ' + r.verPrevBy : ''))}">Last verified ${esc((m => m ? ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2] - 1] + ' ' + m[3] : 'earlier')(/(\d{2})-(\d{2})-(\d{4})/.exec(r.verPrevOn || '')))}</span>` : x.ver ? `<span class="pill vpill">✓ Verified</span><div class="faint">${x.list ? 'Directorate list' : esc(String(r.verBy || '').split(' (')[0])}</div>` : '<span class="pill nv">Not verified</span>'}</td></tr>`;
     }).join('')}</tbody></table></div>
       <div class="tfoot"><span class="faint">Showing ${n(rows.length)} of ${n(list.length)} · Excel and PDF include every matching volunteer</span>
         ${list.length > rows.length ? `<button class="btn sm" id="vMore">Show ${n(Math.min(200, list.length - rows.length))} more</button>` : ''}</div></div>`;

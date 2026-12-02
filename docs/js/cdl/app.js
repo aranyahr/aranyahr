@@ -53,7 +53,10 @@
     const t = $('#toast'); t.textContent = msg; t.classList.add('on');
     clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2600);
   }
-  const earlier = p => p && p.prevVer ? ` <span class="pill earlier" title="${esc('Verified in the earlier round' + (p.prevOn ? ' on ' + p.prevOn : '') + (p.prevBy ? ' by ' + p.prevBy : '') + '. Verify again for this round.')}">Verified earlier${p.prevOn ? ' · ' + esc(String(p.prevOn).slice(0, 10)) : ''}</span>` : '';
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const monthOf = s => { const m = /(\d{2})-(\d{2})-(\d{4})/.exec(s || ''); return m ? MON[+m[2] - 1] + ' ' + m[3] : ''; };
+  // verified in an earlier round (Round.gs), not yet in this one: "Last verified Nov 2026", in yellow
+  const earlier = p => p && p.prevVer ? ` <span class="pill earlier" title="${esc('Verified in an earlier round' + (p.prevOn ? ' on ' + p.prevOn : '') + (p.prevBy ? ' by ' + p.prevBy : '') + '. Verify again for this round.')}">Last verified${monthOf(p.prevOn) ? ' ' + esc(monthOf(p.prevOn)) : ' earlier'}</span>` : '';
   const pill = (s, p) => `<span class="pill ${s}">${STATUS[s]}</span>${s !== 'confirmed' && s !== 'removed' ? earlier(p) : ''}${p && p.state === 'add-pending' ? ' <span class="pill added">New · awaiting approval</span>' : ''}`;
   function bar(c) {
     const t = c.active || 1, w = n => (n / t * 100).toFixed(1) + '%';
@@ -134,7 +137,7 @@
     return S.people(ui.div, ui.cadre).filter(p => {
       const s = S.status(p);
       if (ui.keep.has(p.id)) return true;
-      if (ui.filter === 'added' ? p.state !== 'add-pending' : ui.filter === 'changed' ? !S.changed(p).length : ui.filter !== 'all' && s !== ui.filter) return false;
+      if (ui.filter === 'added' ? p.state !== 'add-pending' : ui.filter === 'changed' ? !S.changed(p).length : ui.filter === 'early' ? !S.earlyOnly(p, s) : ui.filter !== 'all' && s !== ui.filter) return false;
       if (ui.range && p.range !== ui.range) return false;
       if (!modeOk(p)) return false;
       if (q && !(p.name.toLowerCase().includes(q) || (p.beat || '').toLowerCase().includes(q))) return false;
@@ -158,9 +161,9 @@
     const ranges = [...new Set(all.map(p => p.range).filter(Boolean))].sort();
     const list = visible();
     const readyHere = list.filter(p => S.status(p) === 'ready');
-    const chips = [['all', 'All'], ['missing', 'Missing info'], ['ready', 'Ready to verify'], ['problem', 'Problem'], ['confirmed', 'Verified'], ['remove', 'Removal pending'], ['added', 'New'], ['changed', 'Changed']]
+    const chips = [['all', 'All'], ['missing', 'Missing info'], ['ready', 'Ready to verify'], ['problem', 'Problem'], ['confirmed', 'Verified'], ['early', 'Verified earlier only'], ['remove', 'Removal pending'], ['added', 'New'], ['changed', 'Changed']]
       .filter(([k]) => k === 'all' || (k === 'changed' ? ui.track && rc[k] : rc[k]) || ui.filter === k)
-      .map(([k, t]) => `<button class="chip ${ui.filter === k ? 'on' : ''}" data-act="filter" data-v="${k}">${t}<span class="k">${rc[k === 'all' ? 'all' : k]}</span></button>`).join('');
+      .map(([k, t]) => `<button class="chip${k === 'early' ? ' early' : ''} ${ui.filter === k ? 'on' : ''}" data-act="filter" data-v="${k}">${t}<span class="k">${rc[k === 'all' ? 'all' : k]}</span></button>`).join('');
 
     app.innerHTML = `
       <div class="crumbs"><a href="#/${S.user.role === 'admin' ? 'divisions' : ''}">All divisions</a> › <a href="#/c/${enc(info.circle)}">${esc(info.circle)} circle</a></div>
