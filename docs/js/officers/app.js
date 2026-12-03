@@ -39,6 +39,7 @@
 
   /* ---------------- small helpers ---------------- */
   const HELP = { name: 'Sudipta Kundu', office: 'Aranya Bhawan', phone: '+91 70442 30806', tel: '+917044230806' };
+  const MORE = ((window.HR_CONFIG || {}).HELP_MORE) || [];   // more people to call (config.js)
   function toast(msg, err) { const t = $('#toast'); t.textContent = msg; t.className = 'toast on' + (err ? ' err' : ''); clearTimeout(t._t); t._t = setTimeout(() => t.className = 'toast', 3800); }
   /* ---------- loading animation: a tree that draws itself, a moving bar, rotating messages and tips ---------- */
   const TREE = `<svg class="tree" viewBox="0 0 64 64" aria-hidden="true">
@@ -66,7 +67,7 @@
       <p class="ld-step">${esc(STEPS[kind][1] || '')}</p>
       <p class="ld-tip">${esc(TIPS[Math.floor(Math.random() * TIPS.length)])}</p>
       <p class="ld-slow faint"></p>
-      <p class="ld-help">Need help? ${HELP.name}, ${HELP.office} · <a href="tel:${HELP.tel}">${HELP.phone}</a> · <a href="#" data-help>How to use</a></p></div>`;
+      <p class="ld-help">Need help? ${HELP.name}, ${HELP.office} · <a href="tel:${HELP.tel}">${HELP.phone}</a>${MORE.map(m => ` · <b>${m.name}</b> · <a href="tel:${m.tel}">${m.phone}</a>`).join('')} · <a href="#" data-help>How to use</a></p></div>`;
   }
   /** Rotates the messages of every .loader on screen; stops by itself when the loader is gone. */
   function animateLoader(root) {
@@ -134,7 +135,7 @@
 
   /* ---------------- help ---------------- */
   const helpStrip = () => `<div class="help-strip"><span class="hq" aria-hidden="true">?</span>
-    <span>Need help? Contact <b>${HELP.name}</b>, ${HELP.office} · <a href="tel:${HELP.tel}">${HELP.phone}</a></span>
+    <span>Need help? Contact <b>${HELP.name}</b>, ${HELP.office} · <a href="tel:${HELP.tel}">${HELP.phone}</a>${MORE.map(m => ` · <b>${m.name}</b> · <a href="tel:${m.tel}">${m.phone}</a>`).join('')}</span>
     <button class="btn sm ghost" data-help>How to use</button></div>`;
   function openHelp() {
     if ($('#helpScrim')) return;
@@ -144,7 +145,7 @@
         <button class="x" id="helpClose" aria-label="Close">×</button></div>
       <div class="dbody">
         <div class="help-contact"><div><span class="faint">For any help, please contact</span><b>${HELP.name}</b><span>${HELP.office}</span></div>
-          <a class="btn primary" href="tel:${HELP.tel}">Call ${HELP.phone}</a></div>
+          <a class="btn primary" href="tel:${HELP.tel}">Call ${HELP.phone}</a></div>${MORE.map(m => `<div class="help-contact"><div><b>${m.name}</b></div><a class="btn primary" href="tel:${m.tel}">Call ${m.phone}</a></div>`).join('')}
         <ol class="help-steps">
           <li><b>Choose your circle, then your division.</b> The ring shows how much is verified.</li>
           <li><b>Open each officer’s card.</b> Check the <b>Posting and home district</b> box first. It matters most.</li>
