@@ -48,8 +48,21 @@ function prefixedProps_(p) {
 
 /* ============================================================ HTTP */
 
-/** GET: a health check. */
-function doGet() { return hrJson_({ ok: true, app: 'AranyaHR API', time: hrNow_() }); }
+/**
+ * GET: a health check. As the web app runs as its owner, it also finishes the owner's one-off jobs, so no one has to run them in the editor:
+ * the Circle HQs (CircleHq.gs, once) and the 10-minute timer (warm), made again if the owner has none.
+ */
+function doGet(e) {
+  const out = { ok: true, app: 'AranyaHR API', time: hrNow_() };
+  // ?circlehqs: run the Circle HQ check again and show what it did (it only adds what is missing)
+  if (e && e.parameter && 'circlehqs' in e.parameter) { try { out.circleHqsLog = hrCircleHqs(); } catch (err) { out.circleHqsLog = 'error: ' + err.message; } }
+  try { hrCircleHqsOnce_(); out.circleHqs = PropertiesService.getScriptProperties().getProperty(CHQ_DONE) ? 'done' : 'pending'; } catch (e) { out.circleHqs = 'error: ' + e.message; }
+  try {
+    if (!ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'warm')) { ScriptApp.newTrigger('warm').timeBased().everyMinutes(10).create(); out.timer = 'made'; }
+    else out.timer = 'on';
+  } catch (e) { out.timer = 'error: ' + e.message; }
+  return hrJson_(out);
+}
 
 function doPost(e) {
   try {
