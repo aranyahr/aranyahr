@@ -62,7 +62,7 @@ function hrCircleHqs() {
     });
   });
   // what was read from those tabs is made again
-  CacheService.getScriptCache().removeAll(['hr:divs', 'hr:ranges']);
+  hrForget_(['hr:divs', 'hr:ranges']);
   try { modules_().off.actions.adminRefresh({}); } catch (e) { log.push('Officers cache: ' + e.message); }
   try { modules_().cdl.setup(); } catch (e) { log.push('DL/CDL cache: ' + e.message); }
   hrDataChanged_();

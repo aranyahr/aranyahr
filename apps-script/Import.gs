@@ -74,6 +74,7 @@ function hrImportReplace_(sh, rows) {
   hrImportFit_(sh, data.length, nc);
   sh.getRange(1, 1, data.length, nc).setNumberFormat('@').setValues(data);
   sh.setFrozenRows(1);
+  if (sh.getName() === 'Volunteers') hrFvChanged_();   // the FV list's cached copy is old now
   return data.length - 1;
 }
 // adds the rows whose Circle + Division (or, without those columns, the whole row) the tab does not have yet, column by column heading
@@ -89,5 +90,6 @@ function hrImportAppend_(sh, rows) {
   const at = Math.max(have.length, sh.getLastRow()) + 1;
   hrImportFit_(sh, at - 1 + add.length, th.length);
   sh.getRange(at, 1, add.length, th.length).setNumberFormat('@').setValues(add);
+  if (sh.getName() === 'Volunteers') hrFvChanged_();
   return add.length;
 }

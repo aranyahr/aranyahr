@@ -39,7 +39,7 @@ function hrNewRound() {
     ['Round noted in Settings', () => { hrRoundSetting_('Verification round', label); hrRoundSetting_('Round started on', hrNow_()); return 'done'; }],
     ['DL/CDL, BS, AS, DEO cache', () => { modules_().cdl.setup(); return 'made again'; }],
     ['FR, DR/Fr, FG cache', () => { modules_().off.actions.adminRefresh({}); return 'made again'; }],
-    ['Other caches', () => { CacheService.getScriptCache().removeAll(['hr:divs', 'hr:ranges', 'hr:settings']); hrDataChanged_(); return 'cleared'; }],
+    ['Other caches', () => { hrForget_(['hr:divs', 'hr:ranges', 'hr:settings']); hrDataChanged_(); return 'cleared'; }],
   ];
   for (const [name, fn] of steps) {
     if (done[name]) { log.push('✓ ' + name + ' (done before)'); continue; }
@@ -57,6 +57,7 @@ function hrNewRound() {
 
 /** One tab: the verified rows' verification goes to the three "Earlier" columns, then is cleared. Returns what it did, in words. */
 function hrRoundTab_(ss, tab, label, c, fmtWhen) {
+  if (tab === 'Volunteers') hrFvChanged_();
   const sh = ss.getSheetByName(tab);
   if (!sh || sh.getLastRow() < 2) return 'nothing to do';
   const v = sh.getDataRange().getValues(), head = v[0].map(h => String(h).trim()), at = h => head.indexOf(h);
@@ -81,6 +82,7 @@ function hrRoundTab_(ss, tab, label, c, fmtWhen) {
   }
   sh.getRange(2, at(HR_EARLIER[0]) + 1, n, 3).setNumberFormat('@').setValues(earlier);
   c.clear.forEach((h, i) => { if (at(h) >= 0) sh.getRange(2, at(h) + 1, n, 1).setValues(cleared[i]); });
+  if (tab === 'Volunteers') hrFvChanged_();
   return moved + ' of ' + n + ' verified earlier; all now to be verified again';
 }
 
@@ -98,5 +100,5 @@ function hrRoundCerts_(ss, label) {
 function hrRoundSetting_(key, value) {
   const sh = hrTab_(HR.SETTINGS), v = sh.getDataRange().getValues(), i = v.findIndex(r => hrFmt_(r[0]) === key);
   sh.getRange(i > 0 ? i + 1 : sh.getLastRow() + 1, 1, 1, 2).setNumberFormat('@').setValues([[key, value]]);
-  CacheService.getScriptCache().remove('hr:settings');
+  hrForget_(['hr:settings']);
 }

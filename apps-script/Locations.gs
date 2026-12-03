@@ -60,7 +60,7 @@ function locReadAll_() {
   divs_().forEach(d => { try { c.put('hr:loc|' + d.division, JSON.stringify(by[d.division] || []), 3600); } catch (e) { /* too big: read again next time */ } });
   return Object.assign(t, { by });
 }
-function locForget_(division) { CacheService.getScriptCache().removeAll(['hr:loc|' + division, 'hr:ranges', 'hr:locsum|' + division]); }
+function locForget_(division) { hrForget_(['hr:loc|' + division, 'hr:ranges', 'hr:locsum|' + division]); }
 // an entry the division is asked about ("To check" on the Posting places page; the same rule as toCheck in places.js)
 const LOC_CHECK_ = /please check|from the staff lists|not in the location mapping|officers' list|staff are posted here/i;
 /** For the division's home page: how many ranges, beats and places, how many to check, and whether the list is confirmed. */

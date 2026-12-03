@@ -53,6 +53,7 @@ function prefixedProps_(p) {
  * the Circle HQs (CircleHq.gs, once) and the 10-minute timer (warm), made again if the owner has none.
  */
 function doGet(e) {
+  HR_REQ_ = {};
   const out = { ok: true, app: 'AranyaHR API', time: hrNow_() };
   // ?circlehqs: run the Circle HQ check again and show what it did (it only adds what is missing)
   if (e && e.parameter && 'circlehqs' in e.parameter) { try { out.circleHqsLog = hrCircleHqs(); } catch (err) { out.circleHqsLog = 'error: ' + err.message; } }
@@ -65,6 +66,7 @@ function doGet(e) {
 }
 
 function doPost(e) {
+  HR_REQ_ = {};
   try {
     const body = hrDefuse_(JSON.parse((e && e.postData && e.postData.contents) || '{}')), a = String(body.action || '');
     if (a === 'logout') { hrLogout_(body.token); return hrJson_({ ok: true, data: {} }); }
@@ -163,6 +165,11 @@ function hrCacheGet_(key) {
 
 let HR_SS_ = null;
 var HR_MEMO_ = null;   // read-once store for one request that reads every division (beats_), else null
+// divisions, ranges and settings, once per request: emptied when a request starts and whenever their cache is cleared (hrForget_)
+var HR_REQ_ = {};
+function hrForget_(keys) { CacheService.getScriptCache().removeAll(keys); HR_REQ_ = {}; }
+/** The FV sheet was written outside the FV page (round, import, refresh): its cached copy (Volunteers.gs readAll_) is old now. */
+function hrFvChanged_() { prefixedProps_('fv:').getScriptProperties().setProperty('allVer', String(Date.now())); }
 function hrSs_() { return HR_SS_ || (HR_SS_ = SpreadsheetApp.openById(sheetId_('HR'))); }
 function hrTab_(name) { return hrSs_().getSheetByName(name); }
 function hrIsDate_(v) { return Object.prototype.toString.call(v) === '[object Date]'; }
@@ -193,6 +200,10 @@ function setCells_(t, r, vals) {
 /* ============================================================ settings */
 
 function settingsAll_() {
+  if (HR_REQ_.settings) return HR_REQ_.settings;
+  return (HR_REQ_.settings = settingsRead_());
+}
+function settingsRead_() {
   const c = CacheService.getScriptCache(), s = c.get('hr:settings');
   if (s) return JSON.parse(s);
   const o = Object.assign({}, SETTINGS_DEFAULT);
@@ -208,7 +219,7 @@ function setSetting_(body) {
     const sh = hrTab_(HR.SETTINGS), v = sh.getDataRange().getValues(), i = v.findIndex(r => hrFmt_(r[0]) === key);
     sh.getRange(i > 0 ? i + 1 : sh.getLastRow() + 1, 1, 1, 2).setNumberFormat('@').setValues([[key, value]]);
   });
-  CacheService.getScriptCache().remove('hr:settings');
+  hrForget_(['hr:settings']);
   return settings_();
 }
 
@@ -216,6 +227,10 @@ function setSetting_(body) {
  * Divisions tab: Circle, Division (the names AranyaHR uses), and each module's own "Circle | Division". */
 
 function divs_() {
+  if (HR_REQ_.divs) return HR_REQ_.divs;
+  return (HR_REQ_.divs = divsRead_());
+}
+function divsRead_() {
   const c = CacheService.getScriptCache(), s = c.get('hr:divs');
   if (s) return JSON.parse(s);
   const v = hrTab_(HR.DIVS).getDataRange().getValues(), head = v[0].map(h => String(h).trim()), out = [];
@@ -262,6 +277,10 @@ const normRange_ = s => String(s || '').toLowerCase().replace(/\b(range|rng|r|fo
 // the Division HQ, however a list writes it: "Div HQ", "DFO office", "Attached to Division Office", "Leave Reserve", "On training at SFTI"…
 const isHq_ = s => /^\s*(div(ision|n|isional)?\.?\s*(hq|h\.q\.?|head\s*quarters?|(forest\s+)?office\b.*)|hq|h\.q\.?|dfo\s*office|head\s*quarters?|circle\s*hq|division office head\s*quarters?|apccf office|awlw( office)?|attach(ed)?\s+(officer\s+)?(to|with)\s+(the\s+)?(division|div\.?|h\.?\s*q|office of the awlw|awlw)\b.*|attach(ed)?\s+(to|with)\s+.*\bdivision|div\.?\s*attached|leave reserve.*|.*\btraining\b.*|.*,\s*hq|hq\s*\/.*|.*\bwildlife division)\s*$/i.test(String(s || ''));
 function rangesAll_() {
+  if (HR_REQ_.ranges) return HR_REQ_.ranges;
+  return (HR_REQ_.ranges = rangesRead_());
+}
+function rangesRead_() {
   const c = CacheService.getScriptCache(), s = c.get('hr:ranges');
   if (s) return JSON.parse(s);
   if (locHas_()) { const o = locRanges_(); c.put('hr:ranges', JSON.stringify(o), 3600); return o; }   // Locations.gs; the Ranges tab until it is filled
@@ -531,7 +550,7 @@ function rangeAlias_(body, user) {
     if (i > 0) { const al = hrFmt_(v[i][3]).split(';').map(s => s.trim()).filter(Boolean); if (alias && al.indexOf(alias) < 0) al.push(alias); sh.getRange(i + 1, 4).setNumberFormat('@').setValue(al.join('; ')); }
     else sh.getRange(sh.getLastRow() + 1, 1, 1, 4).setNumberFormat('@').setValues([[d.circle, d.division, range, alias && alias !== range ? alias : '']]);
   });
-  CacheService.getScriptCache().remove('hr:ranges');
+  hrForget_(['hr:ranges']);
   return ranges_({ division: d.division });
 }
 
@@ -555,7 +574,7 @@ function hrSetup() {
   Object.keys(modules_()).forEach(m => { modules_()[m].setup(); Logger.log(m + ': ready'); });
   locTabs_();
   if (hrTab_(HR.DIVS).getLastRow() < 2) seedDivisions_();
-  CacheService.getScriptCache().removeAll(['hr:divs', 'hr:ranges', 'hr:settings']); hrDataChanged_();
+  hrForget_(['hr:divs', 'hr:ranges', 'hr:settings']); hrDataChanged_();
   if (hrTab_(HR.RANGES).getLastRow() < 2) seedRanges_();
   if (hrTab_(HR.USERS).getLastRow() < 2) moveCdlUsers_();
   if (!ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'warm')) ScriptApp.newTrigger('warm').timeBased().everyMinutes(10).create();
@@ -564,6 +583,7 @@ function hrSetup() {
 }
 /** Every 10 minutes: each module refills its cache before it expires. */
 function warm() {
+  HR_REQ_ = {};
   try { hrCircleHqsOnce_(); } catch (e) { Logger.log('Circle HQs: ' + e.message); }   // CircleHq.gs: once, after it is first deployed
   Object.keys(modules_()).forEach(m => { try { modules_()[m].warm(); } catch (e) { Logger.log(m + ': ' + e.message); } });
 }

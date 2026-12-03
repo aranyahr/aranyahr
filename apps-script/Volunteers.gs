@@ -128,6 +128,9 @@ function circles_() {
 /** Rows of the Volunteers tab. Columns are found by their heading, so adding or moving a column never shifts data. */
 function readAll_() {
   if (HR_MEMO_ && HR_MEMO_.fv) return HR_MEMO_.fv;   // the all-beats table reads it once for every division
+  // kept in the cache until the next save (writeAll_ changes the version), at most 30 minutes in case the sheet is edited by hand
+  const key = 'fv:all|' + (PropertiesService.getScriptProperties().getProperty('allVer') || '0'), kept = hrCacheGet_(key);
+  if (kept) { if (HR_MEMO_) HR_MEMO_.fv = kept; return kept; }
   const v = tab_(CONFIG.TAB).getDataRange().getValues(), rows = [];
   const head = (v[0] || []).map(h => String(h).trim());
   const at = COLS.map(c => [c[1]].concat(OLD_HEADERS[c[0]] || []).map(h => head.indexOf(h)).filter(i => i >= 0)[0]);
@@ -137,6 +140,7 @@ function readAll_() {
     if (o.id) rows.push(newPlace_(o));
   }
   if (HR_MEMO_) HR_MEMO_.fv = rows;
+  hrCachePut_(key, rows, 1800);
   return rows;
 }
 
@@ -190,6 +194,7 @@ function convertPlaces() {
 }
 
 function writeAll_(rows) {
+  PropertiesService.getScriptProperties().setProperty('allVer', String(Date.now()));   // readAll_'s cached copy is old now
   const sh = tab_(CONFIG.TAB), n = COLS.length, last = sh.getLastRow(), width = Math.max(n, sh.getLastColumn());
   // headings follow COLS (the data below is written in the same order)
   sh.getRange(1, 1, 1, width).clearContent(); sh.getRange(1, 1, 1, n).setValues([COLS.map(c => c[1])]).setFontWeight('bold').setWrap(true);
@@ -315,13 +320,14 @@ function save_(body, user) {
 
 /** Admins: every volunteer and the change log (newest first, up to 3000 entries). */
 function admin_() {
-  const v = tab_(CONFIG.LOG).getDataRange().getValues(), log = [];
+  const lg = tab_(CONFIG.LOG), last = lg.getLastRow(), n = Math.max(0, Math.min(3000, last - 1)), log = [];
+  const v = [[]].concat(n ? lg.getRange(last - n + 1, 1, n, LOG_HEADERS.length).getValues() : []);   // the newest 3,000 rows (and a blank for the header)
   for (let r = v.length - 1; r >= 1 && log.length < 3000; r--) {
     const x = v[r]; if (!x[0]) continue;
     log.push({ on: fmtTs_(x[0]), username: fmt_(x[1]), by: fmt_(x[2]), desig: fmt_(x[3]), mobile: fmt_(x[4]), circle: fmt_(x[5]), division: fmt_(x[6]),
       vid: fmt_(x[7]), vname: fmt_(x[8]), action: fmt_(x[9]), field: fmt_(x[10]), old: fmt_(x[11]), value: fmt_(x[12]) });
   }
-  return { rows: readAll_(), log, logTotal: Math.max(0, v.length - 1), sheetUrl: ss_().getUrl() };
+  return { rows: readAll_(), log, logTotal: Math.max(0, last - 1), sheetUrl: ss_().getUrl() };
 }
 
 /* ============================================================ for Core: home page, overview, divisions */
