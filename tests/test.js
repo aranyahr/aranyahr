@@ -87,6 +87,17 @@ bad(T.post({ action: 'cdl.update', token: ku, id: asId, ch: { remarks: 'x' } }),
 const cm = ok(T.post({ action: 'cdl.meta', token: adm })); const km = cm.divisions.find(d => d.division === 'Kurseong');
 assert.strictEqual(km.AS.confirmed, 1); assert.strictEqual(km.DEO.all, 1); assert.strictEqual(cm.userCounts.Kurseong, 1);
 assert.strictEqual(ok(T.post({ action: 'cdl.pending', token: adm })).rows.length, 1);
+// the pending list comes from the cache and follows each change: a removal request appears, a decision takes it away; the overview counts it too
+{
+  const cdlId = cl.rows.find(r => r.cadre === 'CDL' && r.state === 'active').id;
+  ok(T.post({ action: 'cdl.notWorking', token: ku, id: cdlId, reason: 'Left the job' }));
+  const pd = ok(T.post({ action: 'cdl.pending', token: adm })).rows;
+  assert.strictEqual(pd.length, 2); assert(pd.some(r => r.id === cdlId && r.state === 'remove-pending'), 'the removal request is listed');
+  const kov = ok(T.post({ action: 'overview', token: adm })).rows.find(r => r.division === 'Kurseong');
+  assert.strictEqual(['CDL', 'CDLA', 'BS', 'AS', 'DEO'].reduce((a, k) => a + ((kov.c[k] && kov.c[k].appr) || 0), 0), 2, 'the overview counts what waits');
+  ok(T.post({ action: 'cdl.decide', token: adm, id: cdlId, approve: false }));
+  assert.strictEqual(ok(T.post({ action: 'cdl.pending', token: adm })).rows.length, 1, 'gone once decided');
+}
 const log = ok(T.post({ action: 'cdl.log', token: adm })); assert(log.rows.some(r => r.cadre === 'AS'), 'AS in the log');
 
 // circle user: reads inside the circle, cannot change anything, cannot see another circle

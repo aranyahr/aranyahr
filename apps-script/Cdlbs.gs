@@ -522,8 +522,13 @@ function reopen_(body, user) {
 
 /** Admins: new people and removals waiting for a decision. */
 function pending_() {
-  const rows = [];
-  CADRES.forEach(c => readTab_(c).rows.forEach(p => { if (p.state === 'add-pending' || p.state === 'remove-pending') rows.push(pub_(p)); }));
+  // from the cache: only the divisions whose summary counts something waiting, from their cached people (the sheets are read only if the cache is gone)
+  const m = metaNow_(), rows = [];
+  let all = null;
+  m.divisions.filter(d => d.pending).forEach(d => {
+    const list = gzGet_('div|' + d.division) || (all = all || buildAll_().by)[d.division] || [];
+    list.forEach(p => { if (p.state === 'add-pending' || p.state === 'remove-pending') rows.push(p); });
+  });
   return { rows };
 }
 function decide_(body, user) {
