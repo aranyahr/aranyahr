@@ -809,3 +809,15 @@ button.tk-cad { width: 100%; font: inherit; font-size: 13.5px; text-align: left;
 .ch-table td { vertical-align: top; font-size: 13px; } .ch-when { white-space: nowrap; } .ch-field { font-size: 12.5px; margin-top: 2px; } .ch-val { max-width: 360px; } .ch-val s { color: var(--text-subtle); }
 #chBody.loading { opacity: .5; pointer-events: none; }
 .ld2-note { margin: 12px 0 0; font-size: 12.5px; color: var(--text-subtle); text-align: center; }
+/* Changes page: cadre and kind buttons, and the loading card in front while a new choice loads */
+.ch-row { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 8px; } .ch-row .chips { flex: 1; margin: 0; }
+.ch-lab { flex: none; width: 46px; padding-top: 7px; font-size: 12px; font-weight: 700; color: var(--text-subtle); text-transform: uppercase; letter-spacing: .04em; }
+.chip:disabled { opacity: .45; cursor: default; }
+.chip.ch-pl { border-color: #f0a996; } .chip.ch-pl.on { background: #7a2410; border-color: #7a2410; color: #fff; }
+.ch-scrim { position: fixed; inset: 0; z-index: 80; background: rgba(20, 24, 20, .32); display: grid; place-items: center; animation: chFade .15s ease-out; }
+@keyframes chFade { from { opacity: 0; } }
+.ch-wait { display: grid; justify-items: center; gap: 6px; min-width: 280px; max-width: calc(100vw - 32px); padding: 22px 26px; background: #fff; border-radius: 16px; box-shadow: 0 16px 50px rgba(0,0,0,.18); text-align: center; }
+.ch-wait b { font-size: 16px; color: var(--ink); } .ch-wait span { font-size: 13px; color: var(--text-subtle); } .ch-wait small { font-size: 12px; color: var(--text-subtle); max-width: 260px; }
+.ch-spin { width: 30px; height: 30px; border-radius: 50%; border: 3px solid #e3eee4; border-top-color: #2f5233; animation: chSpin .8s linear infinite; margin-bottom: 4px; }
+@keyframes chSpin { to { transform: rotate(360deg); } }
+@media (max-width: 600px) { .ch-row { flex-direction: column; gap: 4px; } .ch-lab { padding-top: 0; } }
