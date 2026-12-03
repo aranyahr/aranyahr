@@ -7,7 +7,7 @@
  *   Posting places      "AranyaHR · Users" › Location changes
  * Each entry becomes [when (yyyy-mm-dd hh:mm), cadre, circle, division, id, person, kind, action, field, old, new, by, status].
  * Circles and divisions are given AranyaHR's own names (the Divisions tab), so one filter works for every cadre.
- * The merged list is kept in the cache until the next save anywhere (hrDataVer_).
+ * Only the dates asked for are read, from the bottom of each log up; each log is cached on its own (Changes: chgSource_).
  */
 const CHG_KINDS = ['Verified', 'Edited', 'Added', 'Removed', 'Approved', 'Rejected', 'Confirmed', 'Unverified'];
 const CHG_CADRES = { FR: 1, DFR: 1, FG: 1, FV: 1, CDL: 1, BS: 1, AS: 1, DEO: 1, PLACES: 1 };
@@ -30,54 +30,57 @@ function chgKind_(action, field, value) {
   if (/^\s*add|new/i.test(a)) return 'Added';
   return 'Edited';
 }
-/** The last rows of a log tab (at most n), as objects by header. */
-function chgTail_(sheetKey, tab, n) {
-  const sh = SpreadsheetApp.openById(sheetId_(sheetKey)).getSheetByName(tab);
-  if (!sh || sh.getLastRow() < 2) return [];
-  const last = sh.getLastRow(), width = sh.getLastColumn(), count = Math.min(n, last - 1);
-  const head = sh.getRange(1, 1, 1, width).getValues()[0].map(h => String(h).trim());
-  return sh.getRange(last - count + 1, 1, count, width).getValues().map(r => { const o = {}; head.forEach((h, i) => o[h] = r[i]); return o; });
-}
 const chgStr_ = v => v == null ? '' : Object.prototype.toString.call(v) === '[object Date]' ? Utilities.formatDate(v, HR.TZ, 'dd-MM-yyyy') : String(v).trim();
-/** AranyaHR's circle and division for a module's own names. */
-function chgPlace_(m, circle, division) {
-  const d = canonOf_(m, chgStr_(circle), chgStr_(division));
-  return d ? [d.circle, d.division] : [chgStr_(circle), chgStr_(division)];
+/** module (off / fv / cdl), its circle and division -> AranyaHR's [circle, division]; built once per call from the Divisions tab. */
+function chgPlaces_() {
+  const by = {};
+  divs_().forEach(d => ['off', 'fv', 'cdl'].forEach(m => { const x = d[m]; if (!x) return;
+    by[m + '|' + x.circle + '|' + x.division] = [d.circle, d.division]; if (!by[m + '||' + x.division]) by[m + '||' + x.division] = [d.circle, d.division]; }));
+  return (m, c, dv) => { c = chgStr_(c); dv = chgStr_(dv); return by[m + '|' + c + '|' + dv] || by[m + '||' + dv] || [c, dv]; };
 }
-
-/** Every change from the four logs, newest first (cached until the next save). */
-function chgAll_() {
-  const key = 'hr:chg|' + hrDataVer_(), kept = hrCacheGet_(key);
+const chgJoin_ = (...xs) => xs.map(chgStr_).filter(Boolean).join(', ');
+// the four logs: where they are, which column has the date, and how a row becomes an entry
+const CHG_SOURCES = [
+  { id: 'off', sheet: 'OFF', tab: 'Change Log', when: 'Submitted On', ttl: 600,   // an approval changes a row's Status in place, so this one is kept only 10 minutes
+    row: (r, at) => [r['Submitted On'], ({ FR: 'FR', DFR: 'DFR', FG: 'FG' })[chgStr_(r['Cadre'])] || 'FR', at('off', r['Circle'], r['Division']), r['Employee ID'], r['Name'],
+      r['Type'] === 'Edit' && r['Field'] === 'Verification' ? 'Verify' : r['Type'], r['Field'], r['Old Value'], r['New Value'], chgJoin_(r['Submitter Name'], r['Submitter Designation']), r['Status']] },
+  { id: 'fv', sheet: 'FV', tab: 'Change Log', when: 'When', ttl: 21600,
+    row: (r, at) => [r['When'], 'FV', at('fv', r['Circle'], r['Division']), r['Volunteer ID'], r['Volunteer'], r['Action'], r['Field'], r['Old value'], r['New value'], chgJoin_(r['Saved by'], r['Designation']), ''] },
+  { id: 'cdl', sheet: 'CDL', tab: 'Change Log', when: 'When', ttl: 21600,
+    row: (r, at) => [r['When'], ({ 'DL / CDL': 'CDL', 'Ban Sahayak': 'BS', 'Aranya Sathi': 'AS', 'DEO': 'DEO' })[chgStr_(r['Cadre'])] || 'CDL', at('cdl', r['Circle'], r['Division']), r['ID'], r['Person'],
+      r['Action'], r['Field'], r['Old value'], r['New value'], r['By'], ''] },
+  { id: 'places', sheet: 'HR', tab: 'Location changes', when: 'When', ttl: 21600,
+    row: r => [r['When'], 'PLACES', [chgStr_(r['Circle']), chgStr_(r['Division'])], '', r['What'], r['Action'], '', r['Before'], r['After'], r['By'], ''] },
+];
+/**
+ * One log's entries from `from` ("yyyy-mm-dd", '' for all) on. Logs grow at the bottom, so it reads from the bottom up, 1,500 rows at a time,
+ * and stops once a block starts before `from`. Kept in the cache under the log's last row: a new entry makes a new key.
+ */
+function chgSource_(src, from, at) {
+  const ss = src.sheet === 'HR' ? hrSs_() : SpreadsheetApp.openById(sheetId_(src.sheet)), sh = ss.getSheetByName(src.tab);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const last = sh.getLastRow(), key = 'hr:chg3|' + src.id + '|' + last + '|' + (from || 'all'), kept = hrCacheGet_(key);
   if (kept) return kept;
-  const out = [], MAX = 20000;
-  const push = (when, cadre, place, id, person, action, field, old, now, by, status) => {
-    const w = chgWhen_(when); if (!w) return;
-    out.push([w, cadre, place[0], place[1], chgStr_(id), chgStr_(person), chgKind_(action, field, now), chgStr_(action), chgStr_(field), chgStr_(old), chgStr_(now), chgStr_(by), chgStr_(status)]);
-  };
-  try {
-    chgTail_('OFF', 'Change Log', MAX).forEach(r => push(r['Submitted On'], ({ FR: 'FR', DFR: 'DFR', FG: 'FG' })[chgStr_(r['Cadre'])] || 'FR',
-      chgPlace_('off', r['Circle'], r['Division']), r['Employee ID'], r['Name'], r['Type'] === 'Edit' && r['Field'] === 'Verification' ? 'Verify' : r['Type'],
-      r['Field'], r['Old Value'], r['New Value'], [r['Submitter Name'], r['Submitter Designation']].filter(x => chgStr_(x)).join(', '), r['Status']));
-  } catch (e) { Logger.log('Changes, officers: ' + e.message); }
-  try {
-    chgTail_('FV', 'Change Log', MAX).forEach(r => push(r['When'], 'FV', chgPlace_('fv', r['Circle'], r['Division']), r['Volunteer ID'], r['Volunteer'],
-      r['Action'], r['Field'], r['Old value'], r['New value'], [r['Saved by'], r['Designation']].filter(x => chgStr_(x)).join(', '), ''));
-  } catch (e) { Logger.log('Changes, FV: ' + e.message); }
-  try {
-    const CAD = { 'DL / CDL': 'CDL', 'Ban Sahayak': 'BS', 'Aranya Sathi': 'AS', 'DEO': 'DEO' };
-    chgTail_('CDL', 'Change Log', MAX).forEach(r => push(r['When'], CAD[chgStr_(r['Cadre'])] || 'CDL', chgPlace_('cdl', r['Circle'], r['Division']), r['ID'], r['Person'],
-      r['Action'], r['Field'], r['Old value'], r['New value'], r['By'], ''));
-  } catch (e) { Logger.log('Changes, DL/CDL: ' + e.message); }
-  try {
-    const sh = hrTab_(LOC.LOG);
-    if (sh && sh.getLastRow() > 1) {
-      const n = Math.min(MAX, sh.getLastRow() - 1);
-      sh.getRange(sh.getLastRow() - n + 1, 1, n, LOC_LOG.length).getValues().forEach(r =>   // When, By, Circle, Division, Action, What, Before, After
-        push(r[0], 'PLACES', [chgStr_(r[2]), chgStr_(r[3])], '', r[5], r[4], '', r[6], r[7], r[1], ''));
-    }
-  } catch (e) { Logger.log('Changes, places: ' + e.message); }
+  const width = sh.getLastColumn(), head = sh.getRange(1, 1, 1, width).getValues()[0].map(h => String(h).trim()), wc = head.indexOf(src.when), out = [];
+  for (let end = last; end >= 2; end -= 1500) {
+    const start = Math.max(2, end - 1499), vals = sh.getRange(start, 1, end - start + 1, width).getValues();
+    vals.forEach(v => {
+      const o = {}; head.forEach((h, i) => o[h] = v[i]);
+      const r = src.row(o, at), w = chgWhen_(r[0]);
+      if (!w || (from && w < from)) return;
+      out.push([w, r[1], r[2][0], r[2][1], chgStr_(r[3]), chgStr_(r[4]), chgKind_(r[5], r[6], r[8]), chgStr_(r[5]), chgStr_(r[6]), chgStr_(r[7]), chgStr_(r[8]), chgStr_(r[9]), chgStr_(r[10])]);
+    });
+    const top = wc >= 0 ? chgWhen_(vals[0][wc]) : '';
+    if (from && top && top < from) break;   // this block already starts before the dates asked for
+  }
+  hrCachePut_(key, out, src.ttl);
+  return out;
+}
+/** The entries of all four logs from `from` on, newest first. */
+function chgAll_(from) {
+  const at = chgPlaces_(), out = [];
+  CHG_SOURCES.forEach(src => { try { chgSource_(src, from, at).forEach(r => out.push(r)); } catch (e) { Logger.log('Changes, ' + src.id + ': ' + e.message); } });
   out.sort((a, b) => a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0);
-  hrCachePut_(key, out, 3600);
   return out;
 }
 
@@ -86,8 +89,7 @@ function chgAll_() {
  * Returns the page of rows, how many match, and the counts by cadre and by kind for the same filters (each without its own filter).
  */
 function changes_(body) {
-  const all = chgAll_(), f = body || {};
-  const from = /^\d{4}-\d{2}-\d{2}$/.test(f.from || '') ? f.from : '', to = /^\d{4}-\d{2}-\d{2}$/.test(f.to || '') ? f.to + ' 99' : '';
+  const f = body || {}, from = /^\d{4}-\d{2}-\d{2}$/.test(f.from || '') ? f.from : '', all = chgAll_(from), to = /^\d{4}-\d{2}-\d{2}$/.test(f.to || '') ? f.to + ' 99' : '';
   const words = String(f.q || '').toLowerCase().split(/\s+/).filter(Boolean);
   const pass = (r, skip) => (!from || r[0] >= from) && (!to || r[0] <= to)
     && (skip === 'cadre' || !f.cadre || r[1] === f.cadre) && (!f.circle || r[2] === f.circle) && (!f.division || r[3] === f.division)
@@ -101,5 +103,5 @@ function changes_(body) {
   });
   const offset = Math.max(0, +f.offset || 0), limit = Math.min(5000, Math.max(1, +f.limit || 300));
   return { rows: rows.slice(offset, offset + limit), total: rows.length, offset, byCadre, byKind, kinds: CHG_KINDS,
-    oldest: all.length ? all[all.length - 1][0] : '', newest: all.length ? all[0][0] : '', builtAt: hrNow_() };
+    oldest: !from && all.length ? all[all.length - 1][0] : '', newest: all.length ? all[0][0] : '', builtAt: hrNow_() };
 }
