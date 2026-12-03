@@ -296,16 +296,18 @@
   /* ---------------- admin: approvals ---------------- */
   async function renderApprovals() {
     app.innerHTML = loader('Collecting what is waiting…', 'Asking every cadre…');
-    const seq = now(), [ov, off, cdl, tk] = await Promise.all([loadOverview(true), API.call('off.adminSummary').catch(() => null), API.call('cdl.pending').catch(() => null), API.call('taskPending').catch(() => null)]);
+    // two light calls: the overview (from the cache; its "appr" counts are what waits for an admin in each cadre) and the Tasks tab.
+    // The cadres' own approval screens read their full lists only when opened.
+    const seq = now(), [ov, tk] = await Promise.all([loadOverview(true), API.call('taskPending').catch(() => null)]);
     if (left(seq)) return;
-    const n = ks => cdl ? cdl.rows.filter(p => ks.includes(p.cadre)).length : '—';
+    const n = ks => ov.rows.reduce((a, r) => a + ks.reduce((b, k) => b + ((r.c[k] && r.c[k].appr) || 0), 0), 0);
     const box = (title, count, sub, href) => `<a class="tile" href="${href}" style="text-decoration:none"><div class="t"><b>${esc(title)}</b><span>${sub}</span><br><span class="num hr-big">${count}</span> <span class="faint">waiting</span></div></a>`;
     app.innerHTML = `<div class="head"><div><h1 class="page-title">Approvals.</h1><p class="page-sub">What is waiting for an admin, cadre by cadre. Each opens that cadre’s own approval screen.</p></div></div>
       <div class="tiles">
         ${box('User accounts', ov.pendingUsers, 'New accounts waiting for approval', '#/users')}
         <div class="tile"><div class="t"><b>Mailed to APCCF, PMC</b><span>Staff lists the divisions say they have mailed. Approve on the division’s page.</span><br><span class="num hr-big">${tk ? tk.rows.length : '—'}</span> <span class="faint">waiting</span>
           ${tk && tk.rows.length ? `<div class="tk-list">${[...new Set(tk.rows.map(r => r.division))].map(dv => `<a href="#/d/${enc(dv)}">${esc(dv)} · ${tk.rows.filter(r => r.division === dv).map(r => esc(SHORT[r.cadre] || r.cadre)).join(', ')}</a>`).join('')}</div>` : ''}</div></div>
-        ${box('FR, DR/Fr, FG', off ? off.pending : '—', 'Corrections and new officers sent by divisions', 'officers.html#/admin')}
+        ${box('FR, DR/Fr, FG', n(['FR', 'DFR', 'FG']), 'Officers with corrections or additions sent by divisions', 'officers.html#/admin')}
         ${box('DL / CDL and Ban Sahayak', n(['CDL', 'CDLA', 'BS']), 'New DLs / CDLs and removals', 'cdl.html#/approvals')}
         ${box('Aranya Sathi and DEO', n(['AS', 'DEO']), 'Removals', 'cdl.html?set=sathi#/approvals')}
         <a class="tile" href="fv.html#/admin" style="text-decoration:none"><div class="t"><b>Forest Volunteers</b><span>Saves go in directly; every change is in the change log.</span><br><span class="hr-open">Open the change log ›</span></div></a>
