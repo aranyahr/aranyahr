@@ -17,6 +17,7 @@
     tick: '<svg viewBox="0 0 24 24"><path d="M4 12.5 9.5 18 20 6.5"/></svg>',
   };
   const HELP = { name: 'Sudipta Kundu', office: 'Aranya Bhawan', phone: '+91 70442 30806', tel: '+917044230806' };
+  const MORE = ((window.HR_CONFIG || {}).HELP_MORE) || [];   // more people to call (config.js)
 
   // the columns of the sheet, as in the "List of Volunteers" format sent to divisions
   const COLS = [
@@ -130,7 +131,7 @@
   const loading = text => `<div class="loader"><b class="ld-title">${esc(text)}</b><div class="ibar"><i></i></div>
     <p class="ld-step faint">The first load of the day can take up to 20 seconds.</p></div>`;
   const helpStrip = () => `<div class="help-strip"><span class="hq" aria-hidden="true">?</span>
-    <span>Need help? Contact <b>${HELP.name}</b>, ${HELP.office} · <a href="tel:${HELP.tel}">${HELP.phone}</a></span>
+    <span>Need help? Contact <b>${HELP.name}</b>, ${HELP.office} · <a href="tel:${HELP.tel}">${HELP.phone}</a>${MORE.map(m => ` · <b>${m.name}</b> · <a href="tel:${m.tel}">${m.phone}</a>`).join('')}</span>
     <button class="btn sm ghost" data-help>How to use</button></div>`;
   const shortWhen = s => { const m = /^(\d{2})-(\d{2})-(\d{4}) (\d{2}:\d{2})/.exec(s || ''); return m ? `${m[1]}-${m[2]}-${m[3]}, ${m[4]}` : (s || ''); };
 
@@ -171,7 +172,7 @@
   function openHelp() {
     dialog('How to use', 'Forest Volunteers · whom to call for help', `
       <div class="help-contact"><div><span class="faint">For any help, please contact</span><b>${HELP.name}</b><span>${HELP.office}</span></div>
-        <a class="btn primary" href="tel:${HELP.tel}">Call ${HELP.phone}</a></div>
+        <a class="btn primary" href="tel:${HELP.tel}">Call ${HELP.phone}</a></div>${MORE.map(m => `<div class="help-contact"><div><b>${m.name}</b></div><a class="btn primary" href="tel:${m.tel}">Call ${m.phone}</a></div>`).join('')}
       <ol class="help-steps">
         <li><b>Choose your circle, then your division.</b></li>
         <li><b>Click any row</b> (or <b>Add volunteer</b>). A panel opens with a calendar for dates and buttons for qualification, place and duty. Use <b>Next ›</b> to go to the next volunteer.</li>
