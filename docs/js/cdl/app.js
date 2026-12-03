@@ -172,7 +172,7 @@
           ${lock ? '' : `<button class="btn sm ${S.canCertify(div, ui.cadre) ? 'good' : ''}" data-act="certify" ${S.canCertify(div, ui.cadre) ? '' : 'disabled title="Verify everyone first"'}>Certify list</button>`}</div>${bar(c)}${legend}</div></div>
       ${tabs(d => d.division === div)}
       ${window.HR_API.rangeBar('cdl', div)}
-      ${mine ? '' : S.user.viewOnly ? `<div class="banner info" style="margin-bottom:14px">You are looking at ${esc(div)}. Your account can only view; the division makes the changes.</div>`
+      ${mine ? '' : S.user.viewOnly || S.user.level === 'Circle' ? `<div class="banner info" style="margin-bottom:14px">You are looking at ${esc(div)}. Your account can only view${S.user.level === 'Circle' && S.user.hq ? ' here; you can change ' + esc(S.user.hq.division) : ''}; the division makes the changes.</div>`
         : `<div class="banner info" style="margin-bottom:14px">You are looking at ${esc(div)}. You can change only <a href="#/d/${enc(S.user.division)}">${esc(S.user.division)}</a>, your own division.</div>`}
       ${cert ? `<div class="cert" style="margin-bottom:14px">✔ Certified by ${esc(cert.name)}, ${esc(cert.desig)} on ${esc(cert.on)}. The list is locked.
           <div class="row" style="margin-top:8px"><button class="btn sm" data-act="print">Print certified list</button>${S.user.role === 'admin' ? '<button class="btn sm ghost" data-act="reopen">Reopen for changes</button>' : ''}</div></div>` : ''}

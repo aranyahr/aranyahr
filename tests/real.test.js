@@ -174,6 +174,51 @@ try {
   tally.places2 = 'removal refused with staff; duplicate joined, ' + before + ' staff moved; "to check" answered';
 } catch (e) { note('posting places 2', e); }
 
+// 3c. a circle account views its whole circle, and changes only its own Circle HQ (officers, FV, DL/CDL, posting places, tasks)
+try {
+  const ov = ok(T.post({ action: 'overview', token: adm }));
+  // a circle whose HQ has DL/CDLs (Circle HQs have no officers or volunteers), and another division of the same circle with DL/CDLs
+  const has = r => r.c.CDL && r.c.CDL.total;
+  const pick = ov.rows.find(r => /circle\s*hq/i.test(r.division) && has(r) && ov.rows.some(o => o.circle === r.circle && o.division !== r.division && has(o)));
+  if (!pick) throw new Error('no circle HQ with DL/CDLs to try');
+  const other = ov.rows.find(o => o.circle === pick.circle && o.division !== pick.division && has(o));
+  const email = 'circle.try@test.local';
+  T.post({ action: 'signup', level: 'Circle', circle: pick.circle, email, name: 'Circle try', desig: 'CF', phone: '9000000000', password: 'testpass1' });
+  ok(T.post({ action: 'userDecide', token: adm, email, approve: true }));
+  const cs = ok(T.post({ action: 'login', username: email, password: 'testpass1' })), ct = cs.token;
+  if (!cs.user.hq || cs.user.hq.division !== pick.division) note('circle HQ', 'the circle account was not given its Circle HQ: ' + JSON.stringify(cs.user.hq));
+  const hq = ok(T.post({ action: 'home', token: ct, division: pick.division })), od = ok(T.post({ action: 'home', token: ct, division: other.division }));
+  const cdlOf = h => ok(T.post({ action: 'cdl.load', token: ct, division: h.own.cdl.division })).rows.find(p => p.cadre === 'CDL' && p.state === 'active');
+  const mineP = cdlOf(hq), theirs = cdlOf(od);
+  const u1 = T.post({ action: 'cdl.update', token: ct, id: mineP.id, ch: { remarks: 'Checked by the circle' } });
+  if (!u1.ok) note('circle HQ', 'could not change a DL/CDL of its Circle HQ: ' + u1.error);
+  if (T.post({ action: 'cdl.update', token: ct, id: theirs.id, ch: { remarks: 'Checked by the circle' } }).ok) note('circle HQ', 'a circle account changed a DL/CDL of ' + other.division);
+  const l1 = T.post({ action: 'locSave', token: ct, division: pick.division, op: 'add', row: { level: 'Range', range: 'Circle try range' } });
+  if (!l1.ok) note('circle HQ', 'could not add a posting place at its Circle HQ: ' + l1.error);
+  if (T.post({ action: 'locSave', token: ct, division: other.division, op: 'add', row: { level: 'Range', range: 'Circle try range' } }).ok) note('circle HQ', 'a circle account changed the posting places of ' + other.division);
+  if (!T.post({ action: 'taskSet', token: ct, division: pick.division, cadre: 'FR', step: 'dl', done: true }).ok) note('circle HQ', 'could not tick a task of its Circle HQ');
+  if (T.post({ action: 'taskSet', token: ct, division: other.division, cadre: 'FR', step: 'dl', done: true }).ok) note('circle HQ', 'a circle account ticked a task of ' + other.division);
+  if (!ok(T.post({ action: 'locations', token: ct, division: pick.division })).canEdit) note('circle HQ', 'the posting places page of the Circle HQ is not editable');
+  if (ok(T.post({ action: 'locations', token: ct, division: other.division })).canEdit) note('circle HQ', 'the posting places page of ' + other.division + ' is editable');
+  // every circle gets a Circle HQ listed in every sheet (CircleHq.gs), so the circle account can add any kind of staff there
+  T.run('hrCircleHqs()');
+  if (!/already has/.test(T.run('hrCircleHqs()'))) note('circle HQ', 'a second run of hrCircleHqs changed something');
+  const noHq = [...new Set(T.run('divs_()').map(d => d.circle))].filter(c => c !== 'Other Offices' && !T.run('circleHq_(' + JSON.stringify(c) + ')'));
+  if (noHq.length) note('circle HQ', 'circles with no Circle HQ: ' + noHq.join(', '));
+  const cs2 = ok(T.post({ action: 'login', username: email, password: 'testpass1' })), ct2 = cs2.token, own = cs2.user.hq.own;
+  const fvAdd = T.post({ action: 'fv.save', token: ct2, circle: own.fv.circle, division: own.fv.division, base: ok(T.post({ action: 'fv.load', token: ct2, circle: own.fv.circle, division: own.fv.division })).ver.n,
+    rows: [{ key: 'k1', name: 'Circle HQ volunteer', placeType: 'Div HQ' }] });
+  if (!fvAdd.ok) note('circle HQ', 'could not add a volunteer at the Circle HQ: ' + fvAdd.error);
+  const add = (id, cadre) => T.post({ action: 'cdl.add', token: ct2, person: { id, cadre, name: 'Circle HQ ' + cadre, mode: 'Direct', date: '2024', district: 'Kolkata', range: 'Div HQ', place: 'Office', duty: 'Driver', pay: 9000 } });
+  [['NEW-0C1A0001', 'CDL'], ['BS-0C1A0001', 'BS'], ['AS-0C1A0001', 'AS'], ['DEO-0C1A0001', 'DEO']].forEach(([id, c]) => { const r = add(id, c); if (!r.ok) note('circle HQ', 'could not add a ' + c + ' at the Circle HQ: ' + r.error); });
+  const offAdd = T.post({ action: 'off.addOfficer', token: ct2, cadre: 'FR', data: { 'Employee ID': '2099000001', Name: 'Circle HQ Ranger', Circle: own.off.circle, Division: own.off.division } });
+  if (!offAdd.ok && /change only|only view|circle only/i.test(offAdd.error)) note('circle HQ', 'adding an officer at the Circle HQ was refused: ' + offAdd.error);
+  const offOther = T.post({ action: 'off.addOfficer', token: ct2, cadre: 'FR', data: { 'Employee ID': '2099000002', Name: 'Elsewhere', Circle: od.own.off.circle, Division: od.own.off.division } });
+  if (offOther.ok) note('circle HQ', 'a circle account added an officer to ' + other.division);
+  tally.circleHqAdd = 'volunteer ' + (fvAdd.ok ? 'added' : 'refused') + ', officer: ' + (offAdd.ok ? 'sent for approval' : offAdd.error);
+  tally.circleHq = pick.circle + ': changes ' + pick.division + ', only views ' + other.division;
+} catch (e) { note('circle HQ', e); }
+
 // 4. a new verification round (Round.gs, last: it changes everyone): earlier verification kept, everyone to be verified again
 try {
   const done = o => o.rows.reduce((n, r) => n + ['FR', 'DFR', 'FG', 'FV', 'CDL', 'BS', 'AS', 'DEO'].reduce((m, c) => m + (r.c[c] ? r.c[c].done : 0), 0), 0);
@@ -219,6 +264,7 @@ try {
 console.log('Loaded: ' + real.loaded().join(', '));
 console.log('Explorer: beats given ' + tally.beatsGiven + ', in the division\'s list ' + tally.beatsListed + ' (' + Math.round(100 * tally.beatsListed / tally.beatsGiven) + '%)');
 console.log('Agency: ' + (tally.agency || 'not tried'));
+console.log('Circle account: ' + (tally.circleHq || 'not tried') + ' · at its HQ: ' + (tally.circleHqAdd || 'not tried'));
 console.log('December round: ' + (tally.round || 'not tried'));
 console.log('All beats: ' + (tally.beatsKept || 'not tried'));
 console.log('Posting places: ' + (tally.places2 || 'not tried'));

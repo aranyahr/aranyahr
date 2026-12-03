@@ -118,7 +118,7 @@ function locations_(body, user) {
   }
   return out;
 }
-const locCanEdit_ = (user, division) => !!user.isAdmin || (user.level === 'Division' && user.division === division);
+const locCanEdit_ = (user, division) => canEditDiv_(user, division);   // Core.gs: admins, the division, or a circle account for its Circle HQ
 function locConfirmed_(division) {
   const sh = hrTab_(LOC.LOG); if (!sh || sh.getLastRow() < 2) return null;
   const v = sh.getDataRange().getValues();

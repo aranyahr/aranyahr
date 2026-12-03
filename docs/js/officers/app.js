@@ -13,8 +13,9 @@
     send: '<svg viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7Z"/></svg>',
     remove: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 4 1.5M16 17h6"/></svg>',
   };
-  // a circle or State account only views: no adding, editing, removing or verifying
-  const viewOnly = () => { const u = window.HR_API && window.HR_API.user; return !!(u && !u.isAdmin && u.level !== 'Division'); };
+  // a State account only views; a circle account only views, but for its own Circle HQ: no adding, editing, removing or verifying
+  const viewOnly = () => { const u = window.HR_API && window.HR_API.user; if (!u || u.isAdmin || u.level === 'Division') return false;
+    return !(S.div && window.HR_API.mayEdit('off', S.div.circle, S.div.division)); };
   const S = { meta: null, div: null, filter: 'all', cadre: 'all', q: '', open: null, editSecs: new Set(), edits: {} };
   // verified in an earlier round (Round.gs) and not yet in this one: yellow, with when and by whom
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

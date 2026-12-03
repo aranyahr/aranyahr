@@ -33,7 +33,7 @@ function taskRows_(division) { return taskRead_().rows.filter(r => r.division ==
 /** body: division, cadre, step, done (true / false). The division's own users and admins. */
 function taskSet_(body, user) {
   const d = scopeDiv_(body, user); if (!d) throw new Error('Choose a division.');
-  if (!user.isAdmin && !(user.level === 'Division' && user.division === d.division)) throw new Error('Only the division can update its tasks.');
+  if (!canEditDiv_(user, d.division)) throw new Error('Only the division can update its tasks.');   // a circle account: its Circle HQ too
   const cadre = String(body.cadre || ''), step = String(body.step || ''), done = !!body.done;
   if (TASK_CADRES.indexOf(cadre) < 0 || !TASK_STEPS[step]) throw new Error('Unknown task.');
   const who = user.name + (user.desig ? ' (' + user.desig + ')' : '');

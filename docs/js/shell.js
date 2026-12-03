@@ -171,7 +171,7 @@
     const n = r => all.filter(p => p.range === r).length;
     const by = CADRES.map(c => { const ps = here.filter(p => p.cadre === c.k); return { c, total: ps.length, done: ps.filter(p => isDone(p.status)).length }; });
     app.innerHTML = `${u.level === 'Division' && !u.isAdmin ? '' : `<div class="crumbs"><a href="#/">All divisions</a><span class="sep">/</span><span>${esc(D.circle)}</span><span class="sep">/</span><span>${esc(D.division)}</span></div>`}
-      <div class="head"><div><h1 class="page-title">${esc(D.division)}</h1><p class="page-sub">${esc(D.circle)} circle · ${all.length} people in all cadres${u.isAdmin || u.level === 'Division' ? '' : ' · view only'}</p></div>
+      <div class="head"><div><h1 class="page-title">${esc(D.division)}</h1><p class="page-sub">${esc(D.circle)} circle · ${all.length} people in all cadres${API.mayEdit('hr', D.circle, D.division) ? (u.level === 'Circle' ? ' · your Circle HQ: you can make changes' : '') : ' · view only'}</p></div>
         <span class="sp"></span><a class="btn soft" href="#/explore/~beats/${enc(D.circle)}/${enc(D.division)}">Explore ›</a><a class="btn soft" href="#/places${u.level === 'Division' && !u.isAdmin ? '' : '/' + enc(D.division)}">Posting places</a><button class="btn soft" id="dlBtn">↓ Download staff list</button></div>
       <section class="hr-tasks" id="hrTasks">${tasksHtml(D, u)}</section>
       <div class="hr-ranges"><span class="faint">Range</span><div class="chips">
@@ -209,7 +209,7 @@
   const stOf = (D, k, s) => (D.tasks || []).find(t => t.cadre === k && t.step === s);
   const placesDone = p => !!(p && p.confirmed && !p.check);
   function tasksHtml(D, u) {
-    const mine = u.isAdmin || (u.level === 'Division' && u.division === D.division), p = D.places;
+    const mine = API.mayEdit('hr', D.circle, D.division), p = D.places;   // the division, an admin, or a circle account on its Circle HQ
     const cads = CADRES.filter(c => D.people.some(x => x.cadre === c.k));
     const doneOf = (k, s) => { const t = stOf(D, k, s); return t && (s === 'mail' ? t.state === 'Approved' : !!t.state); };
     const total = cads.length * STEPS.length + (p ? 1 : 0), done = cads.reduce((a, c) => a + STEPS.filter(([s]) => doneOf(c.k, s)).length, 0) + (placesDone(p) ? 1 : 0);
@@ -324,7 +324,7 @@
     const list = rows.filter(r => (!U.filter || r.status === U.filter) && (!U.level || r.level === U.level) && (!q || (r.name + r.email + r.division + r.circle + r.phone).toLowerCase().includes(q)));
     const chip = (v, t) => `<button class="chip ${U.filter === v ? 'on' : ''}" data-f="${v}">${t}<span class="n">${count(v)}</span></button>`;
     const pill = s => `<span class="pill ${s === 'Active' ? 'verified' : s === 'Pending approval' ? 'pending' : 'unverified'}">${esc(s)}</span>`;
-    const where = r => r.level === 'Admin' ? '<span class="pill partial">Admin</span><div class="faint">all divisions, approvals, users</div>' : r.level === 'Division' ? `${esc(r.division)}<div class="faint">${esc(r.circle)}</div>` : r.level === 'Circle' ? `${esc(r.circle)} circle<div class="faint">view only</div>` : 'State<div class="faint">view only</div>';
+    const where = r => r.level === 'Admin' ? '<span class="pill partial">Admin</span><div class="faint">all divisions, approvals, users</div>' : r.level === 'Division' ? `${esc(r.division)}<div class="faint">${esc(r.circle)}</div>` : r.level === 'Circle' ? `${esc(r.circle)} circle<div class="faint">views the circle; changes its Circle HQ</div>` : 'State<div class="faint">view only</div>';
     const sup = API.user.isSuper, mine = r => r.level !== 'Admin' || sup;   // only the superadmin changes an admin's account
     app.innerHTML = `<div class="head"><div><h1 class="page-title">Users.</h1><p class="page-sub">Every new account waits for your approval here.</p></div>
         ${API.user.isSuper ? '<span class="sp"></span><button class="btn primary" id="uNew">+ Create user</button>' : ''}</div>

@@ -106,10 +106,12 @@ function callModule_(a, body, user) {
   if (admin && user.mods && user.mods.indexOf(m) < 0) throw new Error('This admin account is not for this cadre.');
   const mu = Object.assign({}, user);
   if (!user.isAdmin) {
-    if (write && user.level !== 'Division') throw new Error('Your account can only view. Changes are made by the division.');
+    // a circle account changes only its own Circle HQ: it then acts as that division's user
+    const hq = user.level === 'Circle' ? circleHq_(user.circle) : null;
+    if (write && user.level !== 'Division' && !hq) throw new Error('Your account can only view. Changes are made by the division.');
     body.operator = { name: user.name, designation: user.desig, mobile: user.phone };
-    if (user.level === 'Division') {
-      const own = nameIn_(m, user.circle, user.division);
+    if (user.level === 'Division' || (write && hq)) {
+      const own = nameIn_(m, user.circle, user.level === 'Division' ? user.division : hq.division);
       body.circle = own.circle; body.division = own.division;
       if (body.person) body.person.division = own.division;
       mu.circle = own.circle; mu.division = own.division;
@@ -220,6 +222,15 @@ function nameIn_(m, circle, division) {
 }
 /** The division's names in every module's sheet, for the website to open each page at it. */
 function ownAll_(circle, division) { return Object.keys(MOD_COL).reduce((a, m) => (a[m] = nameIn_(m, circle, division), a), {}); }
+/** A circle's own HQ office: a division named "<circle> Circle HQ" (WL HQ's: "WL HQ Division") in that circle; null if it has none. */
+function circleHq_(circle) { return divs_().find(d => d.circle === circle && isCircleHq_(circle, d.division)) || null; }   // CircleHq.gs
+/** May this account change this division (AranyaHR's name)? Admins all; a division its own; a circle account its own Circle HQ. */
+function canEditDiv_(user, division) {
+  if (user.isAdmin) return true;
+  if (user.level === 'Division') return user.division === division;
+  const hq = user.level === 'Circle' ? circleHq_(user.circle) : null;
+  return !!hq && hq.division === division;
+}
 /** The AranyaHR division for a module's own names. */
 function canonOf_(m, circle, division) {
   return divs_().find(x => x[m] && x[m].division === division && (!circle || x[m].circle === circle)) || null;
@@ -293,6 +304,8 @@ function hrLogin_(body) {
       setCells_(t, r, set);
       const o = userObj_(r);
       if (o.level === 'Division') o.own = ownAll_(o.circle, o.division);
+      const hq = o.level === 'Circle' ? circleHq_(o.circle) : null;   // a circle account edits its own Circle HQ
+      if (hq) o.hq = { division: hq.division, own: ownAll_(o.circle, hq.division) };
       return o;
     });
     cache.remove('hr:off|' + u);
@@ -537,7 +550,10 @@ function hrSetup() {
   Logger.log('Divisions: ' + divs_().length + ' · users: ' + readUsers_().rows.length + ' · admins: ' + Object.keys(hrLocal_().accounts).join(', '));
 }
 /** Every 10 minutes: each module refills its cache before it expires. */
-function warm() { Object.keys(modules_()).forEach(m => { try { modules_()[m].warm(); } catch (e) { Logger.log(m + ': ' + e.message); } }); }
+function warm() {
+  try { hrCircleHqsOnce_(); } catch (e) { Logger.log('Circle HQs: ' + e.message); }   // CircleHq.gs: once, after it is first deployed
+  Object.keys(modules_()).forEach(m => { try { modules_()[m].warm(); } catch (e) { Logger.log(m + ': ' + e.message); } });
+}
 
 const normDiv_ = s => String(s || '').toLowerCase().replace(/\b(division|dn|div|forest|circle)\b\.?/g, '').replace(/[^a-z0-9]+/g, '');
 /** First fill of the Divisions tab: CDL+BS's divisions, matched by name to the other two sheets. Check the blanks by hand. */

@@ -26,7 +26,7 @@ GitHub Pages (docs/)                 ──►  "AranyaHR API" (one Apps Script 
 | Account for | Sees | Can change | Works |
 |---|---|---|---|
 | Division | their own division | their own division, every cadre | after the admin approves |
-| Circle | every division of the circle | nothing | after the admin approves |
+| Circle | every division of the circle | its own Circle HQ, every cadre | after the admin approves |
 | State | everything | nothing | after the admin approves |
 | **Superadmin** `grv` (`Config.local.gs`) | everything | everything; the only one who creates users and admins, and changes admins' accounts | always |
 | **Admin** (made by the superadmin on the Users page) | everything | everything: approvals, users (not admins), ranges | as soon as it is made |
@@ -67,6 +67,8 @@ one PDF, for the cadres the person ticks (`docs/js/download.js`):
 - FR, DR/Fr, FG/HFG: an information sheet per officer, three to a page, with every detail but the remarks and the posting-list / gradation-list lines;
 - FV, DL/CDL (direct and through an agency), Ban Sahayak, Aranya Sathi, DEO: a landscape table each with every detail, grouped by range.
 It names neither the app nor verification states: a division sends it once its lists are verified. Made in the browser; the PDF tool loads only when needed.
+
+**Circle HQs** (`apps-script/CircleHq.gs`): every circle has a division "<circle> Circle HQ" (WL HQ's is "WL HQ Division"; Other Offices has none), listed in the officers', FV and DL/CDL sheets so any staff can be added. A circle account changes its own Circle HQ and only views the rest of its circle. `hrCircleHqs()` adds what is missing; the 10-minute timer runs it once after a deploy.
 
 **Task tracker** (top of a division's page, `apps-script/Tasks.gs`, "Tasks" tab of AranyaHR · Users): Posting places verified (from the Posting places list), and per cadre
 Verification done · Sheet downloaded · Signed (ticked by the division) · Mailed to APCCF, PMC (marked by the division, approved or returned by an admin; listed on Approvals).

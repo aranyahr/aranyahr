@@ -39,7 +39,7 @@
       u.isAdmin ? `<a class="hr-link${on(/^#\/changes/.test(hash) && here === 'index')}" href="index.html#/changes">Changes</a>` : '',
       u.isAdmin ? `<a class="hr-link${on(/^#\/users/.test(hash) && here === 'index')}" href="index.html#/users">Users</a>` : '',
     ].join('') : '';
-    const where = !u ? '' : u.isAdmin ? 'Admin' : u.level === 'Division' ? u.division : u.level === 'Circle' ? u.circle + ' circle (view only)' : 'State (view only)';
+    const where = !u ? '' : u.isAdmin ? 'Admin' : u.level === 'Division' ? u.division : u.level === 'Circle' ? u.circle + ' circle' + (u.hq ? ' (changes: ' + u.hq.division + ' only)' : ' (view only)') : 'State (view only)';
     el.innerHTML = `<div class="hr-in">
       <a class="hr-mark" href="index.html#/" aria-label="AranyaHR home"><img src="assets/emblem.svg" alt=""></a>
       <a class="hr-brand" href="index.html#/">AranyaHR<small>Directorate of Forests · West Bengal</small></a>

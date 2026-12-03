@@ -16,6 +16,7 @@ const T = load(path.join(root, 'apps-script'), books, { SHEET_IDS: { OFF: 'OFF',
   ACCOUNTS: ADMINS });
 if (!REAL) books.CDL.getSheetByName('Users').v.push(['old@x.in', 'Hill', 'Kurseong', 'Old User', 'RO', '9876543210', 'Active', '01-10-2026', '', 'salt1', T.run("oldHash_('salt1', 'oldpassword')")]);
 T.run('hrSetup()');
+try { T.run('hrCircleHqs()'); } catch (e) { console.log('Circle HQs: ' + e.message); }   // as the live timer does once (CircleHq.gs)
 if (process.argv.includes('--big')) {   // some approved division users
   const adm = JSON.parse(T.ctx.doPost({ postData: { contents: JSON.stringify({ action: 'login', username: ADMIN_USER, password: ADMIN_PW }) } })).data.token;
   const post = b => JSON.parse(T.ctx.doPost({ postData: { contents: JSON.stringify(b) } }));
