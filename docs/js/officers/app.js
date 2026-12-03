@@ -60,7 +60,9 @@
     pdf: ['Preparing the information sheets…', 'Laying out each page…', 'Adding the emblem and signatures…'],
     admin: ['Collecting changes sent by divisions…', 'Comparing with the register…', 'Almost there…'],
   };
-  function loaderHtml(kind, title) {
+  function loaderHtml(kind, title, key) {
+    // a page loading: the loading checklist (loading.js); the small "saving" and "PDF" boxes keep the tree
+    if (window.HR_LOADING && kind !== 'save' && kind !== 'pdf') return window.HR_LOADING.html(title || STEPS[kind][0], STEPS[kind][1] || '', key ? { key } : {});
     return `<div class="loader" data-kind="${kind}">${TREE}
       <b class="ld-title">${esc(title || STEPS[kind][0])}</b>
       <div class="ibar"><i></i></div>
@@ -293,7 +295,7 @@
   async function renderDivision(circle, division) {
     app.innerHTML = `<div class="crumbs"><a href="#/circles">All circles</a><span class="sep">/</span><a href="#/c/${encodeURIComponent(circle)}">${esc(circle)}</a><span class="sep">/</span><span>${esc(division)}</span></div>
       <div class="head"><div><h1 class="page-title">${esc(division)}</h1><p class="page-sub">${esc(circle)} circle. Open each officer, check the details and verify.</p></div></div>
-      ${loaderHtml('division', `Fetching the officers of ${division}…`)}
+      ${loaderHtml('division', `Fetching the officers of ${division}…`, 'D:' + division)}
       <div class="cards">${'<div class="skeleton"></div>'.repeat(9)}</div>`;
     animateLoader(app);
     // a division opened earlier in this browser tab shows instantly, then refreshes
