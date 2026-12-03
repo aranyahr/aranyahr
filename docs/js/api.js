@@ -74,11 +74,13 @@
   function module(mod) {
     if (!DEMO && !token) { location.replace('index.html'); }
     const own = () => user && user.own && user.own[mod];
-    const viewOnly = () => !!user && !user.isAdmin && user.level !== 'Division';
+    // a circle account changes only its own Circle HQ (user.hq); a State account only views
+    const hqOwn = () => user && user.hq && user.hq.own && user.hq.own[mod];
+    const viewOnly = () => !!user && !user.isAdmin && user.level !== 'Division' && !hqOwn();
     const shaped = () => {
       if (!user) return null;
       const u = Object.assign({}, user);
-      if (mod === 'cdl') Object.assign(u, { role: user.isAdmin ? 'admin' : 'operator', division: own() ? own().division : '', viewOnly: viewOnly() });
+      if (mod === 'cdl') Object.assign(u, { role: user.isAdmin ? 'admin' : 'operator', division: own() ? own().division : hqOwn() ? hqOwn().division : '', viewOnly: viewOnly() });
       if (mod === 'off') u.email = user.email || user.username;
       return u;
     };
@@ -193,6 +195,15 @@
   const inList = (list, x) => !x || has(list || [], x);
   const merge = (a, b) => [...new Set((a || []).concat(b || []))].sort((x, y) => x.localeCompare(y));
 
-  window.HR_API = { DEMO, call, places, merge, learn, inList, addPlace, open, signIn, signOut, demoSignIn, module, range, inRange, rangeBar, setRange: v => ls.set('hr_range', v),
+  /** May this account change this division? mod: 'off' / 'fv' / 'cdl' with that sheet's names, or 'hr' with AranyaHR's. */
+  function mayEdit(mod, circle, division) {
+    if (!user) return false;
+    if (user.isAdmin) return true;
+    const pick = o => o && (mod === 'hr' ? null : o[mod]);
+    if (user.level === 'Division') { const o = pick(user.own); return mod === 'hr' ? user.division === division : !o || (o.division === division && (!circle || o.circle === circle)); }
+    if (user.level === 'Circle' && user.hq) { const o = pick(user.hq.own); return mod === 'hr' ? user.hq.division === division : !!o && o.division === division && (!circle || o.circle === circle); }
+    return false;
+  }
+  window.HR_API = { DEMO, call, mayEdit, places, merge, learn, inList, addPlace, open, signIn, signOut, demoSignIn, module, range, inRange, rangeBar, setRange: v => ls.set('hr_range', v),
     get user() { return user; }, get token() { return token; }, config: cfg };
 })();

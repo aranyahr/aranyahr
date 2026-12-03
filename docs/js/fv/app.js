@@ -42,8 +42,9 @@
   const LIST_SOURCE = 'Directorate list';
   const fromList = r => String(r.verBy || '').indexOf(LIST_SOURCE) === 0;
   const verOn = () => !!(META && META.verV);
-  // a circle or State account only views: no Save, Add, Verify or Edit, and the volunteer panel is read only
-  const viewOnly = () => !!(API.user && !API.user.isAdmin && API.user.level !== 'Division');
+  // a State account only views; a circle account only views, but for its own Circle HQ: no Save, Add, Verify or Edit, and the volunteer panel is read only
+  const viewOnly = () => { const u = API.user; if (!u || u.isAdmin || u.level === 'Division') return false;
+    try { return !(G && window.HR_API.mayEdit('fv', G.circle, G.division)); } catch (e) { return true; } };
   const canUnverify = r => !fromList(r) || (API.user && API.user.isAdmin);
   const verLine = r => fromList(r) ? 'In the Directorate’s list of Forest Volunteers' : r.verBy ? `Verified by ${r.verBy}${r.verOn ? ' on ' + shortWhen(r.verOn) : ''}` : 'Verified';
   // place of posting: Div HQ, or a Range and, inside it, the Range HQ, a Beat or a Camp
