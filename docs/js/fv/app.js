@@ -128,8 +128,9 @@
     try { return await fn(); }
     catch (e) { toast(e.message || 'Something went wrong.', true); if (e.auth) { go('#/'); route(); } throw e; }
   }
-  const loading = text => `<div class="loader"><b class="ld-title">${esc(text)}</b><div class="ibar"><i></i></div>
-    <p class="ld-step faint">The first load of the day can take up to 20 seconds.</p></div>`;
+  // a page loading: the loading checklist (loading.js), else the plain bar
+  const loading = (text, key) => window.HR_LOADING ? window.HR_LOADING.html(text, 'Fetching the latest lists', key ? { key } : {}) : `<div class="loader"><b class="ld-title">${esc(text)}</b><div class="ibar"><i></i></div>
+    <p class="ld-step faint">The first load of the day can take a little longer. Thank you for your patience.</p></div>`;
   const helpStrip = () => `<div class="help-strip"><span class="hq" aria-hidden="true">?</span>
     <span>Need help? Contact <b>${HELP.name}</b>, ${HELP.office} · <a href="tel:${HELP.tel}">${HELP.phone}</a>${MORE.map(m => ` · <b>${m.name}</b> · <a href="tel:${m.tel}">${m.phone}</a>`).join('')}</span>
     <button class="btn sm ghost" data-help>How to use</button></div>`;
@@ -329,7 +330,7 @@
   async function renderDivision(circle, division) {
     app.innerHTML = `<div class="crumbs"><a href="#/circles">All circles</a><span class="sep">/</span><a href="#/c/${enc(circle)}">${esc(circle)}</a><span class="sep">/</span><span>${esc(division)}</span></div>
       <div class="head"><div><h1 class="page-title">${esc(division)}</h1><p class="page-sub">${esc(circle)} circle · List of Forest Volunteers</p></div></div>
-      ${loading('Fetching the volunteers of ' + division + '…')}`;
+      ${loading('Fetching the volunteers of ' + division + '…', 'D:' + division)}`;
     await meta();
     const d = await guard(() => API.call('load', { circle, division }));
     if (location.hash !== `#/d/${enc(circle)}/${enc(division)}`) return;

@@ -37,7 +37,8 @@
   const TREE = `<svg class="tree" viewBox="0 0 64 64" aria-hidden="true">
     <path class="canopy" d="M32 7c-8 0-14 6-14 13.5 0 1.6.3 3 .8 4.4C14.2 27 11 31.3 11 36.5 11 43.4 16.8 49 24 49h16c7.2 0 13-5.6 13-12.5 0-5.2-3.2-9.5-7.8-11.6.5-1.4.8-2.8.8-4.4C46 13 40 7 32 7Z"/>
     <path class="trunk" d="M32 57V30M32 42l-7-6M32 37l6-5"/><path class="ground" d="M17 57h30"/></svg>`;
-  const loader = (title, step) => `<div class="loader">${TREE}<b class="ld-title">${esc(title)}</b><div class="ibar"><i></i></div><p class="ld-step">${esc(step || 'Almost there…')}</p>
+  // every "loading" box is the loading checklist (loading.js); key: whose numbers to count up to ('D:<division>', 'C:<circle>', else West Bengal)
+  const loader = (title, step, key) => window.HR_LOADING ? window.HR_LOADING.html(title, step || 'Fetching the latest lists', key ? { key } : {}) : `<div class="loader">${TREE}<b class="ld-title">${esc(title)}</b><div class="ibar"><i></i></div><p class="ld-step">${esc(step || 'Almost there…')}</p>
     <p class="ld-help">Need help? ${esc(HELP.name)}, ${esc(HELP.office)} · <a href="tel:${HELP.tel}">${esc(HELP.phone)}</a>${moreHelp()}</p></div>`;
   // Each page change gets a number. A page that waits for the server draws only if it is still the page on screen,
   // so a slow answer (e.g. Approvals) never draws over the page opened after it.

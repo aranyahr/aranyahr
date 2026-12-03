@@ -189,7 +189,7 @@
     app.querySelectorAll('[data-cadre]').forEach(b => b.onclick = () => set({ cadre: b.dataset.cadre }));
     const body = $('#hdBody');
     if (S.division) {
-      body.innerHTML = SH().loader(`Opening ${S.division}…`, 'Collecting every cadre’s list…');
+      body.innerHTML = SH().loader(`Opening ${S.division}…`, 'Collecting every cadre’s list…', 'D:' + S.division);
       const seq = SH().now(), h = await loadHome(S.division);
       if (SH().left(seq)) return;
       if (S.division !== h.division) return;

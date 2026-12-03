@@ -614,6 +614,9 @@
   };
   function loaderHtml(kind, title) {
     const st = STEPS[kind] || STEPS.circles;
+    // a page loading: the loading checklist (loading.js), with the division's own numbers on a division's page
+    const dm = /^\/d\/(.+)$/.exec(decodeURIComponent(location.hash.slice(1) || ''));
+    if (window.HR_LOADING) return window.HR_LOADING.html(title || st[0], st[1] || '', dm ? { key: 'D:' + dm[1] } : {});
     return `<div class="loader" data-kind="${kind}">${TREE}
       <b class="ld-title">${esc(title || st[0])}</b>
       <div class="ibar"><i></i></div>
