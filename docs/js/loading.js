@@ -10,7 +10,7 @@
     ['FR', 'FRs', '#2a78d6'], ['DFR', 'DR/Frs', '#eb6834'], ['FG', 'FG/HFGs', '#1baf7a'], ['FV', 'FVs', '#eda100'],
     ['BS', 'Ban Sahayaks', '#008300'], ['AS', 'Aranya Sathis', '#6250d6'], ['DEO', 'DEOs', '#e34948'],
     ['CDL', 'DL/CDLs', '#12869a'], ['CDLA', 'DL/CDLs (Agency)', '#6cc3cf']];   // DL/CDL last: the biggest list, where the checklist waits for the server
-  const SLOW = 340, FAST = 70, WAIT_AT = 'CDL';
+  const SLOW = 340, WAIT_AT = 'CDL';
   const nf = n => Math.round(n).toLocaleString('en-IN'), esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const who = () => (window.HR_API && window.HR_API.user && (window.HR_API.user.email || window.HR_API.user.username)) || '';
@@ -53,8 +53,7 @@
         if (wait && !st.ready) k = Math.min(k, 0.9 * (1 - Math.exp(-el2 / 2500)));   // creeps towards 90% while the server works
         const v = st.totals[x[0]];
         n.textContent = v == null ? '' : nf(v * (1 - Math.pow(1 - k, 3))); bar.style.width = k * 100 + '%'; $('[data-now-p]').textContent = Math.round(k * 100) + '%';
-        if (k >= 1 || st.failed) break;
-        if (wait && st.ready && el2 >= ms * 0.4) { await sleep(Math.min(ms, 200)); break; }
+        if (k >= 1 || st.failed || st.ready) break;   // the data is in: no need to play the rest
         await sleep(16);
       }
       if (!alive()) return;
@@ -63,8 +62,14 @@
     }
     for (let i = 0; i < items.length; i++) {
       if (st.failed || !alive()) break;
+      if (st.ready) {   // the data is in: tick every line left at once, with its number, and go
+        for (let j = i; j < items.length; j++) { const li = $(`li[data-i="${j}"]`), v = st.totals[items[j][0]];
+          li.querySelector('.n').textContent = v == null ? '' : nf(v); li.classList.remove('go'); li.classList.add('ok'); li.querySelector('.t').textContent = 'Fetched'; }
+        $('[data-now]').style.width = '100%'; $('[data-now-p]').textContent = '100%'; $('[data-all]').style.width = '100%'; $('[data-all-p]').textContent = items.length + ' of ' + items.length;
+        break;
+      }
       const x = items[i];
-      await line(i, x, st.ready ? FAST : SLOW, x[0] === WAIT_AT || (i === items.length - 1));
+      await line(i, x, SLOW, x[0] === WAIT_AT || (i === items.length - 1));
       if (alive()) { $('[data-all]').style.width = (i + 1) / items.length * 100 + '%'; $('[data-all-p]').textContent = (i + 1) + ' of ' + items.length; }
     }
   }
@@ -81,7 +86,7 @@
       await play(box, items, st);
       while (!st.ready) await sleep(50);   // never shows the page before the data is in
       if (st.failed) { if (alive()) box.classList.add('fail'); throw st.failed; }
-      if (alive()) { box.querySelector('[data-now-l]').textContent = 'Ready'; box.querySelector('[data-now-p]').textContent = '✓'; await sleep(160); }
+      if (alive()) { box.querySelector('[data-now-l]').textContent = 'Ready'; box.querySelector('[data-now-p]').textContent = '✓'; await sleep(90); }
       return data;
     })();
   }
