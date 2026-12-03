@@ -446,6 +446,7 @@
       else if (parts[0] === 'c' && parts[1]) await renderPicker(parts[1]);
       else if ((parts[0] === 'dash' || parts[0] === 'admin') && (u.isAdmin || u.level !== 'Division')) await window.HR_DASH.render(app);
       else if (u.isAdmin && parts[0] === 'approvals') await renderApprovals();
+      else if (u.isAdmin && parts[0] === 'changes') await window.HR_CHANGES.render(app);   // changes.js
       else if (u.isAdmin && parts[0] === 'users') await renderUsers(true);
       else if (u.isAdmin && parts[0] === 'ranges') await renderRanges(parts[1]);
       else if (parts[0] === 'explore') await window.HR_EXPLORE.render(app, parts.slice(1));

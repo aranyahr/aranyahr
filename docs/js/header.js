@@ -21,7 +21,7 @@
     const on = (cond) => cond ? ' on' : '';
     const dashOn = here === 'index' ? /^#\/dash/.test(hash) : here !== 'index';
     const items = u ? [
-      `<a class="hr-link${on(here === 'index' && !/^#\/(dash|approvals|users|ranges|places|explore)/.test(hash))}" href="index.html#/">Home</a>`,
+      `<a class="hr-link${on(here === 'index' && !/^#\/(dash|approvals|changes|users|ranges|places|explore)/.test(hash))}" href="index.html#/">Home</a>`,
       `<a class="hr-link${on(here === 'index' && /^#\/explore/.test(hash))}" href="index.html#/explore">Explorer</a>`,
       viewer ? `<a class="hr-link${on(here === 'index' && /^#\/places/.test(hash))}" href="index.html#/places">Posting places</a>` : '',
       viewer ? `<div class="hr-dd"><button class="hr-link${on(dashOn)}" data-hr-dd aria-haspopup="true" aria-expanded="false">Dashboard <span aria-hidden="true">▾</span></button>
@@ -36,6 +36,7 @@
           ${CADRE_PAGES.map(([t, dash, list, k]) => `<a role="menuitem" href="${list}" class="hr-sub-item${here === k ? ' on' : ''}">${esc(t)}</a>`).join('')}
           <a role="menuitem" href="index.html#/places" class="hr-sub-item${here === 'index' && /^#\/places/.test(hash) ? ' on' : ''}">Posting places</a></div></div>`,
       u.isAdmin ? `<a class="hr-link${on(/^#\/approvals/.test(hash) && here === 'index')}" href="index.html#/approvals">Approvals</a>` : '',
+      u.isAdmin ? `<a class="hr-link${on(/^#\/changes/.test(hash) && here === 'index')}" href="index.html#/changes">Changes</a>` : '',
       u.isAdmin ? `<a class="hr-link${on(/^#\/users/.test(hash) && here === 'index')}" href="index.html#/users">Users</a>` : '',
     ].join('') : '';
     const where = !u ? '' : u.isAdmin ? 'Admin' : u.level === 'Division' ? u.division : u.level === 'Circle' ? u.circle + ' circle (view only)' : 'State (view only)';

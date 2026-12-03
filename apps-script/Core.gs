@@ -66,6 +66,7 @@ function doPost(e) {
       // the division's Posting places summary, for the strip every page shows until the list is verified
       tasks: (b, u) => { const d = scopeDiv_(b, u); return d ? { division: d.division, tasks: taskRows_(d.division) } : null; },   // Tasks.gs
       taskSet: taskSet_, taskApprove: taskApprove_, taskPending: taskPending_,
+      changes: changes_,   // Changes.gs: every change in every cadre's log, for admins
       placesStatus: (b, u) => { const d = scopeDiv_(b, u); return d ? Object.assign({ circle: d.circle, division: d.division }, locSummary_(d.division) || {}) : null; } };
     const fn = core[a];
     if (!fn) throw new Error('Unknown action: ' + a);

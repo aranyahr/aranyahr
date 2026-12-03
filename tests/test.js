@@ -233,5 +233,19 @@ assert(/Sukna Rng\./.test(ok(T.post({ action: 'locations', token: adm, division:
   assert(!t.tasks.some(x => x.step === 'ver'), 'unticked');
   assert.strictEqual(ok(T.post({ action: 'home', token: ku })).tasks.length, 1, 'home carries the tasks');
 }
+// the Changes page: every cadre's log in one list, for admins only, with AranyaHR's division names, filters and counts
+{
+  const all = ok(T.post({ action: 'changes', token: adm, limit: 5000 }));
+  assert(all.total > 0 && all.rows.length === all.total, 'changes listed');
+  ['FR', 'FV', 'AS', 'PLACES'].forEach(k => assert(all.byCadre[k] > 0, 'changes of ' + k + ' listed: ' + JSON.stringify(all.byCadre)));
+  assert(all.rows.every((r, i) => !i || all.rows[i - 1][0] >= r[0]), 'newest first');
+  const pl = ok(T.post({ action: 'changes', token: adm, cadre: 'PLACES', division: 'Kurseong' }));
+  assert(pl.total > 0 && pl.rows.every(r => r[1] === 'PLACES' && r[3] === 'Kurseong'), 'posting places changes, by division');
+  const ver = ok(T.post({ action: 'changes', token: adm, kind: 'Verified' }));
+  assert(ver.total > 0 && ver.rows.every(r => r[6] === 'Verified'), 'filtered by kind');
+  assert.strictEqual(ok(T.post({ action: 'changes', token: adm, from: '2099-01-01' })).total, 0, 'filtered by date');
+  bad(T.post({ action: 'changes', token: ku }), /administrators/);
+  bad(T.post({ action: 'changes', token: ccf }), /administrators/);
+}
 assert.strictEqual(T.mail.length, 0, 'the app sends no e-mail');
 console.log('All checks passed.');

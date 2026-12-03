@@ -798,3 +798,13 @@ button.tk-cad { width: 100%; font: inherit; font-size: 13.5px; text-align: left;
 .hr-tasks .tk-b { border: 1px solid var(--border); border-radius: 10px; background: #fff; padding: 8px 12px 6px; }
 .hr-tasks { grid-template-columns: minmax(0, 1fr); } .hr-tasks .tk-b { min-width: 0; }
 .hr-call { list-style: none; padding: 0; margin: 6px 0 8px; display: grid; gap: 6px; } .hr-call li { display: flex; justify-content: space-between; gap: 10px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 14px; } .hr-call a { font-weight: 700; white-space: nowrap; }
+/* Changes page (changes.js) */
+.ch-filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 0 0 10px; }
+.ch-date { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-subtle); } .ch-date input { font: inherit; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+.ch-q { flex: 1 1 240px; min-width: 200px; }
+.ch-kinds { margin: 0 0 12px; } .ck { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: #c9c7c1; }
+.ck.ok { background: #2f9e44; } .ck.add { background: #2a78d6; } .ck.edit { background: #e0a800; } .ck.rm { background: #c4320a; }
+.ck-pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: #f1f0ee; color: var(--text-subtle); }
+.ck-pill.ok { background: #e6f3e8; color: #1d6b31; } .ck-pill.add { background: #e3eefb; color: #1f4f9e; } .ck-pill.edit { background: #fff3c4; color: #7a5b00; } .ck-pill.rm { background: #fde2e1; color: #b42318; }
+.ch-table td { vertical-align: top; font-size: 13px; } .ch-when { white-space: nowrap; } .ch-field { font-size: 12.5px; margin-top: 2px; } .ch-val { max-width: 360px; } .ch-val s { color: var(--text-subtle); }
+#chBody.loading { opacity: .5; pointer-events: none; }
