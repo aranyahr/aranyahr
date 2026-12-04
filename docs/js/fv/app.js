@@ -34,7 +34,7 @@
     { k: 'within', label: 'Within the range (Range HQ / Beat / Camp)', w: 220, place: 'within' },
     { k: 'works', label: 'Nature of Works assigned', w: 430, duty: true },
   ];
-  // what is edited on screen; the sheet keeps duty and details together in one column ("Others: Mahut of elephant Champa")
+  // what is edited on screen; the sheet keeps duty and details together in one column ("Others: Citronella oil extraction at the unit")
   // what is edited on screen; the sheet keeps "Within the range" in one column ("Beat: Duttar") and duty with its details in another
   const FIELDS = ['name', 'hrms', 'dob', 'qual', 'deptRef', 'dirRef', 'apptRef', 'doj', 'placeType', 'placeName', 'subType', 'subName', 'duty', 'wdet', 'ver'];
   const SENT = ['name', 'hrms', 'dob', 'qual', 'deptRef', 'dirRef', 'apptRef', 'doj', 'placeType', 'placeName', 'placeSub', 'works', 'ver'];
@@ -53,10 +53,17 @@
   const QUALS = ['Below Class VIII', 'Class VIII', 'Madhyamik (Class X)', 'Higher Secondary (Class XII)', 'ITI / Diploma', 'Graduate', 'Post Graduate'];
   // the main duties used for DLs / CDLs; anything else is "Others" with the work written out
   const DUTIES = ['Cleaning/Sweeping/Maintenance', 'Nursery Operations', 'Timber Depot', 'Driver', 'Mali/Gardener',
-    'Forest Protection and Patrolling', 'Human-Animal Conflict Management', 'Night Guard/Security', 'Others'];
+    'Forest Protection and Patrolling', 'Human-Animal Conflict Management', 'Night Guard/Security',
+    // added December 2026
+    'Mahut', 'Patawalla', 'FRH Worker', 'Boatman', 'Clerical Works', 'Other Menial Office Works', 'Rescued Animal Management',
+    'Entry Ticket Issue', 'Zoo Related Works', 'Liftman', 'Electrician/Plumber', 'IT Infrastructure Maintenance', 'Others'];
   const VAGUE = /^\s*(do|d\.o\.?|various|misc\.?|miscellaneous|other|others|field work|field duty|forestry work|general|all work|-)?\s*$/i;
   // free text pasted from Excel → the closest duty (else Others, keeping the text)
-  const GUESS = [[/elephant|hulla|conflict|depredation|wild ?animal|rescue/i, 'Human-Animal Conflict Management'], [/patrol|protect|anti.?poach|check ?post|fire|watch ?tower|beat duty/i, 'Forest Protection and Patrolling'],
+  const GUESS = [[/\bmah?out\b|\bmahut/i, 'Mahut'], [/pat+a ?wal+a/i, 'Patawalla'], [/boatman|launch operator/i, 'Boatman'], [/ticket/i, 'Entry Ticket Issue'],
+    [/\bzoo\b/i, 'Zoo Related Works'], [/computer maint|hardware|\bit infra/i, 'IT Infrastructure Maintenance'], [/\blift ?man\b/i, 'Liftman'], [/electrician|plumber/i, 'Electrician/Plumber'],
+    [/\bfrh\b|rest ?house worker/i, 'FRH Worker'], [/(menial|minial|minimal) (office|paper|official)|attendant|\bpeon\b|orderly/i, 'Other Menial Office Works'],
+    [/cler(i|ai)cal|paper works?|computer operator|data entry|assistant|dak section|accountant|docket|dispatch/i, 'Clerical Works'],
+    [/elephant|hulla|conflict|depredation|wild ?animal|rescue/i, 'Human-Animal Conflict Management'], [/patrol|protect|anti.?poach|check ?post|fire|watch ?tower|beat duty/i, 'Forest Protection and Patrolling'],
     [/nurs[ae]ry|seedling|plantation|pltn/i, 'Nursery Operations'], [/garden|\bmali\b|\bpark\b|lawn/i, 'Mali/Gardener'], [/driv/i, 'Driver'],
     [/night|security|chowkidar|darwan|guard/i, 'Night Guard/Security'], [/depot|timber/i, 'Timber Depot'], [/clean|sweep|maintenance|safai/i, 'Cleaning/Sweeping/Maintenance']];
   function splitWorks(r) {
@@ -182,7 +189,7 @@
         <li><b>A volunteer is counted as added only when every detail is filled.</b> You can save part-filled entries; cells marked <b>missing</b> show what is left. Press <b>Details missing</b> at the top to go to the next one.</li>
         <li><b>Yellow cells</b> are changed but not saved yet. <b>Red cells</b> need fixing (a missing name or a wrong date).</li>
         <li><b>Dates</b> are typed as DD-MM-YYYY, for example 01-07-2025.</li>
-        <li><b>Nature of works:</b> choose the main duty from the list. If none fits, choose <b>Others</b> and write the actual work, for example “Mahut of elephant Champa”.</li>
+        <li><b>Nature of works:</b> choose the main duty from the list. If none fits, choose <b>Others</b> and write the actual work, for example “Citronella oil extraction at the unit”.</li>
         <li><b>Verify:</b> volunteers already in the Directorate’s list show a blue <b>✓</b>. For the others, once every detail is filled, open the volunteer and press <b>✓ Verify</b> (or <b>Verify complete</b> above the sheet for all of them). It is saved at once.</li>
         <li>To remove a volunteer, open it and press <b>Remove this volunteer</b>, then Save.</li>
       </ol>
@@ -323,7 +330,7 @@
     if (!String(r.name || '').trim()) p.name = 'Name is needed';
     const det = String(r.wdet || '').trim();
     if (!r.duty && det) p.duty = 'Choose the nature of work';
-    if (r.duty === 'Others' && (VAGUE.test(det) || det.length < 10)) p.wdet = 'For “Others”, write the actual work, e.g. Mahut of elephant Champa (not “various” or “misc”)';
+    if (r.duty === 'Others' && (VAGUE.test(det) || det.length < 10)) p.wdet = 'For “Others”, write the actual work, e.g. Citronella oil extraction at the unit (not “various” or “misc”)';
     ['dob', 'doj'].forEach(k => { if (r[k] && normDate(r[k]) === null) p[k] = 'Not a date. Type DD-MM-YYYY'; });
     return p;
   }
@@ -780,7 +787,7 @@
         <section class="pn-sec"><h3>Nature of works assigned</h3>
           <div class="pf ${p.duty ? 'bad' : ''}"><label>Main duty</label>${pick('duty', DUTIES, true)}<div class="pf-err" data-err="duty">${esc(p.duty || '')}</div></div>
           <div class="pf ${p.wdet ? 'bad' : ''}"><label for="pf_wdet">${r.duty === 'Others' ? 'Write the actual work <span class="req">*</span>' : 'Details <span class="faint">(optional)</span>'}</label>
-            <textarea id="pf_wdet" data-f="wdet" rows="2" placeholder="${r.duty === 'Others' ? 'e.g. Mahut of elephant Champa; peon in DFO office' : 'e.g. fire watch at Tonglu'}">${esc(r.wdet || '')}</textarea>
+            <textarea id="pf_wdet" data-f="wdet" rows="2" placeholder="${r.duty === 'Others' ? 'e.g. Citronella oil extraction at the unit' : 'e.g. fire watch at Tonglu'}">${esc(r.wdet || '')}</textarea>
             ${chips('wdet', used('wdet', r.wdet, 4))}<div class="pf-err" data-err="wdet">${esc(p.wdet || '')}</div></div>
         </section>
         ${r.id || !isBlank(r) ? `<button type="button" class="btn sm ghost danger" id="pnDel">${r.del ? icon.undo + ' Keep this volunteer' : icon.x + ' Remove this volunteer'}</button>` : ''}

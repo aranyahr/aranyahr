@@ -40,7 +40,10 @@ const STATE_OF = Object.keys(STATE).reduce((a, k) => (a[STATE[k]] = k, a), {});
 
 // the same rules as store.js in the website
 const DUTIES = ['Cleaning/Sweeping/Maintenance', 'Nursery Operations', 'Timber Depot', 'Driver', 'Mali/Gardener',
-  'Forest Protection and Patrolling', 'Human-Animal Conflict Management', 'Night Guard/Security', 'Others'];
+  'Forest Protection and Patrolling', 'Human-Animal Conflict Management', 'Night Guard/Security',
+  // added December 2026
+  'Mahut', 'Patawalla', 'FRH Worker', 'Boatman', 'Clerical Works', 'Other Menial Office Works', 'Rescued Animal Management',
+  'Entry Ticket Issue', 'Zoo Related Works', 'Liftman', 'Electrician/Plumber', 'IT Infrastructure Maintenance', 'Others'];
 const HQ = 'Division HQ', BS_PAY = 12000;
 const REQUIRED = { CDL: ['name', 'mode', 'date', 'district', 'range', 'place', 'duty', 'pay'], BS: ['name', 'date', 'district', 'range', 'place', 'duty'] };
 REQUIRED.AS = REQUIRED.DEO = REQUIRED.CDL;

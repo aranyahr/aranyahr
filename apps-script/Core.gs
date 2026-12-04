@@ -58,6 +58,7 @@ function doGet(e) {
   // ?circlehqs: run the Circle HQ check again and show what it did (it only adds what is missing)
   if (e && e.parameter && 'circlehqs' in e.parameter) { try { out.circleHqsLog = hrCircleHqs(); } catch (err) { out.circleHqsLog = 'error: ' + err.message; } }
   try { hrCircleHqsOnce_(); out.circleHqs = PropertiesService.getScriptProperties().getProperty(CHQ_DONE) ? 'done' : 'pending'; } catch (e) { out.circleHqs = 'error: ' + e.message; }
+  try { out.duties = hrDutiesOnce_(); } catch (e) { out.duties = 'error: ' + e.message; }   // Duties.gs: "Others" that clearly are a new duty, once
   try {
     if (!ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'warm')) { ScriptApp.newTrigger('warm').timeBased().everyMinutes(10).create(); out.timer = 'made'; }
     else out.timer = 'on';

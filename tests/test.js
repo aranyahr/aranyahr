@@ -300,5 +300,22 @@ assert(/Sukna Rng\./.test(ok(T.post({ action: 'locations', token: adm, division:
   bad(T.post({ action: 'wbfs', token: ku }), /administrators/);
   bad(T.post({ action: 'wbfs', token: ccf }), /administrators/);
 }
+// the duties added in December 2026 (Duties.gs): clear "Others" move to them, once; vague ones stay
+{
+  const D = t => T.run('hrDutyOf_(' + JSON.stringify(t) + ')');
+  assert.strictEqual(D('Mahut'), 'Mahut'); assert.strictEqual(D('other minial office works'), 'Other Menial Office Works');
+  assert.strictEqual(D('Office Assistant'), 'Clerical Works'); assert.strictEqual(D('office attendant'), 'Other Menial Office Works');
+  assert.strictEqual(D('paper works & other minial office works'), 'Clerical Works', 'the duty written first');
+  assert.strictEqual(D('veterinary assistant'), ''); assert.strictEqual(D('office duty'), ''); assert.strictEqual(D(''), '');
+  const sh = books.CDL.getSheetByName('DL-CDL'), h = sh.v[0], iD = h.indexOf('Main duty'), iT = h.indexOf('Duty details');
+  const r = sh.v.find((x, i) => i > 0); r[iD] = 'Others'; r[iT] = 'Patawalla in range office';
+  assert.strictEqual(T.run('hrMoveOthers(true)').moves.length, 1, 'counted, not changed');
+  assert.strictEqual(r[iD], 'Others');
+  ok({ ok: true, data: T.run('hrDutiesOnce_()') });
+  assert.strictEqual(sh.v.find((x, i) => i > 0)[iD], 'Patawalla'); assert.strictEqual(sh.v.find((x, i) => i > 0)[iT], 'Patawalla in range office', 'written work kept');
+  assert(books.CDL.getSheetByName('DL-CDL · before duties'), 'backup tab');
+  assert(books.CDL.getSheetByName('Change Log').v.some(x => x[9] === 'Main duty' && x[10] === 'Others' && x[11] === 'Patawalla'), 'logged');
+  assert(/^done /.test(T.run('hrDutiesOnce_()')), 'only once');
+}
 assert.strictEqual(T.mail.length, 0, 'the app sends no e-mail');
 console.log('All checks passed.');

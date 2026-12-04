@@ -506,7 +506,7 @@
               ${lock || dr.openOther ? '' : `<button type="button" class="tog add" data-act="other-open">+ Add${(d.other || []).length ? ' more' : ''}</button>`}</div>
             ${dr.openOther && !lock ? `<div class="other-pick"><div class="toggles">${S.DUTIES.filter(o => o !== d.duty && !(d.other || []).includes(o)).map(o => `<button type="button" class="tog" data-tog="${esc(o)}">+ ${esc(o)}</button>`).join('')}</div>
               <button type="button" class="linkbtn" data-act="other-done">Done</button></div>` : ''}</div>` : ''}
-          ${d.duty === 'Others' || d.details ? field('details', `<textarea data-f="details" ${dis} placeholder="${d.duty === 'Others' ? 'Write the actual work, e.g. Mahut of elephant Champa; office peon in DFO office' : 'Optional'}">${esc(d.details)}</textarea>`,
+          ${d.duty === 'Others' || d.details ? field('details', `<textarea data-f="details" ${dis} placeholder="${d.duty === 'Others' ? 'Write the actual work, e.g. Citronella oil extraction at the unit' : 'Optional'}">${esc(d.details)}</textarea>`,
             d.duty === 'Others' ? '<div class="err">Required for “Others”. Words like “various”, “misc” or “do” are not accepted.</div>' : '') : ''}
         </div>
 

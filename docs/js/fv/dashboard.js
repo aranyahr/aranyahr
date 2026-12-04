@@ -32,11 +32,13 @@
   const PLACE_COL = { 'Div HQ': '#2f6fdb', 'Range HQ': '#1f8a70', 'Beat': '#2f9e44', 'Camp': '#7c4ddb', 'Range (not specified)': '#d9731a', 'Not given': '#d6d4cf' };
   const MISS = ['Name', 'Date of birth', 'Qualification', 'Dept. approval ref', 'Directorate ref', 'Appointment order', 'Date of joining', 'Place of posting',
     'Range name', 'Range HQ / Beat / Camp', 'Name of the beat', 'Name of the camp', 'Nature of works', 'Work details'];
-  const SHORT = { 'Cleaning/Sweeping/Maintenance': 'Cleaning', 'Nursery Operations': 'Nursery', 'Timber Depot': 'Timber depot', 'Mali/Gardener': 'Mali',
+  const SHORT = { 'Other Menial Office Works': 'Menial office', 'Rescued Animal Management': 'Rescued animals', 'IT Infrastructure Maintenance': 'IT maint.', 'Entry Ticket Issue': 'Entry tickets', 'Zoo Related Works': 'Zoo works', 'Clerical Works': 'Clerical', 'Electrician/Plumber': 'Electrician / plumber',
+    'Cleaning/Sweeping/Maintenance': 'Cleaning', 'Nursery Operations': 'Nursery', 'Timber Depot': 'Timber depot', 'Mali/Gardener': 'Mali',
     'Forest Protection and Patrolling': 'Protection', 'Human-Animal Conflict Management': 'Man-animal conflict', 'Night Guard/Security': 'Night guard',
     'Below Class VIII': 'Below VIII', 'Class VIII': 'VIII', 'Madhyamik (Class X)': 'X', 'Higher Secondary (Class XII)': 'XII', 'ITI / Diploma': 'ITI / Dip.', 'Graduate': 'Graduate', 'Post Graduate': 'PG' };
   // labels that fit a chart row (the full name shows on hover)
-  const CHART = { 'Cleaning/Sweeping/Maintenance': 'Cleaning / maintenance', 'Nursery Operations': 'Nursery', 'Mali/Gardener': 'Mali / gardener',
+  const CHART = { 'Other Menial Office Works': 'Menial office', 'Rescued Animal Management': 'Rescued animals', 'IT Infrastructure Maintenance': 'IT maint.', 'Entry Ticket Issue': 'Entry tickets', 'Zoo Related Works': 'Zoo works', 'Clerical Works': 'Clerical', 'Electrician/Plumber': 'Electrician / plumber',
+    'Cleaning/Sweeping/Maintenance': 'Cleaning / maintenance', 'Nursery Operations': 'Nursery', 'Mali/Gardener': 'Mali / gardener',
     'Forest Protection and Patrolling': 'Protection & patrolling', 'Human-Animal Conflict Management': 'Man-animal conflict', 'Night Guard/Security': 'Night guard / security',
     'Madhyamik (Class X)': 'Madhyamik (X)', 'Higher Secondary (Class XII)': 'Higher Sec. (XII)' };
   const TABS = [['overview', 'Overview'], ['volunteers', 'Volunteers'], ['divisions', 'Divisions'], ['log', 'Change log'], ['reports', 'Reports']];

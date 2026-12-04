@@ -359,6 +359,8 @@ return {
   actions: { meta: meta_, load: load_, save: save_, admin: admin_ },
   admin: ['admin'], writes: ['save'],
   people: people_, profile: profile_, counts: counts_, divisions: divisions_, setup: fvSetup, warm: () => {}, convertPlaces,
+  // a change made outside the FV page (Duties.gs): a division's open page is asked to reload before saving over it
+  bumpVer: (circle, division, by) => { const v = ver_(circle, division); setVer_(circle, division, { n: v.n + 1, on: now_(), by }); },
 };
 })();
 
