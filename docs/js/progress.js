@@ -40,8 +40,10 @@
 
   // one task: done (green), sent and awaiting the admin (amber), returned (red), or not yet (grey)
   const stOf = (r, k, s) => r.tasks[k + '|' + s];
-  const doneOf = (r, k, s) => { const t = stOf(r, k, s); return !!t && (s === 'mail' ? t[0] === 'Approved' : true); };
   const has = (r, k) => r.c[k] && r.c[k].total;
+  // "Verification done" needs no tick once every person of the cadre is verified (100%): it counts as done by itself
+  const allVer = (r, k) => !!has(r, k) && r.c[k].done >= r.c[k].total;
+  const doneOf = (r, k, s) => { const t = stOf(r, k, s); return s === 'ver' && allVer(r, k) || !!t && (s === 'mail' ? t[0] === 'Approved' : true); };
   const placesDone = r => !!(r.places && r.places.confirmed && !r.places.check);
   // the division's mail: its cadres' "Mailed to APCCF, PMC", taken together (approved / sent, awaiting / returned / not yet)
   function mailOf(r, ks) {
@@ -56,12 +58,12 @@
   }
   const finished = r => { const t = tally(r); return t.all > 0 && t.done === t.all; };
 
-  // a cadre: how much is verified, and green with a tick once the division has ticked "Verification done"
+  // a cadre: how much is verified, and green with a tick once verification is done (all verified, or ticked by the division)
   function cell(r, k) {
     if (!has(r, k)) return '<td class="tp-c none">·</td>';
-    const x = r.c[k], v = pct(x.done, x.total), t = stOf(r, k, 'ver');
-    const tip = `${x.done} of ${x.total} verified` + (t ? ` · verification done ${t[1]}${t[2] ? ' by ' + t[2] : ''}` : ' · verification not marked done');
-    return `<td class="tp-c ${t ? 'vdone' : v === 100 ? 'full' : ''}" title="${esc(tip)}"><b>${t ? '✓ ' : ''}${v}%</b><span class="tp-bar"><i style="width:${v}%"></i></span><small>${n(x.done)} / ${n(x.total)}</small></td>`;
+    const x = r.c[k], v = pct(x.done, x.total), t = stOf(r, k, 'ver'), d = doneOf(r, k, 'ver');
+    const tip = `${x.done} of ${x.total} verified` + (t ? ` · verification done ${t[1]}${t[2] ? ' by ' + t[2] : ''}` : d ? ' · all verified, so done' : ' · verification not marked done');
+    return `<td class="tp-c ${d ? 'vdone' : ''}" title="${esc(tip)}"><b>${d ? '✓ ' : ''}${v}%</b><span class="tp-bar"><i style="width:${v}%"></i></span><small>${n(x.done)} / ${n(x.total)}</small></td>`;
   }
   // the division's mail to APCCF, PMC (last step)
   function mailCell(r) {
@@ -143,7 +145,7 @@
     const signed = list.filter(r => r.accounts && r.accounts.active).length, withPl = list.filter(r => r.places).length, plDone = list.filter(placesDone).length;
     const withLists = T.filter(t => t.ks.length).length, mailOk = T.filter(t => t.mail.done).length;
     const cad = k => { const tot = sum(r => has(r, k) ? r.c[k].total : 0), dn = sum(r => has(r, k) ? r.c[k].done : 0), marked = list.filter(r => has(r, k) && doneOf(r, k, 'ver')).length, of = list.filter(r => has(r, k)).length;
-      return !tot ? '<td class="tp-c none">·</td>' : `<td class="tp-c"><b>${pct(dn, tot)}%</b><span class="tp-bar"><i style="width:${pct(dn, tot)}%"></i></span><small>${n(dn)} / ${n(tot)}</small><small>${marked} / ${of} marked done</small></td>`; };
+      return !tot ? '<td class="tp-c none">·</td>' : `<td class="tp-c"><b>${pct(dn, tot)}%</b><span class="tp-bar"><i style="width:${pct(dn, tot)}%"></i></span><small>${n(dn)} / ${n(tot)}</small><small>${marked} / ${of} done</small></td>`; };
     return `<tfoot><tr class="tp-tot"><td class="tn"><b class="tp-dn">Total</b><div class="faint">${list.length} division${list.length === 1 ? '' : 's'}${F.circle ? ' · ' + esc(F.circle) : ''}</div></td>${staffCell(sum(staffOf), sum(verOf))}
       <td class="tp-p"><b>${signed} / ${list.length}</b><small>signed up</small></td><td class="tp-p"><b>${plDone} / ${withPl}</b><small>confirmed</small></td>${CADRES.map(([k]) => cad(k)).join('')}
       <td class="tp-p"><b>${mailOk} / ${withLists}</b><small>approved</small></td><td class="r num"><b>${sum((r, t) => t.done)}</b><small> / ${sum((r, t) => t.all)}</small></td>${FU().admins.map(() => '<td></td>').join('')}</tr></tfoot>`;
@@ -189,7 +191,7 @@
         ${kpi('Divisions finished', `${divDone}<small> / ${inC.length}</small>`, 'every task done', pct(divDone, inC.length), 'good')}
         ${kpi('Posting places confirmed', `${plDone}<small> / ${withPl}</small>`, 'nothing left to check', pct(plDone, withPl), 'good')}
         ${kpi('Staff verified', pct(verified, people) + '%', `${n(verified)} of ${n(people)} people`, pct(verified, people), 'good')}
-        ${kpi('Verification done', `${verDone}<small> / ${lists}</small>`, 'cadre lists marked done by the division', pct(verDone, lists), 'blue')}
+        ${kpi('Verification done', `${verDone}<small> / ${lists}</small>`, 'cadre lists done: all verified, or marked done', pct(verDone, lists), 'blue')}
         ${kpi('Mail approved', `${mailOk}<small> / ${withLists}</small>`, sent ? `<a href="#/approvals">${sent} division${sent === 1 ? '' : 's'} sent, awaiting approval ›</a>` : 'none awaiting approval', pct(mailOk, withLists), 'violet')}
       </div>
       <div class="ch-filters">
@@ -197,7 +199,7 @@
         <div class="seg hr-seg">${[['all', 'All'], ['nouser', 'Not signed up'], ['todo', 'Not finished'], ['done', 'Finished']].map(([k, l]) => `<button data-show="${k}" class="${F.show === k ? 'on' : ''}">${l}</button>`).join('')}</div>
         <label class="search ch-q"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="tpQ" type="search" placeholder="Division" value="${esc(F.q)}"></label>
         ${F.sk ? `<button class="btn sm" id="tpUnsort" title="Back to the circle order">✕ Sorted by ${esc(sortName(F.sk))}</button>` : ''}
-        <span class="tp-legend"><b class="tp-lg vdone">✓ 100%</b> verification marked done <b class="tp-lg full">100%</b> all verified, not yet marked</span>
+        <span class="tp-legend"><b class="tp-lg vdone">✓</b> verification done: all verified, or marked done by the division</span>
       </div>
       ${F.edit && API.user.isSuper ? fuEditor() : ''}
       <div class="tablecard"><div class="tscroll"><table class="hr-table tp-table"><thead><tr>${sth('div', 'Division')}${sth('staff', 'Total staff', 'r')}${sth('signed', 'Signed up')}${sth('places', 'Posting places')}${CADRES.map(([k, l]) => sth('c:' + k, l)).join('')}${sth('mail', 'Mail to APCCF, PMC')}${sth('done', 'Done', 'r')}${FU().admins.map(a => sth('fu:' + a.slot, 'Admin ' + a.slot + ' · ' + a.name, 'tp-fuh')).join('')}</tr></thead><tbody>
@@ -230,11 +232,11 @@
       const a = r.accounts || { active: 0, pending: 0 };
       const m = t.mail, mail = !m.all ? '' : m.done ? 'Approved' : m.sent ? 'Sent, awaiting approval' : m.returned ? 'Returned' : m.approved ? m.approved + ' of ' + m.all + ' approved' : 'Not sent';
       return [r.circle, r.division, staffOf(r), verOf(r), a.active, a.pending, pl].concat(...CADRES.map(([k]) => { if (!has(r, k)) return ['', '', '', '']; const v = stOf(r, k, 'ver');
-        return [r.c[k].total, r.c[k].done, pct(r.c[k].done, r.c[k].total), v ? 'Done ' + v[1] : '']; })).concat([mail, t.done, t.all], FU().admins.map(a => fuCount(r, a) + ' of ' + a.steps.length + (a.steps.length ? ': ' + a.steps.map(st => (fuMark(r, a, st) ? '✓ ' : '✗ ') + st.label).join('; ') : ''))).map(q).join(',');
+        return [r.c[k].total, r.c[k].done, pct(r.c[k].done, r.c[k].total), v ? 'Done ' + v[1] : allVer(r, k) ? 'Done (all verified)' : '']; })).concat([mail, t.done, t.all], FU().admins.map(a => fuCount(r, a) + ' of ' + a.steps.length + (a.steps.length ? ': ' + a.steps.map(st => (fuMark(r, a, st) ? '✓ ' : '✗ ') + st.label).join('; ') : ''))).map(q).join(',');
     }));
     const sum = f => list.reduce((x, r) => x + f(r), 0), cadSum = (k, f) => sum(r => has(r, k) ? r.c[k][f] : 0);
     lines.push(['Total', list.length + ' divisions', sum(staffOf), sum(verOf), sum(r => (r.accounts || {}).active || 0), sum(r => (r.accounts || {}).pending || 0), list.filter(placesDone).length + ' confirmed']
-      .concat(...CADRES.map(([k]) => [cadSum(k, 'total'), cadSum(k, 'done'), pct(cadSum(k, 'done'), cadSum(k, 'total')), list.filter(r => has(r, k) && doneOf(r, k, 'ver')).length + ' marked done']))
+      .concat(...CADRES.map(([k]) => [cadSum(k, 'total'), cadSum(k, 'done'), pct(cadSum(k, 'done'), cadSum(k, 'total')), list.filter(r => has(r, k) && doneOf(r, k, 'ver')).length + ' done']))
       .concat([list.filter(r => tally(r).mail.done).length + ' approved', sum(r => tally(r).done), sum(r => tally(r).all)]).map(q).join(','));
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' }));
@@ -305,7 +307,7 @@
         background: () => ({ canvas: [{ type: 'rect', x: 0, y: 0, w: 842, h: 26, color: P.g }] }),
         header: () => ({ columns: [{ text: title, bold: true, fontSize: 10, color: '#ffffff' }, { text: 'Directorate of Forests, West Bengal  ·  as on ' + when, fontSize: 7, color: P.sub, alignment: 'right', margin: [0, 2, 0, 0] }], margin: [22, 8, 22, 0] }),
         footer: (pg, pages) => ({ columns: [
-          { text: 'Each cadre: staff verified / staff in the list, and the %.  Green with a tick = the division has marked “Verification done”.  Steps = posting places + each cadre’s verification + mail, done / in all.  · = no staff of the cadre.' + (FA.length ? '  Last columns: each admin’s follow-up steps ticked / in all.' : ''), fontSize: 5.8, color: '#6b7672' },
+          { text: 'Each cadre: staff verified / staff in the list, and the %.  Green with a tick = verification done (all verified, or marked done by the division).  Steps = posting places + each cadre’s verification + mail, done / in all.  · = no staff of the cadre.' + (FA.length ? '  Last columns: each admin’s follow-up steps ticked / in all.' : ''), fontSize: 5.8, color: '#6b7672' },
           { text: `Page ${pg} of ${pages}`, fontSize: 6.5, color: '#6b7672', alignment: 'right', width: 60 }], margin: [22, 8, 22, 0] }),
         content: [
           { table: { widths: ['*'], body: [[{ columns: kpiCols, columnGap: 22, fillColor: '#f3f7f5', margin: [8, 5, 8, 4] }]] }, layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 }, margin: [0, 0, 0, 6] },
