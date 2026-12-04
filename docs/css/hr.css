@@ -832,3 +832,14 @@ button.tk-cad { width: 100%; font: inherit; font-size: 13.5px; text-align: left;
 .tp-all { color: #1d6b31; }
 .tp-legend { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--text-subtle); } .tp-legend .tp-d { margin-left: 6px; }
 .tp-p.wait b { color: #7a5b00; }
+/* Task progress: a cadre's verification (green with ✓ once the division marks it done), the division's mail */
+.tp-c b { font-size: 13px; color: var(--ink); } .tp-c.vdone b, .tp-c.full b { color: #1d6b31; }
+.tp-c.vdone { background: #eef7ef; }
+.tp-bar { display: block; width: 64px; height: 4px; border-radius: 2px; background: #ecebe8; margin: 3px 0 1px; overflow: hidden; } .tp-bar i { display: block; height: 100%; background: #2f9e44; }
+.tp-p.none2 { color: var(--text-subtle); font-size: 13px; }
+.tp-lg { font-size: 12px; padding: 1px 7px; border-radius: 6px; margin-left: 8px; color: #1d6b31; } .tp-lg.vdone { background: #eef7ef; }
+/* Task progress: compact, so every column fits a laptop screen */
+.tp-table th, .tp-table td { padding: 8px 6px; } .tp-table th { font-size: 11px; white-space: normal; line-height: 1.2; }
+.tp-table td.tn { min-width: 110px; max-width: 150px; white-space: normal; }
+.tp-c b { font-size: 12.5px; } .tp-bar { width: 44px; } .tp-c small, .tp-p small { font-size: 10.5px; }
+.tp-p { font-size: 12.5px; white-space: normal; min-width: 84px; }
