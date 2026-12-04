@@ -471,15 +471,16 @@
           ${certified ? '' : '<div class="row"><button class="btn sm" data-act="undo-remove">Undo — still working</button></div>'}</div>` : ''}
         ${p && p.state === 'add-pending' ? '<div class="banner info">Added by the division. The admin approves new people before they count.</div>' : ''}
         ${certified ? '<div class="banner good">This list is certified. Details are locked.</div>' : ''}
-        ${m.length && !lock ? `<div class="banner warn">Still to fill: ${m.map(f => S.LABEL[f]).join(', ')}.</div>` : ''}
+        <div class="banner warn" id="drMiss" ${m.length && !lock ? '' : 'hidden'}>Still to fill: ${m.map(f => S.LABEL[f]).join(', ')}.</div>
 
         <div class="sec"><h3>Person</h3>
           ${field('name', text('name'), sim.length ? `<div class="sim banner warn">Already in this division? ${sim.slice(0, 4).map(x => `<b>${esc(x.name)}</b> (${esc(x.range)}${x.beat ? ', ' + esc(x.beat) : ''}, ${esc(x.date || 'date not known')})`).join('; ')}</div>` : '')}
           ${field('hrms', text('hrms'))}
           ${bs ? '' : `<div class="field ${miss('mode')}"><span class="lab">${S.LABEL.mode}${req('mode')}</span><div class="seg">${S.MODES.map(o => `<button type="button" data-set="mode" data-v="${o}" class="${d.mode === o ? 'on' : ''}" ${dis}>${o}</button>`).join('')}</div>${was('mode')}</div>
           ${d.mode === 'Through agency' ? field('agency', text('agency')) : ''}`}
-          <div class="field ${miss('date')}"><label>${S.LABEL.date}${req('date')}</label>
+          <div class="field ${miss('date')}" id="drDate"><label>${S.LABEL.date}${req('date')}</label>
             ${yearOnly ? `<input type="number" data-f="year" min="1970" max="2026" value="${esc(d.date)}" placeholder="Year, e.g. 2009" ${dis}>` : `<input type="date" data-f="isodate" max="2026-12-31" value="${isoDate ? `${isoDate[3]}-${isoDate[2]}-${isoDate[1]}` : ''}" ${dis}>`}
+            <div class="faint" id="drDateHint" ${d.date || lock ? 'hidden' : ''}>Not filled yet${yearOnly ? '' : ' (a grey date is only a hint)'}. ${yearOnly ? 'Write the year.' : 'Pick the date, or tick “Only the year is known” and write the year.'}</div>
             <label class="check"><input type="checkbox" data-act="yearonly" ${yearOnly ? 'checked' : ''} ${dis}> Only the year is known</label></div>
         </div>
 
@@ -528,7 +529,11 @@
   }
   // keeps "Save & verify" in step while typing, without redrawing the panel
   function drawFootState() {
-    const b = $('[data-act=save-confirm]', drawer), p = dr.id && S.find(dr.id); if (b && p) b.disabled = !!(S.missing(dr.draft).length || p.flag);
+    const m = S.missing(dr.draft), b = $('[data-act=save-confirm]', drawer), p = dr.id && S.find(dr.id); if (b && p) b.disabled = !!(m.length || p.flag);
+    // what is typed or picked shows at once: the "Still to fill" line and the date field (no redraw, so the field keeps the cursor)
+    const bn = $('#drMiss', drawer); if (bn && !(bn.hidden && !m.length)) { bn.textContent = 'Still to fill: ' + m.map(f => S.LABEL[f]).join(', ') + '.'; bn.hidden = !m.length; }
+    const dt = $('#drDate', drawer); if (dt) dt.classList.toggle('miss', m.includes('date'));
+    const h = $('#drDateHint', drawer); if (h && !$('#drDate [disabled]', drawer)) h.hidden = !!dr.draft.date;
   }
   function drawRerender() { const b = $('.dr-body', drawer), y = b ? b.scrollTop : 0; drawRender(); const nb = $('.dr-body', drawer); if (nb) nb.scrollTop = y; }
   function changes() {
@@ -836,7 +841,7 @@
       if (t.dataset.f === 'pick') { applyPick(dr.draft, dr, t.value); drawRerender(); if (dr.newPlace) { const n = $('[data-f=placeName]', drawer); n && n.focus(); } return; }
       if (t.dataset.f === 'range') { dr.newBeat = false; readField(t); placeReset(dr.draft, dr, true); drawRerender(); return; }
       if (t.dataset.f === 'beat') { readField(t); placeReset(dr.draft, dr); drawRerender(); return; }
-      readField(t); if (t.tagName === 'SELECT' || t.type === 'checkbox' || t.dataset.f === 'placeName') drawRerender();
+      readField(t); if (t.tagName === 'SELECT' || t.type === 'checkbox' || t.dataset.f === 'placeName') drawRerender(); else drawFootState();
     }
   });
   document.addEventListener('input', e => {
