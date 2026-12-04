@@ -70,8 +70,11 @@ function taskPending_() { return { rows: taskRead_().rows.filter(r => r.step ===
  *   tasks:  { "<cadre>|<step>": [state, date, by] } from the Tasks tab (read fresh: it is small).
  */
 function taskProgress_(body, user) {
-  const ov = overview_(body, user), key = 'hr:tpl|' + hrDataVer_();
+  // Faster: the Users tab is read once; and unless "Refresh" was pressed, numbers up to 2 minutes old are used after a save anywhere
+  const users = readUsers_().rows, staleOk = !body.fresh;
+  const ov = overview_(body, user, { users, staleOk }), key = 'hr:tpl|' + hrDataVer_();
   let pl = hrCacheGet_(key);
+  if (!pl && staleOk) { const last = hrCacheGet_('hr:tpl|last'); if (last && Date.now() - last.at < 120000) pl = last.pl; }
   if (!pl) {
     pl = {};
     const blank = () => ({ ranges: 0, beats: 0, places: 0, check: 0 });
@@ -84,17 +87,17 @@ function taskProgress_(body, user) {
         if (hrFmt_(r[4]) === 'Confirmed') { const dv = hrFmt_(r[3]); (pl[dv] = pl[dv] || blank()).confirmed = { by: hrFmt_(r[1]), on: hrFmt_(r[0]) }; }
       });
     }
-    hrCachePut_(key, pl, 3600);
+    hrCachePut_(key, pl, 3600); hrCachePut_('hr:tpl|last', { at: Date.now(), pl }, 600);
   }
   const tasks = {};
   taskRead_().rows.forEach(t => { if (t.state) (tasks[t.division] = tasks[t.division] || {})[t.cadre + '|' + t.step] = [t.state, String(t.on || '').slice(0, 10), String(t.by || '').split(' (')[0]]; });
   // signed up: each division's accounts, working and waiting for approval; a Circle HQ also counts its circle's accounts (they change it)
   const acc = {}, put = (dv, st) => { const a = acc[dv] = acc[dv] || { active: 0, pending: 0 }; if (st === ST.active) a.active++; else if (st === ST.pending) a.pending++; };
-  readUsers_().rows.forEach(u => { const lv = u.level || 'Division';
+  users.forEach(u => { const lv = u.level || 'Division';
     if (lv === 'Division') put(u.division, u.status);
     else if (lv === 'Circle') { const hq = circleHq_(u.circle); if (hq) put(hq.division, u.status); } });
   return { rows: ov.rows.map(r => Object.assign(r, { places: pl[r.division] || null, tasks: tasks[r.division] || {}, accounts: acc[r.division] || { active: 0, pending: 0 } })), builtAt: ov.builtAt,
-    fu: fuState_(user) };   // the admins' follow-ups (below)
+    fu: fuState_(user, users) };   // the admins' follow-ups (below)
 }
 
 /**
@@ -127,14 +130,14 @@ function fuRead_() { fuTab_(); return readTabRows_(FU.TAB, FU_COLS); }
 const fuMe_ = user => String(user.username || user.email || '').toLowerCase();
 const fuMay_ = (user, a) => !!(user.isSuper || (a.account && a.account.toLowerCase() === fuMe_(user)));
 /** For taskProgress: the steps, every division's ticks, which columns this user may tick, and (superadmin) the admins to link. */
-function fuState_(user) {
+function fuState_(user, users) {
   const defs = fuDefs_(), marks = {};
   fuRead_().rows.forEach(r => { if (r.division && r.step) (marks[r.division] = marks[r.division] || {})[r.slot + '|' + r.step] = [String(r.on || '').slice(0, 10), String(r.by || '')]; });
   const out = { admins: defs.admins, marks, mine: defs.admins.filter(a => fuMay_(user, a)).map(a => a.slot) };
   if (user.isSuper) {
     const accs = hrLocal_().accounts, who = [];
     Object.keys(accs).forEach(u => { if (accs[u].role === 'admin') who.push({ id: u.toLowerCase(), name: (accs[u].name || u) + ' (' + u + ')' }); });
-    readUsers_().rows.forEach(r => { if (r.level === ADMIN && r.status === ST.active) who.push({ id: r.email, name: r.name + ' (' + r.email + ')' }); });
+    (users || readUsers_().rows).forEach(r => { if (r.level === ADMIN && r.status === ST.active) who.push({ id: r.email, name: r.name + ' (' + r.email + ')' }); });
     out.accounts = who;
   }
   return out;

@@ -522,14 +522,23 @@ function countRow_(circle, division, cadre) { return { circle, division, cadre, 
 const whenKey_ = s => { const m = /^(\d{2})-(\d{2})-(\d{4})(?: (\d{2}):(\d{2}))?/.exec(s || ''); return m ? m[3] + m[2] + m[1] + (m[4] || '00') + (m[5] || '00') : ''; };
 const laterOf_ = (a, b) => whenKey_(b) > whenKey_(a) ? String(b).slice(0, 16) : a;
 /** Every division with each cadre's counts (countRow_), its active division users, and what waits for an admin. */
-function overview_(body, user) {
-  const users = readUsers_().rows, active = {};
+/**
+ * opt (Task progress only): users = the Users tab's rows already read; staleOk = after a save anywhere, counts up to 2 minutes old may be
+ * used instead of reading every cadre's sheet again (they change with every verification in the state, so a fresh build is frequent).
+ */
+function overview_(body, user, opt) {
+  opt = opt || {};
+  const users = opt.users || readUsers_().rows, active = {};
   users.forEach(r => { if (r.status === ST.active && (r.level || 'Division') === 'Division') active[r.division] = (active[r.division] || 0) + 1; });
   const rows = divs_().map(d => ({ circle: d.circle, division: d.division, users: active[d.division] || 0, c: {} }));
   const at = {}; rows.forEach(r => at[r.division] = r);
   const ckey = 'hr:counts3|' + hrDataVer_();
   let counts = hrCacheGet_(ckey);
-  if (!counts) { counts = []; Object.keys(modules_()).forEach(m => modules_()[m].counts().forEach(x => counts.push([m, x]))); hrCachePut_(ckey, counts, 3600); }
+  if (!counts && opt.staleOk) { const last = hrCacheGet_('hr:counts3|last'); if (last && Date.now() - last.at < 120000) counts = last.counts; }
+  if (!counts) {
+    counts = []; Object.keys(modules_()).forEach(m => modules_()[m].counts().forEach(x => counts.push([m, x])));
+    hrCachePut_(ckey, counts, 3600); hrCachePut_('hr:counts3|last', { at: Date.now(), counts }, 600);
+  }
   counts.forEach(([m, x]) => { const canon = canonOf_(m, x.circle, x.division), r = canon && at[canon.division]; if (r) r.c[x.cadre] = x; });
   const shown = !user.isAdmin && user.level === 'Circle' ? rows.filter(r => r.circle === user.circle) : user.isAdmin || user.level === 'State' ? rows : [];
   return { rows: shown, builtAt: hrNow_(), pendingUsers: user.isAdmin ? users.filter(r => r.status === ST.pending).length : 0 };

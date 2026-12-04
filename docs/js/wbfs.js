@@ -153,5 +153,5 @@
     sc.querySelector('.wb-foot a').onclick = close;
   }
 
-  window.HR_WBFS = { render, contact };
+  window.HR_WBFS = { render, contact, load };
 })();

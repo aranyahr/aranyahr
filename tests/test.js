@@ -244,6 +244,10 @@ assert(/Sukna Rng\./.test(ok(T.post({ action: 'locations', token: adm, division:
 // the Task progress page (admins): every division, its posting places and each cadre's tasks; nobody else
 {
   const tp = ok(T.post({ action: 'taskProgress', token: adm })), k = tp.rows.find(r => r.division === 'Kurseong');
+  // after a save anywhere, numbers up to 2 minutes old are used; Refresh (fresh) builds them anew; both give every division
+  T.run('hrDataChanged_()');
+  assert.strictEqual(ok(T.post({ action: 'taskProgress', token: adm })).rows.length, tp.rows.length, 'kept numbers');
+  assert.strictEqual(ok(T.post({ action: 'taskProgress', token: adm, fresh: true })).rows.length, tp.rows.length, 'fresh numbers');
   assert(tp.rows.length > 1 && k, 'every division');
   assert(k.places && k.places.ranges > 0, 'posting places counted: ' + JSON.stringify(k.places));
   assert.strictEqual(k.tasks['FR|mail'][0], 'Approved', 'the tasks: ' + JSON.stringify(k.tasks));
