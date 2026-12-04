@@ -8,7 +8,10 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const enc = encodeURIComponent, n = x => Number(x || 0).toLocaleString('en-IN'), pct = (a, b) => b ? Math.round(a * 100 / b) : 0;
   const CADRES = [['FR', 'FR'], ['DFR', 'DR/Fr'], ['FG', 'FG/HFG'], ['FV', 'FV'], ['CDL', 'DL/CDL'], ['CDLA', 'CDL Ag.'], ['BS', 'BS'], ['AS', 'AS'], ['DEO', 'DEO']];
-  const F = { circle: '', show: 'all', q: '', edit: false };
+  const F = { circle: '', show: 'all', q: '', edit: false, sort: '' };   // sort: '' circle order, 'desc' most staff first, 'asc' fewest first
+  // a division's staff in every cadre, and how many of them are verified
+  const staffOf = r => CADRES.reduce((a, [k]) => a + (has(r, k) ? r.c[k].total : 0), 0);
+  const verOf = r => CADRES.reduce((a, [k]) => a + (has(r, k) ? r.c[k].done : 0), 0);
   let app, data = null;
 
   // Faster: the last copy this browser saw is shown at once (marked "updating…") while the latest is fetched.
@@ -132,10 +135,25 @@
     };
   }
 
+  // total staff of a division (or of the divisions in view), with how many are verified
+  const staffCell = (all, ver) => `<td class="r tp-st"><b>${n(all)}</b><small>${all ? n(ver) + ' verified · ' + pct(ver, all) + '%' : 'no staff listed'}</small></td>`;
+  // the last row: every division in view taken together
+  function totalRow(list) {
+    const T = list.map(tally), sum = f => list.reduce((a, r, i) => a + f(r, T[i]), 0);
+    const signed = list.filter(r => r.accounts && r.accounts.active).length, withPl = list.filter(r => r.places).length, plDone = list.filter(placesDone).length;
+    const withLists = T.filter(t => t.ks.length).length, mailOk = T.filter(t => t.mail.done).length;
+    const cad = k => { const tot = sum(r => has(r, k) ? r.c[k].total : 0), dn = sum(r => has(r, k) ? r.c[k].done : 0), marked = list.filter(r => has(r, k) && doneOf(r, k, 'ver')).length, of = list.filter(r => has(r, k)).length;
+      return !tot ? '<td class="tp-c none">·</td>' : `<td class="tp-c"><b>${pct(dn, tot)}%</b><span class="tp-bar"><i style="width:${pct(dn, tot)}%"></i></span><small>${n(dn)} / ${n(tot)}</small><small>${marked} / ${of} marked done</small></td>`; };
+    return `<tfoot><tr class="tp-tot"><td class="tn"><b class="tp-dn">Total</b><div class="faint">${list.length} division${list.length === 1 ? '' : 's'}${F.circle ? ' · ' + esc(F.circle) : ''}</div></td>${staffCell(sum(staffOf), sum(verOf))}
+      <td class="tp-p"><b>${signed} / ${list.length}</b><small>signed up</small></td><td class="tp-p"><b>${plDone} / ${withPl}</b><small>confirmed</small></td>${CADRES.map(([k]) => cad(k)).join('')}
+      <td class="tp-p"><b>${mailOk} / ${withLists}</b><small>approved</small></td><td class="r num"><b>${sum((r, t) => t.done)}</b><small> / ${sum((r, t) => t.all)}</small></td>${FU().admins.map(() => '<td></td>').join('')}</tr></tfoot>`;
+  }
+
   function draw() {
     const rows = data.rows, circles = [...new Set(rows.map(r => r.circle))];
     const inC = rows.filter(r => !F.circle || r.circle === F.circle), q = F.q.toLowerCase();
     const list = inC.filter(r => (F.show === 'all' || (F.show === 'nouser' ? !(r.accounts && r.accounts.active) : (F.show === 'done') === finished(r))) && (!q || (r.division + ' ' + r.circle).toLowerCase().includes(q)));
+    if (F.sort) list.sort((a, b) => (F.sort === 'desc' ? staffOf(b) - staffOf(a) : staffOf(a) - staffOf(b)) || a.division.localeCompare(b.division));
     // the numbers at the top, for the circle in view
     const lists = inC.reduce((a, r) => a + tally(r).ks.length, 0), verDone = inC.reduce((a, r) => a + tally(r).ks.filter(k => doneOf(r, k, 'ver')).length, 0);
     const people = inC.reduce((a, r) => a + tally(r).ks.reduce((b, k) => b + r.c[k].total, 0), 0), verified = inC.reduce((a, r) => a + tally(r).ks.reduce((b, k) => b + r.c[k].done, 0), 0);
@@ -158,17 +176,20 @@
         <select id="tpC" class="hr-select"><option value="">All circles</option>${circles.map(c => `<option ${c === F.circle ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
         <div class="seg hr-seg">${[['all', 'All'], ['nouser', 'Not signed up'], ['todo', 'Not finished'], ['done', 'Finished']].map(([k, l]) => `<button data-show="${k}" class="${F.show === k ? 'on' : ''}">${l}</button>`).join('')}</div>
         <label class="search ch-q"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="tpQ" type="search" placeholder="Division" value="${esc(F.q)}"></label>
+        <select id="tpSort" class="hr-select" title="Order of the divisions">${[['', 'Circle order'], ['desc', 'Most staff first'], ['asc', 'Fewest staff first']].map(([k, l]) => `<option value="${k}" ${F.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <span class="tp-legend"><b class="tp-lg vdone">✓ 100%</b> verification marked done <b class="tp-lg full">100%</b> all verified, not yet marked</span>
       </div>
       ${F.edit && API.user.isSuper ? fuEditor() : ''}
-      <div class="tablecard"><div class="tscroll"><table class="hr-table tp-table"><thead><tr><th>Division</th><th>Signed up</th><th>Posting places</th>${CADRES.map(([, l]) => `<th>${l}</th>`).join('')}<th>Mail to APCCF, PMC</th><th class="r">Done</th>${FU().admins.map(a => `<th class="tp-fuh">Admin ${a.slot} · ${esc(a.name)}</th>`).join('')}</tr></thead><tbody>
-        ${list.map(r => { const t = tally(r); return `<tr data-div="${esc(r.division)}" tabindex="0"><td class="tn"><b class="tp-dn">${esc(r.division)}</b><div class="faint">${esc(r.circle)}</div><button type="button" class="tp-ct" data-ct title="DFO and ADFO: call, WhatsApp, e-mail">☎ Contact</button></td>${signedCell(r)}${placesCell(r)}${CADRES.map(([k]) => cell(r, k)).join('')}${mailCell(r)}
-          <td class="r num"><b class="${t.all && t.done === t.all ? 'tp-all' : ''}">${t.done}</b><small> / ${t.all}</small></td>${FU().admins.map(a => fuCell(r, a)).join('')}</tr>`; }).join('') || `<tr><td colspan="${CADRES.length + 5 + FU().admins.length}" class="faint" style="padding:22px">No division here with this filter.</td></tr>`}
-      </tbody></table></div><div class="tfoot"><span class="faint">${list.length} division${list.length === 1 ? '' : 's'} · point at a cell for the numbers, when and by whom · click a division to open it</span></div></div>`;
+      <div class="tablecard"><div class="tscroll"><table class="hr-table tp-table"><thead><tr><th>Division</th><th class="r tp-sorth" id="tpSortH" title="Sort by total staff">Total staff ${F.sort === 'desc' ? '▼' : F.sort === 'asc' ? '▲' : '⇅'}</th><th>Signed up</th><th>Posting places</th>${CADRES.map(([, l]) => `<th>${l}</th>`).join('')}<th>Mail to APCCF, PMC</th><th class="r">Done</th>${FU().admins.map(a => `<th class="tp-fuh">Admin ${a.slot} · ${esc(a.name)}</th>`).join('')}</tr></thead><tbody>
+        ${list.map(r => { const t = tally(r); return `<tr data-div="${esc(r.division)}" tabindex="0"><td class="tn"><b class="tp-dn">${esc(r.division)}</b><div class="faint">${esc(r.circle)}</div><button type="button" class="tp-ct" data-ct title="DFO and ADFO: call, WhatsApp, e-mail">☎ Contact</button></td>${staffCell(staffOf(r), verOf(r))}${signedCell(r)}${placesCell(r)}${CADRES.map(([k]) => cell(r, k)).join('')}${mailCell(r)}
+          <td class="r num"><b class="${t.all && t.done === t.all ? 'tp-all' : ''}">${t.done}</b><small> / ${t.all}</small></td>${FU().admins.map(a => fuCell(r, a)).join('')}</tr>`; }).join('') || `<tr><td colspan="${CADRES.length + 6 + FU().admins.length}" class="faint" style="padding:22px">No division here with this filter.</td></tr>`}
+      </tbody>${list.length ? totalRow(list) : ''}</table></div><div class="tfoot"><span class="faint">${list.length} division${list.length === 1 ? '' : 's'} · point at a cell for the numbers, when and by whom · click a division to open it</span></div></div>`;
     app.querySelector('#tpRefresh').onclick = () => render(app, true);
     app.querySelector('#tpCsv').onclick = () => csv(list);
     app.querySelector('#tpPdf').onclick = e => pdf(list, e.currentTarget);
     app.querySelector('#tpC').onchange = e => { F.circle = e.target.value; draw(); };
+    app.querySelector('#tpSort').onchange = e => { F.sort = e.target.value; draw(); };
+    app.querySelector('#tpSortH').onclick = () => { F.sort = F.sort === 'desc' ? 'asc' : F.sort === 'asc' ? '' : 'desc'; draw(); };
     app.querySelectorAll('[data-show]').forEach(b => b.onclick = () => { F.show = b.dataset.show; draw(); });
     const qi = app.querySelector('#tpQ'); qi.oninput = () => { F.q = qi.value; const at = qi.selectionStart; draw(); const i = app.querySelector('#tpQ'); i.focus(); i.setSelectionRange(at, at); };
     if (app.querySelector('#tpFu')) app.querySelector('#tpFu').onclick = () => { F.edit = !F.edit; draw(); };
@@ -180,15 +201,19 @@
 
   function csv(list) {
     const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-    const head = ['Circle', 'Division', 'Accounts working', 'Accounts waiting for approval', 'Posting places'].concat(...CADRES.map(([, l]) => [l + ' people', l + ' verified', l + ' verified %', l + ' verification done'])).concat(['Mail to APCCF, PMC', 'Steps done', 'Steps in all'], FU().admins.map(a => 'Admin ' + a.slot + ' (' + a.name + ')'));
+    const head = ['Circle', 'Division', 'Total staff', 'Total verified', 'Accounts working', 'Accounts waiting for approval', 'Posting places'].concat(...CADRES.map(([, l]) => [l + ' people', l + ' verified', l + ' verified %', l + ' verification done'])).concat(['Mail to APCCF, PMC', 'Steps done', 'Steps in all'], FU().admins.map(a => 'Admin ' + a.slot + ' (' + a.name + ')'));
     const lines = [head.map(q).join(',')].concat(list.map(r => {
       const t = tally(r), p = r.places;
       const pl = !p ? '' : placesDone(r) ? 'Confirmed ' + String(p.confirmed.on).slice(0, 10) : p.check ? p.check + ' to check' : 'Not confirmed';
       const a = r.accounts || { active: 0, pending: 0 };
       const m = t.mail, mail = !m.all ? '' : m.done ? 'Approved' : m.sent ? 'Sent, awaiting approval' : m.returned ? 'Returned' : m.approved ? m.approved + ' of ' + m.all + ' approved' : 'Not sent';
-      return [r.circle, r.division, a.active, a.pending, pl].concat(...CADRES.map(([k]) => { if (!has(r, k)) return ['', '', '', '']; const v = stOf(r, k, 'ver');
+      return [r.circle, r.division, staffOf(r), verOf(r), a.active, a.pending, pl].concat(...CADRES.map(([k]) => { if (!has(r, k)) return ['', '', '', '']; const v = stOf(r, k, 'ver');
         return [r.c[k].total, r.c[k].done, pct(r.c[k].done, r.c[k].total), v ? 'Done ' + v[1] : '']; })).concat([mail, t.done, t.all], FU().admins.map(a => fuCount(r, a) + ' of ' + a.steps.length + (a.steps.length ? ': ' + a.steps.map(st => (fuMark(r, a, st) ? '✓ ' : '✗ ') + st.label).join('; ') : ''))).map(q).join(',');
     }));
+    const sum = f => list.reduce((x, r) => x + f(r), 0), cadSum = (k, f) => sum(r => has(r, k) ? r.c[k][f] : 0);
+    lines.push(['Total', list.length + ' divisions', sum(staffOf), sum(verOf), sum(r => (r.accounts || {}).active || 0), sum(r => (r.accounts || {}).pending || 0), list.filter(placesDone).length + ' confirmed']
+      .concat(...CADRES.map(([k]) => [cadSum(k, 'total'), cadSum(k, 'done'), pct(cadSum(k, 'done'), cadSum(k, 'total')), list.filter(r => has(r, k) && doneOf(r, k, 'ver')).length + ' marked done']))
+      .concat([list.filter(r => tally(r).mail.done).length + ' approved', sum(r => tally(r).done), sum(r => tally(r).all)]).map(q).join(','));
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' }));
     a.download = 'AranyaHR task progress' + (F.circle ? ' ' + F.circle : '') + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
