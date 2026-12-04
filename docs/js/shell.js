@@ -436,6 +436,7 @@
   function start() { renderWho(); if (!location.hash || location.hash === '#/' || location.hash === '#/signup') { history.replaceState(null, '', '#/'); } route(); }
   async function route() {
     SEQ++;
+    app.classList.toggle('hr-wide', /^#\/progress/.test(location.hash));   // Task progress: the whole screen width
     const scrim = document.getElementById('chWait'); if (scrim) scrim.remove();   // the Changes page's loading card, if it was left mid-load
     renderWho();
     const parts = location.hash.replace(/^#\/?/, '').split('?')[0].split('/').map(decodeURIComponent), u = API.user;

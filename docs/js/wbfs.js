@@ -25,14 +25,34 @@
   .wb-note { display: block; font-size: 11.5px; color: #b7791f; margin-top: 2px; }
   .wb-none { color: var(--text-faint); font-style: italic; }
   .wb-post { display: block; font-size: 11.5px; color: var(--text-subtle); margin-top: 2px; max-width: 360px; }
+  .wb-wa { border-bottom: 0 !important; display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 700; color: #0f6e56 !important; background: #e6f5ee; border: 1px solid #b6e0cc !important; border-radius: 6px; padding: 0 6px; margin-left: 5px; }
+  .wb-wa:hover { background: #d3eee1; }
+  .wb-scrim { position: fixed; inset: 0; z-index: 90; background: rgba(20, 24, 20, .4); display: grid; place-items: center; padding: 16px; }
+  .wb-box { background: #fff; border-radius: 16px; box-shadow: 0 16px 50px rgba(0,0,0,.2); width: 100%; max-width: 660px; max-height: calc(100vh - 32px); overflow: auto; padding: 18px 20px 14px; }
+  .wb-bh { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 4px; } .wb-bh div { flex: 1; } .wb-bh b { font-size: 17px; } .wb-bh small { display: block; font-size: 12.5px; color: var(--text-subtle); margin-top: 2px; }
+  .wb-x { font: inherit; font-size: 18px; line-height: 1; border: 0; background: transparent; cursor: pointer; color: var(--text-subtle); padding: 4px 6px; border-radius: 6px; } .wb-x:hover { background: #f1f0ee; }
+  .wb-o { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .wb-o .who { flex: 1 1 260px; min-width: 0; } .wb-o .who b { font-size: 14.5px; } .wb-o .who small { display: block; font-size: 12.5px; color: var(--text-subtle); margin-top: 3px; overflow-wrap: anywhere; }
+  .wb-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .wb-btn { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; padding: 5px 10px; border-radius: 8px; border: 1px solid #d6d3cc; background: #fff; color: var(--ink); text-decoration: none; white-space: nowrap; } .wb-btn:hover { border-color: #9c998f; }
+  .wb-btn.wa { border-color: #b6e0cc; background: #e6f5ee; color: #0f6e56; } .wb-btn.wa:hover { background: #d3eee1; }
+  .wb-foot { border-top: 1px solid var(--line); padding-top: 10px; font-size: 12px; color: var(--text-subtle); }
   @media print { #hrTop, .ch-filters, .head .btn, footer { display: none !important; } .wb-sec { break-inside: avoid; } }`;
+
+  const css = () => { if (!document.getElementById('wbCss')) { const s = document.createElement('style'); s.id = 'wbCss'; s.textContent = CSS; document.head.appendChild(s); } };
+  // the list is fetched once per page load (it changes only when a new civil list is deployed)
+  let got = null;
+  const load = () => got || (got = API.call('wbfs').catch(e => { got = null; throw e; }));
+  // WhatsApp: a mobile number (10 digits) opens a chat to +91 that number: WhatsApp Web on a computer, the app on a phone
+  const isMobile = x => /^[6-9]\d{9}$/.test(x);
+  const waUrl = x => (matchMedia('(pointer: coarse)').matches ? 'https://wa.me/91' : 'https://web.whatsapp.com/send?phone=91') + x;
 
   async function render(el) {
     app = el;
-    if (!document.getElementById('wbCss')) { const s = document.createElement('style'); s.id = 'wbCss'; s.textContent = CSS; document.head.appendChild(s); }
+    css();
     const seq = SH().now();
     app.innerHTML = SH().loader('Collecting the WBFS officers…', 'DFO and ADFO of every division, with phone and e-mail');
-    const d = await SH().guard(() => API.call('wbfs'));
+    const d = await SH().guard(load);
     if (SH().left(seq)) return;
     data = d; draw();
   }
@@ -65,7 +85,7 @@
       divs: c.divs.map(d => Object.assign({}, d, { people: d.people.filter(p => hit(p, d.division + ' ' + c.circle, q)) }))
         .filter(d => d.people.length || (F.show === 'all' && !q)) })).filter(c => c.divs.length);
     const roleTag = p => `<span class="wb-role ${rank(p) === 0 ? 'h' : rank(p) === 1 ? 'a' : ''}" title="${esc(p.post)}">${esc(p.role)}</span>`;
-    const phones = p => p.phones.map(x => `<a href="tel:${esc(x.replace(/-/g, ''))}">${esc(x)}</a>`).join('') || '<span class="wb-none">—</span>';
+    const phones = p => p.phones.map(x => `<span><a href="tel:${esc(x.replace(/-/g, ''))}">${esc(x)}</a>${isMobile(x) ? `<a class="wb-wa" href="${waUrl(x)}" target="_blank" rel="noopener" title="WhatsApp ${esc(x)}">WhatsApp</a>` : ''}</span>`).join('<br>') || '<span class="wb-none">—</span>';
     const table = c => `<div class="tablecard"><div class="tscroll"><table class="hr-table wb-t"><thead><tr><th>${c.circle === OTHER ? 'Post' : 'Division'}</th><th>Officer</th><th>Post</th><th>Phone</th><th>E-mail</th></tr></thead><tbody>
       ${c.divs.map(d => !d.people.length
         ? `<tr class="first"><td class="dv">${esc(d.division)}</td><td colspan="4" class="wb-none">No WBFS officer in the list</td></tr>`
@@ -109,5 +129,29 @@
     a.download = 'AranyaHR WBFS officers' + (F.circle ? ' ' + F.circle : '') + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
-  window.HR_WBFS = { render };
+  /** The Contact pop-up (Task progress): a division's DFO, then its ADFOs and the rest, each with Call, WhatsApp and E-mail. */
+  async function contact(division) {
+    css();
+    document.querySelectorAll('.wb-scrim').forEach(x => x.remove());
+    const sc = document.createElement('div'); sc.className = 'wb-scrim';
+    sc.innerHTML = `<div class="wb-box" role="dialog" aria-modal="true" aria-label="${esc(division)} contacts"><div class="wb-bh"><div><b>${esc(division)}</b><small>Loading the officers…</small></div><button class="wb-x" aria-label="Close">✕</button></div></div>`;
+    const close = () => { sc.remove(); document.removeEventListener('keydown', key); };
+    const key = e => { if (e.key === 'Escape') close(); };
+    sc.addEventListener('click', e => { if (e.target === sc || e.target.closest('.wb-x')) close(); });
+    document.addEventListener('keydown', key);
+    document.body.appendChild(sc);
+    let d; try { d = await load(); } catch (e) { sc.querySelector('small').textContent = e.message; return; }
+    if (!sc.isConnected) return;
+    const dv = d.divs.find(x => x.division === division), people = d.rows.filter(p => p.division === division).sort((x, y) => rank(x) - rank(y) || x.sl - y.sl);
+    const btns = p => p.phones.map(x => `<a class="wb-btn" href="tel:${esc(x.replace(/-/g, ''))}" title="Call ${esc(x)}">☎ Call${p.phones.length > 1 ? ' ' + esc(x.slice(-4)) : ''}</a>${isMobile(x) ? `<a class="wb-btn wa" href="${waUrl(x)}" target="_blank" rel="noopener" title="WhatsApp ${esc(x)}">WhatsApp</a>` : ''}`).join('')
+      + (p.email ? `<a class="wb-btn" href="mailto:${esc(p.email)}" title="${esc(p.email)}">✉ E-mail</a>` : '');
+    sc.querySelector('.wb-box').innerHTML = `<div class="wb-bh"><div><b>${esc(division)}</b><small>${dv ? esc(dv.circle) + ' circle · ' : ''}WBFS civil list as on ${esc(d.asOn || '—')}</small></div><button class="wb-x" aria-label="Close">✕</button></div>
+      ${people.map(p => `<div class="wb-o"><div class="who"><b>${esc(p.name)}</b> <span class="wb-role ${rank(p) === 0 ? 'h' : rank(p) === 1 ? 'a' : ''}" title="${esc(p.post)}">${esc(p.role)}</span>
+          <small>${esc(p.phones.join(', ') || 'No phone in the list')}${p.email ? ' · ' + esc(p.email) : ''}</small>${p.note ? `<span class="wb-note">${esc(p.note)}</span>` : ''}</div>
+        <div class="wb-acts">${btns(p)}</div></div>`).join('') || '<div class="wb-o"><span class="wb-none">No WBFS officer for this division in the civil list.</span></div>'}
+      <div class="wb-foot">WhatsApp opens a chat to that number, ready to type. <a href="#/wbfs">All WBFS officers ›</a></div>`;
+    sc.querySelector('.wb-foot a').onclick = close;
+  }
+
+  window.HR_WBFS = { render, contact };
 })();
