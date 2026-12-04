@@ -213,12 +213,15 @@
   function tasksHtml(D, u) {
     const mine = API.mayEdit('hr', D.circle, D.division), p = D.places;   // the division, an admin, or a circle account on its Circle HQ
     const cads = CADRES.filter(c => D.people.some(x => x.cadre === c.k));
-    const doneOf = (k, s) => { const t = stOf(D, k, s); return t && (s === 'mail' ? t.state === 'Approved' : !!t.state); };
+    // "Verification done" is done by itself once every person of the cadre is verified
+    const allVer = k => { const ps = D.people.filter(x => x.cadre === k); return ps.length > 0 && ps.every(x => isDone(x.status)); };
+    const doneOf = (k, s) => { const t = stOf(D, k, s); return s === 'ver' && allVer(k) || !!t && (s === 'mail' ? t.state === 'Approved' : !!t.state); };
     const total = cads.length * STEPS.length + (p ? 1 : 0), done = cads.reduce((a, c) => a + STEPS.filter(([s]) => doneOf(c.k, s)).length, 0) + (placesDone(p) ? 1 : 0);
     const waiting = cads.filter(c => (stOf(D, c.k, 'mail') || {}).state === 'Sent').length;
     const who = t => t && t.by ? ` title="${esc(t.by.split(' (')[0] + ', ' + t.on.slice(0, 10) + (t.apBy ? ' · ' + t.state.toLowerCase() + ' by ' + t.apBy + ', ' + t.apOn.slice(0, 10) : ''))}"` : '';
     const cell = (c, s) => {
       const t = stOf(D, c.k, s), st = t ? t.state : '', dis = mine ? '' : ' disabled';
+      if (s === 'ver' && !st && allVer(c.k)) return `<td><span class="tk-c done" title="Every person is verified, so this is done"><i>✓</i>All verified</span></td>`;
       if (s !== 'mail') return `<td><button class="tk-c${st ? ' done' : ''}" data-tk="${c.k}|${s}"${dis}${who(t)} aria-pressed="${!!st}"><i>${st ? '✓' : ''}</i>${st ? esc(t.on.slice(0, 5)) : ''}</button></td>`;
       if (st === 'Sent') return `<td><span class="tk-c sent"${who(t)}><i>…</i>Sent · awaiting admin</span>${u.isAdmin ? `<span class="tk-ap"><button class="btn sm good" data-ap="${c.k}|1">Approve</button><button class="btn sm" data-ap="${c.k}|0">Return</button></span>` : mine ? `<button class="tk-undo" data-tk="${c.k}|mail|0" title="Not sent after all">Undo</button>` : ''}</td>`;
       if (st === 'Approved') return `<td><button class="tk-c done ok" data-tk="${c.k}|mail"${u.isAdmin ? '' : ' disabled'}${who(t)}><i>✓</i>Approved</button></td>`;
