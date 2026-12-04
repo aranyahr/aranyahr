@@ -251,6 +251,29 @@ assert(/Sukna Rng\./.test(ok(T.post({ action: 'locations', token: adm, division:
   assert(k.accounts && k.accounts.active >= 1, 'signed up: ' + JSON.stringify(k.accounts));
   bad(T.post({ action: 'taskProgress', token: ku }), /administrators/);
 }
+// the admins' follow-ups: two columns, steps set by the superadmin; only the linked admin (or the superadmin) ticks them
+{
+  const adm2 = ok(T.post({ action: 'login', username: 'adm2', password: 'admin-pass-2' })).token;
+  let fu = ok(T.post({ action: 'taskProgress', token: adm })).fu;
+  assert.strictEqual(fu.admins.length, 2); assert.strictEqual(fu.admins[0].steps.length, 3, 'default steps'); assert.deepStrictEqual(fu.mine, [1, 2], 'the superadmin ticks both');
+  assert(fu.accounts.some(a => a.id === 'adm2'), 'admins to link');
+  const f2 = ok(T.post({ action: 'taskProgress', token: adm2 })).fu;
+  assert.deepStrictEqual(f2.mine, [], 'not linked yet'); assert(!f2.accounts, 'only the superadmin gets the accounts');
+  bad(T.post({ action: 'fuMark', token: adm2, division: 'Kurseong', slot: 1, step: 's1', done: true }), /Only Ekam Singh/);
+  bad(T.post({ action: 'fuSave', token: adm2, admins: fu.admins }), /superadmin/);
+  const defs = JSON.parse(JSON.stringify(fu.admins)); defs[0].account = 'adm2'; defs[1].steps.push({ label: 'Call again', due: '2026-12-08' });
+  fu = ok(T.post({ action: 'fuSave', token: adm, admins: defs }));
+  assert.strictEqual(fu.admins[1].steps.length, 4); assert(fu.admins[1].steps[3].id, 'new step gets an id');
+  fu = ok(T.post({ action: 'fuMark', token: adm2, division: 'Kurseong', slot: 1, step: 's1', done: true }));
+  assert(fu.marks.Kurseong['1|s1'], 'ticked: ' + JSON.stringify(fu.marks)); assert.deepStrictEqual(fu.mine, [1]);
+  bad(T.post({ action: 'fuMark', token: adm2, division: 'Kurseong', slot: 2, step: 's1', done: true }), /Only Sudipta/);
+  bad(T.post({ action: 'fuMark', token: adm2, division: 'Kurseong', slot: 1, step: 'zz', done: true }), /Unknown step/);
+  ok(T.post({ action: 'fuMark', token: adm2, division: 'Kurseong', slot: 1, step: 's1', done: true }));   // twice: still one tick
+  assert.strictEqual(books.HR.getSheetByName('Follow-ups').v.length, 2);
+  fu = ok(T.post({ action: 'fuMark', token: adm, division: 'Kurseong', slot: 1, step: 's1', done: false }));
+  assert(!fu.marks.Kurseong, 'unticked');
+  bad(T.post({ action: 'fuMark', token: ku, division: 'Kurseong', slot: 1, step: 's1', done: true }), /administrators/);
+}
 // the Changes page: every cadre's log in one list, for admins only, with AranyaHR's division names, filters and counts
 {
   const all = ok(T.post({ action: 'changes', token: adm, limit: 5000 }));
@@ -264,6 +287,14 @@ assert(/Sukna Rng\./.test(ok(T.post({ action: 'locations', token: adm, division:
   assert.strictEqual(ok(T.post({ action: 'changes', token: adm, from: '2099-01-01' })).total, 0, 'filtered by date');
   bad(T.post({ action: 'changes', token: ku }), /administrators/);
   bad(T.post({ action: 'changes', token: ccf }), /administrators/);
+}
+// WBFS officers (Wbfs.gs): DFO and ADFO with phones and e-mails, for the superadmin and admins only
+{
+  const w = ok(T.post({ action: 'wbfs', token: adm }));
+  assert(Array.isArray(w.rows) && w.divs.some(d => d.circle === 'Hill' && d.division === 'Kurseong'), 'divisions with their circles');
+  assert(Array.isArray(ok(T.post({ action: 'wbfs', token: ok(T.post({ action: 'login', username: 'adm2', password: 'admin-pass-2' })).token })).rows), 'any admin');
+  bad(T.post({ action: 'wbfs', token: ku }), /administrators/);
+  bad(T.post({ action: 'wbfs', token: ccf }), /administrators/);
 }
 assert.strictEqual(T.mail.length, 0, 'the app sends no e-mail');
 console.log('All checks passed.');

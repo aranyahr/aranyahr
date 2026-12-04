@@ -80,8 +80,9 @@ function doPost(e) {
       locations: locations_, locSave: locSave_, explore: explore_, profile: profile_, beats: beats_,
       // the division's Posting places summary, for the strip every page shows until the list is verified
       tasks: (b, u) => { const d = scopeDiv_(b, u); return d ? { division: d.division, tasks: taskRows_(d.division) } : null; },   // Tasks.gs
-      taskSet: taskSet_, taskApprove: taskApprove_, taskPending: taskPending_, taskProgress: taskProgress_,   // admins: the Task progress page
+      taskSet: taskSet_, taskApprove: taskApprove_, taskPending: taskPending_, taskProgress: taskProgress_, fuSave: fuSave_, fuMark: fuMark_,   // admins: the Task progress page
       changes: changes_,   // Changes.gs: every change in every cadre's log, for admins
+      wbfs: wbfs_,   // Wbfs.gs: WBFS officers (DFO, ADFO) and their phones and e-mails, circle by circle, for admins
       placesStatus: (b, u) => { const d = scopeDiv_(b, u); return d ? Object.assign({ circle: d.circle, division: d.division }, locSummary_(d.division) || {}) : null; } };
     const fn = core[a];
     if (!fn) throw new Error('Unknown action: ' + a);

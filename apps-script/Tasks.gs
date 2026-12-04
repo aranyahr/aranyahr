@@ -93,5 +93,75 @@ function taskProgress_(body, user) {
   readUsers_().rows.forEach(u => { const lv = u.level || 'Division';
     if (lv === 'Division') put(u.division, u.status);
     else if (lv === 'Circle') { const hq = circleHq_(u.circle); if (hq) put(hq.division, u.status); } });
-  return { rows: ov.rows.map(r => Object.assign(r, { places: pl[r.division] || null, tasks: tasks[r.division] || {}, accounts: acc[r.division] || { active: 0, pending: 0 } })), builtAt: ov.builtAt };
+  return { rows: ov.rows.map(r => Object.assign(r, { places: pl[r.division] || null, tasks: tasks[r.division] || {}, accounts: acc[r.division] || { active: 0, pending: 0 } })), builtAt: ov.builtAt,
+    fu: fuState_(user) };   // the admins' follow-ups (below)
+}
+
+/**
+ * Admin follow-ups, on the Task progress page: two columns, Admin 1 and Admin 2. The superadmin names each admin, links their
+ * sign-in, and sets their steps (with a due date if any); the same steps apply to every division. The admin (or the superadmin)
+ * ticks a step done for a division. Divisions never see these.
+ *   steps:  script property "hr:fu" = { admins: [{ slot, name, account, steps: [{ id, label, due "yyyy-mm-dd" }] }] }
+ *   ticks:  the "Follow-ups" tab of AranyaHR · Users: Division, Admin, Step, Done on, By (one row per tick; unticking removes it)
+ */
+const FU = { PROP: 'hr:fu', TAB: 'Follow-ups' };
+const FU_COLS = [['division', 'Division'], ['slot', 'Admin'], ['step', 'Step'], ['on', 'Done on'], ['by', 'By']];
+const FU_DEFAULT = { admins: [
+  { slot: 1, name: 'Ekam Singh', account: '', steps: [{ id: 's1', label: 'Follow up with ADFO/DFO', due: '2026-12-04' }, { id: 's2', label: 'Sign up done', due: '' }, { id: 's3', label: 'Follow up done', due: '2026-12-05' }] },
+  { slot: 2, name: 'Sudipta Kundu', account: '', steps: [{ id: 's1', label: 'Follow up with Division Office', due: '2026-12-04' }, { id: 's2', label: 'Sign up done', due: '' }, { id: 's3', label: 'Follow up', due: '2026-12-05' }] }] };
+function fuDefs_() {
+  const s = PropertiesService.getScriptProperties().getProperty(FU.PROP);
+  try { return s ? JSON.parse(s) : JSON.parse(JSON.stringify(FU_DEFAULT)); } catch (e) { return JSON.parse(JSON.stringify(FU_DEFAULT)); }
+}
+function fuTab_() {
+  let sh = hrTab_(FU.TAB);
+  if (!sh) {
+    sh = hrSs_().insertSheet(FU.TAB);
+    sh.getRange(1, 1, 1, FU_COLS.length).setValues([FU_COLS.map(c => c[1])]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function fuRead_() { fuTab_(); return readTabRows_(FU.TAB, FU_COLS); }
+/** The user's own id, as the superadmin links it: a Config.local.gs username, or an admin's email. */
+const fuMe_ = user => String(user.username || user.email || '').toLowerCase();
+const fuMay_ = (user, a) => !!(user.isSuper || (a.account && a.account.toLowerCase() === fuMe_(user)));
+/** For taskProgress: the steps, every division's ticks, which columns this user may tick, and (superadmin) the admins to link. */
+function fuState_(user) {
+  const defs = fuDefs_(), marks = {};
+  fuRead_().rows.forEach(r => { if (r.division && r.step) (marks[r.division] = marks[r.division] || {})[r.slot + '|' + r.step] = [String(r.on || '').slice(0, 10), String(r.by || '')]; });
+  const out = { admins: defs.admins, marks, mine: defs.admins.filter(a => fuMay_(user, a)).map(a => a.slot) };
+  if (user.isSuper) {
+    const accs = hrLocal_().accounts, who = [];
+    Object.keys(accs).forEach(u => { if (accs[u].role === 'admin') who.push({ id: u.toLowerCase(), name: (accs[u].name || u) + ' (' + u + ')' }); });
+    readUsers_().rows.forEach(r => { if (r.level === ADMIN && r.status === ST.active) who.push({ id: r.email, name: r.name + ' (' + r.email + ')' }); });
+    out.accounts = who;
+  }
+  return out;
+}
+/** Superadmin: body.admins = [{ slot, name, account, steps: [{ id, label, due }] }]. */
+function fuSave_(body, user) {
+  if (!user.isSuper) throw new Error('Only the superadmin sets the follow-up steps.');
+  const clean = (body.admins || []).slice(0, 2).map((a, i) => ({ slot: i + 1, name: String(a.name || '').trim().slice(0, 60) || 'Admin ' + (i + 1),
+    account: String(a.account || '').trim().toLowerCase(),
+    steps: (a.steps || []).filter(s => String(s.label || '').trim()).slice(0, 12).map((s, j) => ({
+      id: /^[a-z0-9]{1,12}$/i.test(String(s.id || '')) ? String(s.id) : 's' + Date.now().toString(36) + j,
+      label: String(s.label).trim().slice(0, 60), due: /^\d{4}-\d{2}-\d{2}$/.test(String(s.due || '')) ? String(s.due) : '' })) }));
+  if (clean.length !== 2) throw new Error('Set both admins.');
+  PropertiesService.getScriptProperties().setProperty(FU.PROP, JSON.stringify({ admins: clean }));
+  return fuState_(user);
+}
+/** The admin of that column (or the superadmin): body = division, slot, step, done. */
+function fuMark_(body, user) {
+  const a = fuDefs_().admins.find(x => x.slot === Number(body.slot));
+  if (!a) throw new Error('Unknown admin column.');
+  if (!fuMay_(user, a)) throw new Error('Only ' + a.name + ' (or the superadmin) can tick these.');
+  const step = String(body.step || ''); if (!a.steps.some(s => s.id === step)) throw new Error('Unknown step.');
+  const d = scopeDiv_(body, user); if (!d) throw new Error('Choose a division.');
+  hrLock_(() => {
+    const t = fuRead_(), r = t.rows.find(x => x.division === d.division && String(x.slot) === String(a.slot) && x.step === step);
+    if (body.done && !r) t.sh.getRange(t.sh.getLastRow() + 1, 1, 1, FU_COLS.length).setNumberFormat('@').setValues([[d.division, String(a.slot), step, hrNow_(), user.name]]);
+    if (!body.done && r) t.sh.deleteRow(r._r);
+  });
+  return fuState_(user);
 }

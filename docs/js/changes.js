@@ -14,12 +14,14 @@
   const show = w => w ? w.slice(8, 10) + '-' + w.slice(5, 7) + '-' + w.slice(0, 4) + ' ' + w.slice(11) : '';
   // opens on yesterday and today
   const F = { span: '2', from: ago(1), to: iso(new Date()), cadre: '', circle: '', division: '', kind: '', q: '' };
-  let app, data = null, rows = [], lists = null, seq = 0, typing = false;
+  let app, data = null, rows = [], lists = null, seq = 0, typing = false, page = 0;
+  // once the person has gone to another page, nothing that arrives late is drawn over it
+  const gone = () => SH().left(page);
 
   async function render(el) {
-    app = el;
+    app = el; page = SH().now();
     app.innerHTML = SH().loader('Reading the change logs…', 'Officers, volunteers, DL / CDL and the rest, and posting places');
-    if (!lists) lists = (await SH().guard(() => API.call('lists'))).circles;
+    if (!lists) { const l = (await SH().guard(() => API.call('lists'))).circles; lists = l; if (gone()) return; }
     await load(true);
   }
   // asks the server again (the list is cached there until the next save, so this is quick)
@@ -29,13 +31,14 @@
     const body = { from: F.from, to: F.to, cadre: F.cadre, circle: F.circle, division: F.division, kind: F.kind, q: F.q, offset: 0, limit: PAGE };
     let d;
     try { d = await SH().guard(() => API.call('changes', body)); } catch (e) { if (my === seq) wait(false); return; }
+    if (gone()) { wait(false); return; }   // another page is open now
     if (my !== seq) return;   // a newer filter was chosen meanwhile
     data = d; rows = d.rows.slice(); draw(); wait(false);
   }
   // while a new choice of dates or filters loads: a loading card in front, the page dimmed behind it
   function wait(on) {
     let el = document.getElementById('chWait');
-    if (!on) { if (el) el.remove(); return; }
+    if (!on || gone()) { if (el) el.remove(); return; }
     const when = F.from || F.to ? (F.from ? show(F.from + ' ').slice(0, 10) : 'the start') + ' to ' + (F.to ? show(F.to + ' ').slice(0, 10) : 'today') : 'all dates';
     if (!el) { el = document.createElement('div'); el.id = 'chWait'; el.className = 'ch-scrim'; document.body.appendChild(el); }
     el.innerHTML = `<div class="ch-wait" role="status" aria-live="polite"><span class="ch-spin" aria-hidden="true"></span><b>Fetching the changes…</b>
@@ -45,7 +48,7 @@
   async function more() {
     const my = seq, btn = app.querySelector('#chMore'); btn.disabled = true; btn.textContent = 'Loading…';
     const d = await SH().guard(() => API.call('changes', { from: F.from, to: F.to, cadre: F.cadre, circle: F.circle, division: F.division, kind: F.kind, q: F.q, offset: rows.length, limit: PAGE }));
-    if (my !== seq) return;
+    if (my !== seq || gone()) return;
     rows = rows.concat(d.rows); data.total = d.total; drawTable();
   }
 
