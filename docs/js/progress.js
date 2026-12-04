@@ -8,7 +8,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const enc = encodeURIComponent, n = x => Number(x || 0).toLocaleString('en-IN'), pct = (a, b) => b ? Math.round(a * 100 / b) : 0;
   const CADRES = [['FR', 'FR'], ['DFR', 'DR/Fr'], ['FG', 'FG/HFG'], ['FV', 'FV'], ['CDL', 'DL/CDL'], ['CDLA', 'CDL Ag.'], ['BS', 'BS'], ['AS', 'AS'], ['DEO', 'DEO']];
-  const F = { circle: '', show: 'all', q: '', edit: false, sort: '' };   // sort: '' circle order, 'desc' most staff first, 'asc' fewest first
+  const F = { circle: '', show: 'all', q: '', edit: false, sk: '', sd: 1 };   // sort: sk = column ('' circle order), sd = 1 highest / best first, -1 lowest first
   // a division's staff in every cadre, and how many of them are verified
   const staffOf = r => CADRES.reduce((a, [k]) => a + (has(r, k) ? r.c[k].total : 0), 0);
   const verOf = r => CADRES.reduce((a, [k]) => a + (has(r, k) ? r.c[k].done : 0), 0);
@@ -149,11 +149,31 @@
       <td class="tp-p"><b>${mailOk} / ${withLists}</b><small>approved</small></td><td class="r num"><b>${sum((r, t) => t.done)}</b><small> / ${sum((r, t) => t.all)}</small></td>${FU().admins.map(() => '<td></td>').join('')}</tr></tfoot>`;
   }
 
+  // sorting by any column: the value each division is ordered by (higher = first when sorted ▼); Division sorts by name
+  function sortVal(k) {
+    const MAIL = m => !m.all ? -1 : m.done ? 4 + m.approved / 100 : m.sent ? 3 : m.approved ? 2 : m.returned ? 1 : 0;
+    if (k === 'div') return r => r.division;
+    if (k === 'staff') return staffOf;
+    if (k === 'signed') return r => { const a = r.accounts || {}; return (a.active || 0) * 1000 + (a.pending || 0); };
+    if (k === 'places') return r => !r.places ? -1e9 : placesDone(r) ? 1e9 : (r.places.confirmed ? 0 : -0.5) - r.places.check;   // confirmed first, then fewest left to check
+    if (k === 'mail') return r => MAIL(tally(r).mail);
+    if (k === 'done') return r => { const t = tally(r); return t.all ? t.done / t.all + t.done / 1000 : -1; };
+    if (k.indexOf('c:') === 0) { const c = k.slice(2); return r => !has(r, c) ? -1 : r.c[c].done / r.c[c].total + (doneOf(r, c, 'ver') ? 0.5 : 0) + r.c[c].total / 1e7; }   // % verified; marked done ahead
+    if (k.indexOf('fu:') === 0) { const a = FU().admins.find(x => 'fu:' + x.slot === k); return r => a ? fuCount(r, a) : 0; }
+    return null;
+  }
+  const sortName = k => k === 'div' ? 'division' : k === 'staff' ? 'total staff' : k === 'signed' ? 'signed up' : k === 'places' ? 'posting places' : k === 'mail' ? 'mail' : k === 'done' ? 'done'
+    : k.indexOf('c:') === 0 ? (CADRES.find(([c]) => 'c:' + c === k) || [, k])[1] : k.indexOf('fu:') === 0 ? 'Admin ' + k.slice(3) : k;
+  // a sortable heading, with ▼ / ▲ when it is the sort, else a faint ⇅
+  const sth = (k, label, cls) => { const on = F.sk === k, arrow = !on ? '⇅' : (k === 'div' ? (F.sd === 1 ? '▲' : '▼') : (F.sd === 1 ? '▼' : '▲'));
+    return `<th class="tp-sorth${on ? ' on' : ''}${cls ? ' ' + cls : ''}" data-sk="${esc(k)}" title="Sort by ${esc(sortName(k))}">${esc(label)} <span class="tp-arr">${arrow}</span></th>`; };
+
   function draw() {
     const rows = data.rows, circles = [...new Set(rows.map(r => r.circle))];
     const inC = rows.filter(r => !F.circle || r.circle === F.circle), q = F.q.toLowerCase();
     const list = inC.filter(r => (F.show === 'all' || (F.show === 'nouser' ? !(r.accounts && r.accounts.active) : (F.show === 'done') === finished(r))) && (!q || (r.division + ' ' + r.circle).toLowerCase().includes(q)));
-    if (F.sort) list.sort((a, b) => (F.sort === 'desc' ? staffOf(b) - staffOf(a) : staffOf(a) - staffOf(b)) || a.division.localeCompare(b.division));
+    const by = F.sk && sortVal(F.sk);
+    if (by) list.sort((a, b) => { const x = by(a), y = by(b); return (typeof x === 'string' ? x.localeCompare(y) * F.sd : (y - x) * F.sd) || a.division.localeCompare(b.division); });
     // the numbers at the top, for the circle in view
     const lists = inC.reduce((a, r) => a + tally(r).ks.length, 0), verDone = inC.reduce((a, r) => a + tally(r).ks.filter(k => doneOf(r, k, 'ver')).length, 0);
     const people = inC.reduce((a, r) => a + tally(r).ks.reduce((b, k) => b + r.c[k].total, 0), 0), verified = inC.reduce((a, r) => a + tally(r).ks.reduce((b, k) => b + r.c[k].done, 0), 0);
@@ -176,11 +196,11 @@
         <select id="tpC" class="hr-select"><option value="">All circles</option>${circles.map(c => `<option ${c === F.circle ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
         <div class="seg hr-seg">${[['all', 'All'], ['nouser', 'Not signed up'], ['todo', 'Not finished'], ['done', 'Finished']].map(([k, l]) => `<button data-show="${k}" class="${F.show === k ? 'on' : ''}">${l}</button>`).join('')}</div>
         <label class="search ch-q"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="tpQ" type="search" placeholder="Division" value="${esc(F.q)}"></label>
-        <select id="tpSort" class="hr-select" title="Order of the divisions">${[['', 'Circle order'], ['desc', 'Most staff first'], ['asc', 'Fewest staff first']].map(([k, l]) => `<option value="${k}" ${F.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        ${F.sk ? `<button class="btn sm" id="tpUnsort" title="Back to the circle order">✕ Sorted by ${esc(sortName(F.sk))}</button>` : ''}
         <span class="tp-legend"><b class="tp-lg vdone">✓ 100%</b> verification marked done <b class="tp-lg full">100%</b> all verified, not yet marked</span>
       </div>
       ${F.edit && API.user.isSuper ? fuEditor() : ''}
-      <div class="tablecard"><div class="tscroll"><table class="hr-table tp-table"><thead><tr><th>Division</th><th class="r tp-sorth" id="tpSortH" title="Sort by total staff">Total staff ${F.sort === 'desc' ? '▼' : F.sort === 'asc' ? '▲' : '⇅'}</th><th>Signed up</th><th>Posting places</th>${CADRES.map(([, l]) => `<th>${l}</th>`).join('')}<th>Mail to APCCF, PMC</th><th class="r">Done</th>${FU().admins.map(a => `<th class="tp-fuh">Admin ${a.slot} · ${esc(a.name)}</th>`).join('')}</tr></thead><tbody>
+      <div class="tablecard"><div class="tscroll"><table class="hr-table tp-table"><thead><tr>${sth('div', 'Division')}${sth('staff', 'Total staff', 'r')}${sth('signed', 'Signed up')}${sth('places', 'Posting places')}${CADRES.map(([k, l]) => sth('c:' + k, l)).join('')}${sth('mail', 'Mail to APCCF, PMC')}${sth('done', 'Done', 'r')}${FU().admins.map(a => sth('fu:' + a.slot, 'Admin ' + a.slot + ' · ' + a.name, 'tp-fuh')).join('')}</tr></thead><tbody>
         ${list.map(r => { const t = tally(r); return `<tr data-div="${esc(r.division)}" tabindex="0"><td class="tn"><b class="tp-dn">${esc(r.division)}</b><div class="faint">${esc(r.circle)}</div><button type="button" class="tp-ct" data-ct title="DFO and ADFO: call, WhatsApp, e-mail">☎ Contact</button></td>${staffCell(staffOf(r), verOf(r))}${signedCell(r)}${placesCell(r)}${CADRES.map(([k]) => cell(r, k)).join('')}${mailCell(r)}
           <td class="r num"><b class="${t.all && t.done === t.all ? 'tp-all' : ''}">${t.done}</b><small> / ${t.all}</small></td>${FU().admins.map(a => fuCell(r, a)).join('')}</tr>`; }).join('') || `<tr><td colspan="${CADRES.length + 6 + FU().admins.length}" class="faint" style="padding:22px">No division here with this filter.</td></tr>`}
       </tbody>${list.length ? totalRow(list) : ''}</table></div><div class="tfoot"><span class="faint">${list.length} division${list.length === 1 ? '' : 's'} · point at a cell for the numbers, when and by whom · click a division to open it</span></div></div>`;
@@ -188,8 +208,10 @@
     app.querySelector('#tpCsv').onclick = () => csv(list);
     app.querySelector('#tpPdf').onclick = e => pdf(list, e.currentTarget);
     app.querySelector('#tpC').onchange = e => { F.circle = e.target.value; draw(); };
-    app.querySelector('#tpSort').onchange = e => { F.sort = e.target.value; draw(); };
-    app.querySelector('#tpSortH').onclick = () => { F.sort = F.sort === 'desc' ? 'asc' : F.sort === 'asc' ? '' : 'desc'; draw(); };
+    // a heading: first click sorts it (best or highest first; Division A–Z), the second the other way, the third back to the circle order
+    app.querySelectorAll('[data-sk]').forEach(th => th.onclick = () => { const k = th.dataset.sk;
+      if (F.sk !== k) { F.sk = k; F.sd = 1; } else if (F.sd === 1) F.sd = -1; else F.sk = ''; draw(); });
+    if (app.querySelector('#tpUnsort')) app.querySelector('#tpUnsort').onclick = () => { F.sk = ''; draw(); };
     app.querySelectorAll('[data-show]').forEach(b => b.onclick = () => { F.show = b.dataset.show; draw(); });
     const qi = app.querySelector('#tpQ'); qi.oninput = () => { F.q = qi.value; const at = qi.selectionStart; draw(); const i = app.querySelector('#tpQ'); i.focus(); i.setSelectionRange(at, at); };
     if (app.querySelector('#tpFu')) app.querySelector('#tpFu').onclick = () => { F.edit = !F.edit; draw(); };
