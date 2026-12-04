@@ -872,3 +872,9 @@ main.hr-wide { max-width: none; padding-left: 28px; padding-right: 28px; }
 .tp-ct { display: inline-flex; align-items: center; gap: 4px; margin-top: 5px; font: inherit; font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 6px; border: 1px solid #cfdcd5; background: #f3f8f5; color: #1f4d3a; cursor: pointer; }
 .tp-ct:hover { background: #e3efe8; border-color: #9fc2ad; }
 .tp-upd { font-weight: 600; color: #b7791f; }
+/* Task progress: total staff (sortable) and the Total row */
+.tp-st { white-space: nowrap; } .tp-st b { font-size: 14px; } .tp-st small { display: block; font-size: 11px; color: var(--text-subtle); margin-top: 2px; }
+.tp-sorth { cursor: pointer; user-select: none; } .tp-sorth:hover { color: var(--ink); }
+.tp-table tfoot .tp-tot td { background: #f3f8f5; border-top: 2px solid #b9d3c3; font-weight: 600; cursor: default; }
+.tp-table tfoot .tp-tot td.tn { background: #f3f8f5; }
+.tp-tot .tp-c small + small { color: #1d6b31; }
