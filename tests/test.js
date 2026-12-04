@@ -132,6 +132,14 @@ bad(T.post({ action: 'home', token: djTok }), /disabled/);
 // superadmin: only grv creates users, and they work at once
 const nu = { email: 'made@x.in', level: 'Division', circle: 'Hill', division: 'Darjeeling', name: 'Made By Grv', desig: 'Clerk', phone: '9876522222', password: 'madepass1' };
 const adm2 = ok(T.post({ action: 'login', username: 'adm2', password: 'admin-pass-2' }));
+// passwords: only the superadmin sees them; an admin sees that one is set, and can set a new one
+{
+  const ua = ok(T.post({ action: 'users', token: adm2.token })).rows.find(r => r.email === 'two@x.in');
+  assert(ua && !('password' in ua) && ua.hasPassword, 'an admin does not get passwords');
+  assert.strictEqual(ok(T.post({ action: 'users', token: adm })).rows.find(r => r.email === 'two@x.in').password, 'password12', 'the superadmin does');
+  const after = ok(T.post({ action: 'userPassword', token: adm2.token, email: 'two@x.in', password: 'resetpass9' })).rows.find(r => r.email === 'two@x.in');
+  assert(!('password' in after), 'not even in the reply to a reset');
+}
 assert(!adm2.user.isSuper && ok(T.post({ action: 'login', username: 'grv', password: 'admin-pass-1' })).user.isSuper, 'only grv is superadmin');
 bad(T.post(Object.assign({ action: 'userCreate', token: adm2.token }, nu)), /Only the superadmin/);
 bad(T.post(Object.assign({ action: 'userCreate', token: ccf }, nu)), /administrators/);
@@ -232,6 +240,16 @@ assert(/Sukna Rng\./.test(ok(T.post({ action: 'locations', token: adm, division:
   t = ok(T.post({ action: 'taskSet', token: ku, cadre: 'FR', step: 'ver', done: false }));
   assert(!t.tasks.some(x => x.step === 'ver'), 'unticked');
   assert.strictEqual(ok(T.post({ action: 'home', token: ku })).tasks.length, 1, 'home carries the tasks');
+}
+// the Task progress page (admins): every division, its posting places and each cadre's tasks; nobody else
+{
+  const tp = ok(T.post({ action: 'taskProgress', token: adm })), k = tp.rows.find(r => r.division === 'Kurseong');
+  assert(tp.rows.length > 1 && k, 'every division');
+  assert(k.places && k.places.ranges > 0, 'posting places counted: ' + JSON.stringify(k.places));
+  assert.strictEqual(k.tasks['FR|mail'][0], 'Approved', 'the tasks: ' + JSON.stringify(k.tasks));
+  assert(k.c.FR && k.c.FR.total, 'each cadre\'s counts');
+  assert(k.accounts && k.accounts.active >= 1, 'signed up: ' + JSON.stringify(k.accounts));
+  bad(T.post({ action: 'taskProgress', token: ku }), /administrators/);
 }
 // the Changes page: every cadre's log in one list, for admins only, with AranyaHR's division names, filters and counts
 {

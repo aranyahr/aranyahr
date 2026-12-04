@@ -80,7 +80,7 @@ function doPost(e) {
       locations: locations_, locSave: locSave_, explore: explore_, profile: profile_, beats: beats_,
       // the division's Posting places summary, for the strip every page shows until the list is verified
       tasks: (b, u) => { const d = scopeDiv_(b, u); return d ? { division: d.division, tasks: taskRows_(d.division) } : null; },   // Tasks.gs
-      taskSet: taskSet_, taskApprove: taskApprove_, taskPending: taskPending_,
+      taskSet: taskSet_, taskApprove: taskApprove_, taskPending: taskPending_, taskProgress: taskProgress_,   // admins: the Task progress page
       changes: changes_,   // Changes.gs: every change in every cadre's log, for admins
       placesStatus: (b, u) => { const d = scopeDiv_(b, u); return d ? Object.assign({ circle: d.circle, division: d.division }, locSummary_(d.division) || {}) : null; } };
     const fn = core[a];
@@ -396,7 +396,7 @@ function userCreate_(body, user) {
   const admin = body.level === ADMIN, u = cleanSignup_(Object.assign({}, body, admin ? { level: 'State' } : {}));
   if (admin) u.level = ADMIN;
   createUser_(u, false, { status: ST.active, approvedBy: user.name + ' (created the account)', approvedOn: hrNow_() });
-  return users_();
+  return users_(null, user);
 }
 /** Superadmin: makes a user an admin, or an admin a user again (back to their division or circle; State if neither). */
 function userRole_(body, user) {
@@ -405,7 +405,7 @@ function userRole_(body, user) {
     setCells_(t, r, { level, approvedBy: user.name + (body.admin ? ' (made admin)' : ' (removed admin)'), approvedOn: hrNow_() });
   });
   CacheService.getScriptCache().put('hr:re|' + hrEmail_(body.email), String(Date.now()), HR_SESSION_HOURS * 3600);   // signs them out
-  return users_();
+  return users_(null, user);
 }
 /** Only the superadmin may change an admin's account. */
 function guardAdminRow_(r, user) { if (r.level === ADMIN && !user.isSuper) throw new Error('Only the superadmin can change an admin’s account.'); }
@@ -434,9 +434,11 @@ function setPassword_(email, pw, extra) {
 
 /* ============================================================ admin: users */
 
-function users_() {
-  const props = PropertiesService.getScriptProperties(), accs = hrLocal_().accounts;
-  return { rows: readUsers_().rows.map(r => { const o = Object.assign({}, r); delete o._r; delete o.oldSalt; delete o.oldHash; o.level = o.level || 'Division'; return o; }),
+/** The Users page. Passwords go only to the superadmin; an admin can set a new one (userPassword_) but never sees it. */
+function users_(body, user) {
+  const props = PropertiesService.getScriptProperties(), accs = hrLocal_().accounts, sup = !!(user && user.isSuper);
+  return { rows: readUsers_().rows.map(r => { const o = Object.assign({}, r); delete o._r; delete o.oldSalt; delete o.oldHash; o.level = o.level || 'Division';
+    o.hasPassword = !!o.password; if (!sup) delete o.password; return o; }),
     accounts: Object.keys(accs).map(u => ({ username: u, name: accs[u].name || u, role: accs[u].role, last: props.getProperty('hr:last|' + u) || '' })),
     circles: lists_().circles };
 }
@@ -447,14 +449,14 @@ function withUser_(email, fn) {
 function userDecide_(body, user) {
   const ok = !!body.approve;
   const r = withUser_(body.email, (t, r) => { guardAdminRow_(r, user); setCells_(t, r, { status: ok ? ST.active : ST.rejected, approvedBy: user.name, approvedOn: hrNow_() }); return r; });
-  return users_();
+  return users_(null, user);
 }
 function userStatus_(body, user) {
   const on = !!body.active;
   withUser_(body.email, (t, r) => { guardAdminRow_(r, user); setCells_(t, r, { status: on ? ST.active : ST.disabled }); });
   const c = CacheService.getScriptCache(), k = 'hr:off|' + hrEmail_(body.email);
   if (on) c.remove(k); else c.put(k, '1', HR_SESSION_HOURS * 3600);
-  return users_();
+  return users_(null, user);
 }
 function userPassword_(body, user) {
   const pw = String(body.password || '');
@@ -462,7 +464,7 @@ function userPassword_(body, user) {
   withUser_(body.email, (t, r) => guardAdminRow_(r, user));
   setPassword_(hrEmail_(body.email), pw);
   CacheService.getScriptCache().remove('hr:fail|' + hrEmail_(body.email));   // a locked-out user can sign in with the new password at once
-  return users_();
+  return users_(null, user);
 }
 
 /* ============================================================ home, overview, ranges */

@@ -62,3 +62,36 @@ function taskApprove_(body, user) {
 }
 /** Admins: every "Mailed to APCCF, PMC" waiting for approval, for the Approvals page. */
 function taskPending_() { return { rows: taskRead_().rows.filter(r => r.step === 'mail' && r.state === TASK_ST.sent).map(r => Object.assign({ circle: r.circle, division: r.division }, taskPub_(r))) }; }
+
+/**
+ * Admins: every division's task progress, for the "Task progress" page.
+ * Each row: the overview's (circle, division, users, c = each cadre's counts), plus
+ *   places: { ranges, beats, places, check, confirmed: {by, on} | undefined } from the Posting places list and its log (cached until the next save),
+ *   tasks:  { "<cadre>|<step>": [state, date, by] } from the Tasks tab (read fresh: it is small).
+ */
+function taskProgress_(body, user) {
+  const ov = overview_(body, user), key = 'hr:tpl|' + hrDataVer_();
+  let pl = hrCacheGet_(key);
+  if (!pl) {
+    pl = {};
+    const blank = () => ({ ranges: 0, beats: 0, places: 0, check: 0 });
+    if (locHas_()) {
+      const by = locReadAll_().by;
+      Object.keys(by).forEach(dv => { const rs = by[dv], p = pl[dv] = blank();
+        rs.forEach(r => { if (r.level === 'Range') p.ranges++; else if (r.level === 'Beat') p.beats++; else if (r.level === 'Place') p.places++; if (LOC_CHECK_.test(r.note || '')) p.check++; }); });
+      const sh = hrTab_(LOC.LOG);   // When, By, Circle, Division, Action, …: the last "Confirmed" of each division
+      if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, LOC_LOG.length).getValues().forEach(r => {
+        if (hrFmt_(r[4]) === 'Confirmed') { const dv = hrFmt_(r[3]); (pl[dv] = pl[dv] || blank()).confirmed = { by: hrFmt_(r[1]), on: hrFmt_(r[0]) }; }
+      });
+    }
+    hrCachePut_(key, pl, 3600);
+  }
+  const tasks = {};
+  taskRead_().rows.forEach(t => { if (t.state) (tasks[t.division] = tasks[t.division] || {})[t.cadre + '|' + t.step] = [t.state, String(t.on || '').slice(0, 10), String(t.by || '').split(' (')[0]]; });
+  // signed up: each division's accounts, working and waiting for approval; a Circle HQ also counts its circle's accounts (they change it)
+  const acc = {}, put = (dv, st) => { const a = acc[dv] = acc[dv] || { active: 0, pending: 0 }; if (st === ST.active) a.active++; else if (st === ST.pending) a.pending++; };
+  readUsers_().rows.forEach(u => { const lv = u.level || 'Division';
+    if (lv === 'Division') put(u.division, u.status);
+    else if (lv === 'Circle') { const hq = circleHq_(u.circle); if (hq) put(hq.division, u.status); } });
+  return { rows: ov.rows.map(r => Object.assign(r, { places: pl[r.division] || null, tasks: tasks[r.division] || {}, accounts: acc[r.division] || { active: 0, pending: 0 } })), builtAt: ov.builtAt };
+}
