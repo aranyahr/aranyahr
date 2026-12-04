@@ -147,7 +147,7 @@
       </div>
       ${F.edit && API.user.isSuper ? fuEditor() : ''}
       <div class="tablecard"><div class="tscroll"><table class="hr-table tp-table"><thead><tr><th>Division</th><th>Signed up</th><th>Posting places</th>${CADRES.map(([, l]) => `<th>${l}</th>`).join('')}<th>Mail to APCCF, PMC</th><th class="r">Done</th>${FU().admins.map(a => `<th class="tp-fuh">Admin ${a.slot} · ${esc(a.name)}</th>`).join('')}</tr></thead><tbody>
-        ${list.map(r => { const t = tally(r); return `<tr data-div="${esc(r.division)}" tabindex="0"><td class="tn">${esc(r.division)}<div class="faint">${esc(r.circle)}</div></td>${signedCell(r)}${placesCell(r)}${CADRES.map(([k]) => cell(r, k)).join('')}${mailCell(r)}
+        ${list.map(r => { const t = tally(r); return `<tr data-div="${esc(r.division)}" tabindex="0"><td class="tn"><b class="tp-dn">${esc(r.division)}</b><div class="faint">${esc(r.circle)}</div><button type="button" class="tp-ct" data-ct title="DFO and ADFO: call, WhatsApp, e-mail">☎ Contact</button></td>${signedCell(r)}${placesCell(r)}${CADRES.map(([k]) => cell(r, k)).join('')}${mailCell(r)}
           <td class="r num"><b class="${t.all && t.done === t.all ? 'tp-all' : ''}">${t.done}</b><small> / ${t.all}</small></td>${FU().admins.map(a => fuCell(r, a)).join('')}</tr>`; }).join('') || `<tr><td colspan="${CADRES.length + 5 + FU().admins.length}" class="faint" style="padding:22px">No division here with this filter.</td></tr>`}
       </tbody></table></div><div class="tfoot"><span class="faint">${list.length} division${list.length === 1 ? '' : 's'} · point at a cell for the numbers, when and by whom · click a division to open it</span></div></div>`;
     app.querySelector('#tpRefresh').onclick = () => render(app);
@@ -159,7 +159,8 @@
     if (app.querySelector('#tpFu')) app.querySelector('#tpFu').onclick = () => { F.edit = !F.edit; draw(); };
     fuWire();
     app.querySelectorAll('[data-fu]').forEach(b => b.onclick = e => { e.stopPropagation(); fuTick(b); });
-    app.querySelectorAll('tr[data-div]').forEach(tr => { const go = e => { if (e && e.target.closest('.tp-fu')) return; location.hash = '#/d/' + enc(tr.dataset.div); }; tr.onclick = go; tr.onkeydown = e => { if (e.key === 'Enter') go(); }; });
+    app.querySelectorAll('[data-ct]').forEach(b => b.onclick = e => { e.stopPropagation(); const tr = b.closest('tr[data-div]'); window.HR_WBFS.contact(tr.dataset.div); });   // wbfs.js
+    app.querySelectorAll('tr[data-div]').forEach(tr => { const go = e => { if (e && e.target.closest('.tp-fu, [data-ct]')) return; location.hash = '#/d/' + enc(tr.dataset.div); }; tr.onclick = go; tr.onkeydown = e => { if (e.key === 'Enter') go(); }; });
   }
 
   function csv(list) {

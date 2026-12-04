@@ -861,3 +861,13 @@ button.tk-cad { width: 100%; font: inherit; font-size: 13.5px; text-align: left;
 .fu-edit .btn.primary { background: #1f4d3a; border-color: #1f4d3a; color: #fff; } .fu-edit .btn.ghost { border-color: transparent; background: transparent; }
 .tp-fu { min-width: 230px; } .tp-fuh { min-width: 230px; }
 .fu-chip { white-space: nowrap; text-align: left; }
+/* Task progress: the whole screen width, roomy cells on one line, the division column kept in view when scrolling sideways */
+main.hr-wide { max-width: none; padding-left: 28px; padding-right: 28px; }
+.tp-table th, .tp-table td { padding: 11px 14px; } .tp-table th { font-size: 11.5px; white-space: nowrap; }
+.tp-table td.tn { min-width: 170px; max-width: none; white-space: nowrap; }
+.tp-p { white-space: nowrap; min-width: 0; font-size: 13px; } .tp-c b { font-size: 13px; } .tp-bar { width: 60px; } .tp-c small, .tp-p small { font-size: 11px; }
+.tp-table th:first-child, .tp-table td.tn { position: sticky; left: 0; z-index: 2; background: #fff; box-shadow: 1px 0 0 var(--line); }
+.tp-table tbody tr:hover td.tn { background: #fafaf8; }
+.tp-dn { font-weight: 600; }
+.tp-ct { display: inline-flex; align-items: center; gap: 4px; margin-top: 5px; font: inherit; font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 6px; border: 1px solid #cfdcd5; background: #f3f8f5; color: #1f4d3a; cursor: pointer; }
+.tp-ct:hover { background: #e3efe8; border-color: #9fc2ad; }
