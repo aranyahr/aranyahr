@@ -55,7 +55,8 @@
     setSession(out.data.token, out.data.user);
     return out.data.user;
   }
-  function signOut() { if (!DEMO && token) post({ action: 'logout', token }).catch(() => {}); setSession(null, null); }
+  function signOut() { if (!DEMO && token) post({ action: 'logout', token }).catch(() => {}); setSession(null, null);
+    try { Object.keys(localStorage).forEach(k => { if (k.indexOf('hr_tp|') === 0) localStorage.removeItem(k); }); } catch (e) {} }   // Task progress's kept copy
   const DEMO_USER = { name: 'Demo admin', username: 'demo', email: 'demo@example.com', level: 'State', isAdmin: true };
   function demoSignIn() { setSession('demo', DEMO_USER); }
 

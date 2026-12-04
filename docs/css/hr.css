@@ -871,3 +871,4 @@ main.hr-wide { max-width: none; padding-left: 28px; padding-right: 28px; }
 .tp-dn { font-weight: 600; }
 .tp-ct { display: inline-flex; align-items: center; gap: 4px; margin-top: 5px; font: inherit; font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 6px; border: 1px solid #cfdcd5; background: #f3f8f5; color: #1f4d3a; cursor: pointer; }
 .tp-ct:hover { background: #e3efe8; border-color: #9fc2ad; }
+.tp-upd { font-weight: 600; color: #b7791f; }

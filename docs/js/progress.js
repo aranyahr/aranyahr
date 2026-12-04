@@ -11,13 +11,28 @@
   const F = { circle: '', show: 'all', q: '', edit: false };
   let app, data = null;
 
-  async function render(el) {
+  // Faster: the last copy this browser saw is shown at once (marked "updating…") while the latest is fetched.
+  // fresh (the Refresh button): the server builds every number anew instead of using ones up to 2 minutes old.
+  const KEEP = () => 'hr_tp|' + ((API.user && (API.user.email || API.user.username)) || '');
+  let updating = false;
+  async function render(el, fresh) {
     app = el;
     const seq = SH().now();
-    app.innerHTML = SH().loader('Collecting every division’s tasks…', 'Posting places, and each cadre’s verification, sheet, signature and mail');
-    const d = await SH().guard(() => API.call('taskProgress'));
+    let kept = null;
+    if (!fresh) try { kept = JSON.parse(localStorage.getItem(KEEP()) || 'null'); } catch (e) {}
+    if (kept && kept.rows) { data = kept; updating = true; draw(); }
+    else app.innerHTML = SH().loader('Collecting every division’s tasks…', 'Posting places, and each cadre’s verification, sheet, signature and mail');
+    if (fresh && data) { updating = true; draw(); }
+    let d;
+    try { d = await (kept ? API.call('taskProgress', { fresh: !!fresh }) : SH().guard(() => API.call('taskProgress', { fresh: !!fresh }))); }
+    catch (e) { if (SH().left(seq)) return; updating = false; if (e.auth) { location.reload(); return; } if (kept || fresh) { draw(); SH().toast(e.message, true); } return; }
     if (SH().left(seq)) return;
-    data = d; draw();
+    try { localStorage.setItem(KEEP(), JSON.stringify(d)); } catch (e) {}
+    const q = document.activeElement && document.activeElement.id === 'tpQ' ? document.activeElement.selectionStart : null;
+    data = d; updating = false; draw();
+    if (q != null) { const i = app.querySelector('#tpQ'); if (i) { i.focus(); i.setSelectionRange(q, q); } }
+    // the Contact pop-up's list, fetched now so the pop-up opens at once
+    setTimeout(() => { if (window.HR_WBFS && window.HR_WBFS.load) window.HR_WBFS.load().catch(() => {}); }, 800);
   }
 
   // one task: done (green), sent and awaiting the admin (amber), returned (red), or not yet (grey)
@@ -129,7 +144,7 @@
     const signed = inC.filter(r => r.accounts && r.accounts.active).length, waiting = inC.filter(r => r.accounts && !r.accounts.active && r.accounts.pending).length;
     const kpi = (title, big, small, p, cls) => `<div class="kpi dkpi ${cls || ''}"><span>${title}</span><b>${big}</b><small>${small}</small>${p == null ? '' : `<i class="kbar"><em style="width:${p}%"></em></i>`}</div>`;
     app.innerHTML = `<div class="head"><div><h1 class="page-title">Task progress.</h1>
-        <p class="page-sub">Each division: signed up, posting places, each cadre’s verification, and at the end its mail to APCCF, PMC. As of ${esc(data.builtAt)}.</p></div>
+        <p class="page-sub">Each division: signed up, posting places, each cadre’s verification, and at the end its mail to APCCF, PMC. As of ${esc(data.builtAt)}${updating ? ' <b class="tp-upd">· updating…</b>' : ''}.</p></div>
         <span class="sp"></span><button class="btn sm" id="tpRefresh">↻ Refresh</button>${API.user.isSuper ? '<button class="btn sm" id="tpFu">Follow-up steps</button>' : ''}<button class="btn sm" id="tpPdf">↓ PDF</button><button class="btn sm" id="tpCsv">↓ CSV</button></div>
       <div class="kpis hd-kpis">
         ${kpi('Signed up', `${signed}<small> / ${inC.length}</small>`, waiting ? `<a href="#/users">${waiting} more waiting for approval ›</a>` : 'divisions with a working account', pct(signed, inC.length), 'blue')}
@@ -150,7 +165,7 @@
         ${list.map(r => { const t = tally(r); return `<tr data-div="${esc(r.division)}" tabindex="0"><td class="tn"><b class="tp-dn">${esc(r.division)}</b><div class="faint">${esc(r.circle)}</div><button type="button" class="tp-ct" data-ct title="DFO and ADFO: call, WhatsApp, e-mail">☎ Contact</button></td>${signedCell(r)}${placesCell(r)}${CADRES.map(([k]) => cell(r, k)).join('')}${mailCell(r)}
           <td class="r num"><b class="${t.all && t.done === t.all ? 'tp-all' : ''}">${t.done}</b><small> / ${t.all}</small></td>${FU().admins.map(a => fuCell(r, a)).join('')}</tr>`; }).join('') || `<tr><td colspan="${CADRES.length + 5 + FU().admins.length}" class="faint" style="padding:22px">No division here with this filter.</td></tr>`}
       </tbody></table></div><div class="tfoot"><span class="faint">${list.length} division${list.length === 1 ? '' : 's'} · point at a cell for the numbers, when and by whom · click a division to open it</span></div></div>`;
-    app.querySelector('#tpRefresh').onclick = () => render(app);
+    app.querySelector('#tpRefresh').onclick = () => render(app, true);
     app.querySelector('#tpCsv').onclick = () => csv(list);
     app.querySelector('#tpPdf').onclick = e => pdf(list, e.currentTarget);
     app.querySelector('#tpC').onchange = e => { F.circle = e.target.value; draw(); };
