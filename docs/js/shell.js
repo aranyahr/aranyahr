@@ -436,6 +436,7 @@
   function start() { renderWho(); if (!location.hash || location.hash === '#/' || location.hash === '#/signup') { history.replaceState(null, '', '#/'); } route(); }
   async function route() {
     SEQ++;
+    const scrim = document.getElementById('chWait'); if (scrim) scrim.remove();   // the Changes page's loading card, if it was left mid-load
     renderWho();
     const parts = location.hash.replace(/^#\/?/, '').split('?')[0].split('/').map(decodeURIComponent), u = API.user;
     try {
@@ -449,6 +450,7 @@
       else if (u.isAdmin && parts[0] === 'approvals') await renderApprovals();
       else if (u.isAdmin && parts[0] === 'changes') await window.HR_CHANGES.render(app);   // changes.js
       else if (u.isAdmin && parts[0] === 'progress') await window.HR_PROGRESS.render(app);   // progress.js
+      else if (u.isAdmin && parts[0] === 'wbfs') await window.HR_WBFS.render(app);   // wbfs.js
       else if (u.isAdmin && parts[0] === 'users') await renderUsers(true);
       else if (u.isAdmin && parts[0] === 'ranges') await renderRanges(parts[1]);
       else if (parts[0] === 'explore') await window.HR_EXPLORE.render(app, parts.slice(1));

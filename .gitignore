@@ -3,3 +3,4 @@ private/
 .DS_Store
 # real names: never in GitHub
 raw_data/
+apps-script/*.local.gs
