@@ -7,7 +7,10 @@
   const KEY = 'cdl-demo-v2';
 
   const DUTIES = ['Cleaning/Sweeping/Maintenance', 'Nursery Operations', 'Timber Depot', 'Driver', 'Mali/Gardener',
-    'Forest Protection and Patrolling', 'Human-Animal Conflict Management', 'Night Guard/Security', 'Others'];
+    'Forest Protection and Patrolling', 'Human-Animal Conflict Management', 'Night Guard/Security',
+    // added December 2026
+    'Mahut', 'Patawalla', 'FRH Worker', 'Boatman', 'Clerical Works', 'Other Menial Office Works', 'Rescued Animal Management',
+    'Entry Ticket Issue', 'Zoo Related Works', 'Liftman', 'Electrician/Plumber', 'IT Infrastructure Maintenance', 'Others'];
   const PLACES = ['Beat', 'Range office', 'Division office', 'Camp', 'Check post', 'Watch tower', 'Timber depot', 'Nursery', 'Rest house', 'Other'];
   // "Posted at" comes first: Division HQ (kept as the range value) or a range, and each has its own places of work
   const HQ = 'Division HQ';

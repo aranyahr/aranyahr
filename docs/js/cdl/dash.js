@@ -23,7 +23,8 @@
   const varPay = cs => cs.filter(k => !FIXED[k]);
   const STATUS = [['confirmed', 'Verified', '#2f9e44'], ['ready', 'Ready to verify', '#9fd4a9'], ['missing', 'Missing info', '#d9731a'], ['problem', 'Problem', '#c2410c']];
   const SEQ = ['#cde2fb', '#9ec5f4', '#6da7ec', '#3987e5', '#256abf', '#184f95', '#0d366b'];
-  const DUTY_SHORT = { 'Cleaning/Sweeping/Maintenance': 'Cleaning / Maint.', 'Forest Protection and Patrolling': 'Protection & Patrol',
+  const DUTY_SHORT = { 'Other Menial Office Works': 'Menial office', 'Rescued Animal Management': 'Rescued animals', 'IT Infrastructure Maintenance': 'IT maint.', 'Entry Ticket Issue': 'Entry tickets', 'Zoo Related Works': 'Zoo works', 'Clerical Works': 'Clerical', 'Electrician/Plumber': 'Electrician / plumber',
+    'Cleaning/Sweeping/Maintenance': 'Cleaning / Maint.', 'Forest Protection and Patrolling': 'Protection & Patrol',
     'Human-Animal Conflict Management': 'Human-Animal Conflict', 'Night Guard/Security': 'Night Guard', 'Nursery Operations': 'Nursery', 'Mali/Gardener': 'Mali / Gardener' };
   const MISS = { name: 'Name', mode: 'Mode of engagement', date: 'Engagement date', district: 'District', range: 'Posted at / range', place: 'Place of work',
     duty: 'Main duty', pay: 'Monthly pay', details: 'Duty details (for Others)' };
