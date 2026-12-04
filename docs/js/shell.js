@@ -92,7 +92,7 @@
     const circle = L.circles.find(c => c.circle === ff.circle);
     app.innerHTML = card('Create an account', '', `<form class="form" id="f" novalidate>
       <label>Account for<div class="seg hr-seg">${L.levels.map(l => `<button type="button" data-level="${l}" class="${l === level ? 'on' : ''}">${l === 'State' ? 'State (Directorate)' : l}</button>`).join('')}</div></label>
-      <div class="notice info">${level === 'Division' ? 'Your account will work after the admin approves it.' : `${level} accounts can view every division ${level === 'Circle' ? 'of the circle' : ''}, not change them. They work after the admin approves them.`}</div>
+      <div class="notice info">${level === 'Division' ? 'Preferably only <b>one authorised user</b> from each division should sign up: the person who will keep its records. Your account will work after the admin approves it.' : `${level} accounts can view every division ${level === 'Circle' ? 'of the circle' : ''}, not change them. They work after the admin approves them.`}</div>
       ${level === 'State' ? '' : `<label>Circle<select name="circle"><option value="">— Choose —</option>${L.circles.map(c => `<option ${c.circle === ff.circle ? 'selected' : ''}>${esc(c.circle)}</option>`).join('')}</select></label>`}
       ${level === 'Division' ? `<label>Division<select name="division" ${circle ? '' : 'disabled'}><option value="">— Choose —</option>${circle ? circle.divisions.map(d => `<option ${d === ff.division ? 'selected' : ''}>${esc(d)}</option>`).join('') : ''}</select></label><div id="taken"></div>` : ''}
       ${field('email', 'Email <span class="faint">(you will sign in with it)</span>', 'email', `autocomplete="email" value="${esc(ff.email || '')}"`)}
@@ -108,7 +108,7 @@
       const check = () => {
         const d = f.division.value, box = $('#taken'); box.innerHTML = ''; if (!d) return;
         API.open('divisionUsers', { division: d }).then(r => {
-          if (r.count && f.division.value === d) box.innerHTML = `<div class="notice attn">${esc(d)} already has a user. You will be the second user: you can sign up, but please contact the admin (${esc(ADMIN.email)}) to approve your account.</div>`;
+          if (r.count && f.division.value === d) box.innerHTML = `<div class="notice attn"><b>You will be the ${ordinal(r.count + 1)} user of ${esc(d)}.</b> It already has ${r.count === 1 ? 'a user' : r.count + ' users'}. Sign up only if the division needs another user: the admin (${esc(ADMIN.email)}) will check before approving.</div>`;
         }, () => {});
       };
       f.division.onchange = check; if (ff.division) check();
@@ -124,6 +124,8 @@
       });
     };
   }
+  /** 1 -> 1st, 2 -> 2nd, 3 -> 3rd, 11 -> 11th (as hrOrdinal_ in Core.gs). */
+  const ordinal = n => { const t = n % 100, e = n % 10; return n + (t >= 11 && t <= 13 ? 'th' : e === 1 ? 'st' : e === 2 ? 'nd' : e === 3 ? 'rd' : 'th'); };
   function signedUp(r, email) {
     A.email = email;
     if (r.token) { A.form = {}; toast('Welcome! Your account is ready.'); start(); return; }
@@ -305,7 +307,7 @@
     const box = (title, count, sub, href) => `<a class="tile" href="${href}" style="text-decoration:none"><div class="t"><b>${esc(title)}</b><span>${sub}</span><br><span class="num hr-big">${count}</span> <span class="faint">waiting</span></div></a>`;
     app.innerHTML = `<div class="head"><div><h1 class="page-title">Approvals.</h1><p class="page-sub">What is waiting for an admin, cadre by cadre. Each opens that cadre’s own approval screen.</p></div></div>
       <div class="tiles">
-        ${box('User accounts', ov.pendingUsers, 'New accounts waiting for approval', '#/users')}
+        ${box('User accounts', ov.pendingUsers, 'New accounts waiting for approval' + (ov.pendingExtra ? ` · ${ov.pendingExtra} would be a 2nd or later user of their division` : ''), '#/users')}
         <div class="tile"><div class="t"><b>Mailed to APCCF, PMC</b><span>Staff lists the divisions say they have mailed. Approve on the division’s page.</span><br><span class="num hr-big">${tk ? tk.rows.length : '—'}</span> <span class="faint">waiting</span>
           ${tk && tk.rows.length ? `<div class="tk-list">${[...new Set(tk.rows.map(r => r.division))].map(dv => `<a href="#/d/${enc(dv)}">${esc(dv)} · ${tk.rows.filter(r => r.division === dv).map(r => esc(SHORT[r.cadre] || r.cadre)).join(', ')}</a>`).join('')}</div>` : ''}</div></div>
         ${box('FR, DR/Fr, FG', n(['FR', 'DFR', 'FG']), 'Officers with corrections or additions sent by divisions', 'officers.html#/admin')}
@@ -324,7 +326,10 @@
     const list = rows.filter(r => (!U.filter || r.status === U.filter) && (!U.level || r.level === U.level) && (!q || (r.name + r.email + r.division + r.circle + r.phone).toLowerCase().includes(q)));
     const chip = (v, t) => `<button class="chip ${U.filter === v ? 'on' : ''}" data-f="${v}">${t}<span class="n">${count(v)}</span></button>`;
     const pill = s => `<span class="pill ${s === 'Active' ? 'verified' : s === 'Pending approval' ? 'pending' : 'unverified'}">${esc(s)}</span>`;
-    const where = r => r.level === 'Admin' ? '<span class="pill partial">Admin</span><div class="faint">all divisions, approvals, users</div>' : r.level === 'Division' ? `${esc(r.division)}<div class="faint">${esc(r.circle)}</div>` : r.level === 'Circle' ? `${esc(r.circle)} circle<div class="faint">views the circle; changes its Circle HQ</div>` : 'State<div class="faint">view only</div>';
+    // a Division account's place among its division's Active and Waiting users (users_ in Core.gs), with who came before it
+    const nthOf = r => !r.nth ? '' : `<span class="pill ${r.nth > 1 ? 'pending' : 'verified'} hr-nth">${ordinal(r.nth)} user</span>`
+      + (r.before && r.before.length ? `<div class="faint">Already: ${r.before.map(b => esc(b.name) + ' (' + (b.status === 'Active' ? 'Active' : 'Waiting') + ')').join(', ')}</div>` : '');
+    const where = r => r.level === 'Admin' ? '<span class="pill partial">Admin</span><div class="faint">all divisions, approvals, users</div>' : r.level === 'Division' ? `${esc(r.division)} ${nthOf(r)}<div class="faint">${esc(r.circle)}</div>` : r.level === 'Circle' ? `${esc(r.circle)} circle<div class="faint">views the circle; changes its Circle HQ</div>` : 'State<div class="faint">view only</div>';
     const sup = API.user.isSuper, mine = r => r.level !== 'Admin' || sup;   // only the superadmin changes an admin's account
     app.innerHTML = `<div class="head"><div><h1 class="page-title">Users.</h1><p class="page-sub">Every new account waits for your approval here.</p></div>
         ${API.user.isSuper ? '<span class="sp"></span><button class="btn primary" id="uNew">+ Create user</button>' : ''}</div>

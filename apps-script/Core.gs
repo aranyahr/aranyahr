@@ -365,11 +365,15 @@ function hrAuth_(token) {
 
 /* ============================================================ sign-up and passwords (set by the admin) */
 
-/** How many users a division already has (for the "second user" note on the sign-up form). */
+/** How many users a division already has (for the "you will be the 2nd user" note on the sign-up form). Open to everyone: a count only, no names. */
 function divisionUsers_(body) {
   const d = String(body.division || '');
-  return { count: readUsers_().rows.filter(r => (r.level || 'Division') === 'Division' && r.division === d && (r.status === ST.active || r.status === ST.pending)).length };
+  return { count: readUsers_().rows.filter(r => hrDivUser_(r, d)).length };
 }
+/** An Active or Waiting Division account of division d: these are the ones counted as its 1st, 2nd, 3rd user (Rejected and Disabled are not). */
+function hrDivUser_(r, d) { return (r.level || 'Division') === 'Division' && r.division === d && (r.status === ST.active || r.status === ST.pending); }
+/** 1 -> '1st', 2 -> '2nd', 3 -> '3rd', 11 -> '11th', 22 -> '22nd'. */
+function hrOrdinal_(n) { const t = n % 100, e = n % 10; return n + (t >= 11 && t <= 13 ? 'th' : e === 1 ? 'st' : e === 2 ? 'nd' : e === 3 ? 'rd' : 'th'); }
 function cleanSignup_(body) {
   const u = { email: hrEmail_(body.email), level: LEVELS.indexOf(body.level) >= 0 ? body.level : 'Division',
     name: String(body.name || '').replace(/\s+/g, ' ').trim(), desig: String(body.desig || '').replace(/\s+/g, ' ').trim(),
@@ -411,19 +415,20 @@ function userRole_(body, user) {
 }
 /** Only the superadmin may change an admin's account. */
 function guardAdminRow_(r, user) { if (r.level === ADMIN && !user.isSuper) throw new Error('Only the superadmin can change an admin’s account.'); }
-/** Every new account waits for the admin's approval (unless extra says otherwise). A second user of a division is told so. Returns {pending, second, message}. */
+/** Every new account waits for the admin's approval (unless extra says otherwise). A 2nd, 3rd... user of a division is told so. Returns {pending, nth, second, message}. */
 function createUser_(u, verified, extra) {
   const r = hrLock_(() => {
     const t = readUsers_();
     if (t.rows.some(x => x.email === u.email)) throw new Error('This email already has an account. Please sign in.');
-    const taken = u.level === 'Division' && t.rows.some(x => (x.level || 'Division') === 'Division' && x.division === u.division && (x.status === ST.active || x.status === ST.pending));
+    const taken = u.level === 'Division' ? t.rows.filter(x => hrDivUser_(x, u.division)).length : 0;
     const o = Object.assign({}, u, { status: ST.pending, verified: verified ? 'Yes' : 'No', on: hrNow_(), last: '' }, extra || {});
     const row = t.head.map(h => { const c = USER_COLS.find(x => x[1] === h); return c ? (o[c[0]] || '') : ''; });
     t.sh.getRange(t.sh.getLastRow() + 1, 1, 1, row.length).setNumberFormat('@').setValues([row]);
     return Object.assign(o, { taken });
   });
-  return { pending: true, second: r.taken, message: r.taken
-    ? 'You are the second user for ' + u.division + '. Your account is made, but please contact the admin to approve it.'
+  const nth = u.level === 'Division' ? r.taken + 1 : 0;
+  return { pending: true, nth, second: nth > 1, message: nth > 1
+    ? 'Your account is made. You are the ' + hrOrdinal_(nth) + ' user of ' + u.division + '. It will work after the admin approves it.'
     : 'Your account is made. It will work after the admin approves it.' };
 }
 function setPassword_(email, pw, extra) {
@@ -439,8 +444,12 @@ function setPassword_(email, pw, extra) {
 /** The Users page. Passwords go only to the superadmin; an admin can set a new one (userPassword_) but never sees it. */
 function users_(body, user) {
   const props = PropertiesService.getScriptProperties(), accs = hrLocal_().accounts, sup = !!(user && user.isSuper);
-  return { rows: readUsers_().rows.map(r => { const o = Object.assign({}, r); delete o._r; delete o.oldSalt; delete o.oldHash; o.level = o.level || 'Division';
-    o.hasPassword = !!o.password; if (!sup) delete o.password; return o; }),
+  const rows = readUsers_().rows, seen = {};   // sheet order is sign-up order
+  return { rows: rows.map(r => { const o = Object.assign({}, r); delete o._r; delete o.oldSalt; delete o.oldHash; o.level = o.level || 'Division';
+    o.hasPassword = !!o.password; if (!sup) delete o.password;
+    // a Division account's place among its division's Active and Waiting users, and who came before it
+    if (hrDivUser_(r, r.division)) { const b = seen[r.division] = seen[r.division] || []; o.nth = b.length + 1; o.before = b.slice(); b.push({ name: r.name, status: r.status }); }
+    return o; }),
     accounts: Object.keys(accs).map(u => ({ username: u, name: accs[u].name || u, role: accs[u].role, last: props.getProperty('hr:last|' + u) || '' })),
     circles: lists_().circles };
 }
@@ -527,6 +536,12 @@ const laterOf_ = (a, b) => whenKey_(b) > whenKey_(a) ? String(b).slice(0, 16) : 
  * opt (Task progress only): users = the Users tab's rows already read; staleOk = after a save anywhere, counts up to 2 minutes old may be
  * used instead of reading every cadre's sheet again (they change with every verification in the state, so a fresh build is frequent).
  */
+/** Waiting Division accounts that would be a 2nd, 3rd... user of their division (for the Approvals page). */
+function hrPendingExtra_(users) {
+  const n = {}; let extra = 0;
+  users.forEach(r => { if (!hrDivUser_(r, r.division)) return; n[r.division] = (n[r.division] || 0) + 1; if (r.status === ST.pending && n[r.division] > 1) extra++; });
+  return extra;
+}
 function overview_(body, user, opt) {
   opt = opt || {};
   const users = opt.users || readUsers_().rows, active = {};
@@ -542,7 +557,8 @@ function overview_(body, user, opt) {
   }
   counts.forEach(([m, x]) => { const canon = canonOf_(m, x.circle, x.division), r = canon && at[canon.division]; if (r) r.c[x.cadre] = x; });
   const shown = !user.isAdmin && user.level === 'Circle' ? rows.filter(r => r.circle === user.circle) : user.isAdmin || user.level === 'State' ? rows : [];
-  return { rows: shown, builtAt: hrNow_(), pendingUsers: user.isAdmin ? users.filter(r => r.status === ST.pending).length : 0 };
+  return { rows: shown, builtAt: hrNow_(), pendingUsers: user.isAdmin ? users.filter(r => r.status === ST.pending).length : 0,
+    pendingExtra: user.isAdmin ? hrPendingExtra_(users) : 0 };
 }
 /** Admins: the Ranges tab and, per division, the range spellings that did not match. */
 function ranges_(body) {

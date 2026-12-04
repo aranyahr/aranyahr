@@ -25,10 +25,14 @@ ok(T.post({ action: 'login', username: 'old@x.in', password: 'oldpassword' }));
 const base = { name: 'New Person', desig: 'DFO', phone: '9876500000', password: 'password12' };
 assert.strictEqual(ok(T.post({ action: 'divisionUsers', division: 'Kurseong' })).count, 1);
 const sec = ok(T.post(Object.assign({ action: 'signup', email: 'two@x.in', level: 'Division', circle: 'Hill', division: 'Kurseong' }, base)));
-assert(sec.pending && sec.second && /second user/.test(sec.message), JSON.stringify(sec));
+assert(sec.pending && sec.second && /You are the 2nd user of Kurseong/.test(sec.message), JSON.stringify(sec));
+assert.strictEqual(sec.nth, 2);
+assert.strictEqual(ok(T.post({ action: 'divisionUsers', division: 'Kurseong' })).count, 2);
+const third = ok(T.post(Object.assign({ action: 'signup', email: 'three@x.in', level: 'Division', circle: 'Hill', division: 'Kurseong' }, base)));
+assert(third.nth === 3 && /3rd user of Kurseong/.test(third.message), JSON.stringify(third));
 bad(T.post({ action: 'login', username: 'two@x.in', password: 'password12' }), /waiting for the admin/);
 const first = ok(T.post(Object.assign({ action: 'signup', email: 'dj@x.in', level: 'Division', circle: 'Hill', division: 'Darjeeling' }, base)));
-assert(first.pending && !first.second && !first.token, 'first user of a division waits too');
+assert(first.pending && !first.second && !first.token && first.nth === 1 && !/user of/.test(first.message), 'first user of a division waits too');
 bad(T.post({ action: 'login', username: 'dj@x.in', password: 'password12' }), /waiting for the admin/);
 const circ = ok(T.post(Object.assign({ action: 'signup', email: 'ccf@x.in', level: 'Circle', circle: 'Hill' }, base)));
 assert(circ.pending && !circ.second);
@@ -37,7 +41,15 @@ ok(T.post(Object.assign({ action: 'signup', email: 'state@x.in', level: 'State' 
 // admin approves the circle user
 const adm = ok(T.post({ action: 'login', username: 'grv', password: 'admin-pass-1' })).token;
 bad(T.post({ action: 'login', username: 'grv', password: 'nope' }), /Wrong/);
-const ov0 = ok(T.post({ action: 'overview', token: adm })); assert.strictEqual(ov0.pendingUsers, 4);
+const ov0 = ok(T.post({ action: 'overview', token: adm })); assert.strictEqual(ov0.pendingUsers, 5); assert.strictEqual(ov0.pendingExtra, 2);
+{ const us = ok(T.post({ action: 'users', token: adm })).rows, by = e => us.find(r => r.email === e);
+  assert.strictEqual(by('old@x.in').nth, 1); assert.strictEqual(by('two@x.in').nth, 2); assert.strictEqual(by('three@x.in').nth, 3);
+  assert.deepStrictEqual(by('three@x.in').before.map(b => b.status), [by('old@x.in').status, 'Pending approval']);
+  assert.strictEqual(by('dj@x.in').nth, 1); assert(!by('ccf@x.in').nth, 'circle accounts get no number');
+  // rejecting the 2nd moves the 3rd up
+  ok(T.post({ action: 'userDecide', token: adm, email: 'three@x.in', approve: false }));
+  assert.strictEqual(ok(T.post({ action: 'users', token: adm })).rows.find(r => r.email === 'two@x.in').nth, 2);
+  assert(!ok(T.post({ action: 'users', token: adm })).rows.find(r => r.email === 'three@x.in').nth, 'a rejected account gets no number'); }
 const us = ok(T.post({ action: 'users', token: adm })); assert(us.rows.find(r => r.email === 'two@x.in').password === 'password12');
 ok(T.post({ action: 'userDecide', token: adm, email: 'ccf@x.in', approve: true }));
 assert.strictEqual(T.mail.length, 0, 'the app sends no e-mail');
