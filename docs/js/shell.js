@@ -334,7 +334,7 @@
       <div class="tablecard"><div class="tscroll"><table class="hr-table"><thead><tr><th>Name</th><th>For</th><th>Email · Mobile</th><th>Status</th><th>Password</th><th></th></tr></thead><tbody>
         ${list.length ? list.map(r => `<tr><td><b>${esc(r.name)}</b><div class="faint">${esc(r.desig)} · signed up ${esc(r.on)}</div></td><td>${where(r)}</td>
           <td>${esc(r.email)}<div class="faint">${esc(r.phone)}</div></td><td>${pill(r.status)}${r.approvedBy ? `<div class="faint">${esc(r.approvedBy)}, ${esc(r.approvedOn)}</div>` : ''}</td>
-          <td>${!mine(r) ? '<span class="faint">—</span>' : r.password ? (U.show[r.email] ? `<code>${esc(r.password)}</code>` : `<button class="btn sm ghost" data-a="show" data-e="${esc(r.email)}">Show</button>`) : '<span class="faint">set at next sign-in</span>'}</td>
+          <td>${!sup ? (r.hasPassword ? '<span class="faint">set · admins can reset it</span>' : '<span class="faint">set at next sign-in</span>') : r.password ? (U.show[r.email] ? `<code>${esc(r.password)}</code>` : `<button class="btn sm ghost" data-a="show" data-e="${esc(r.email)}">Show</button>`) : '<span class="faint">set at next sign-in</span>'}</td>
           <td><div class="hr-acts">${!mine(r) ? '<span class="faint">managed by the superadmin</span>' : `${r.status === 'Pending approval' ? `<button class="btn sm good" data-a="approve" data-e="${esc(r.email)}">Approve</button><button class="btn sm" data-a="reject" data-e="${esc(r.email)}">Reject</button>`
             : r.status === 'Active' ? `<button class="btn sm" data-a="disable" data-e="${esc(r.email)}">Disable</button>` : `<button class="btn sm" data-a="enable" data-e="${esc(r.email)}">Enable</button>`}
             <button class="btn sm ghost" data-a="pass" data-e="${esc(r.email)}">Set password</button>
@@ -448,6 +448,7 @@
       else if ((parts[0] === 'dash' || parts[0] === 'admin') && (u.isAdmin || u.level !== 'Division')) await window.HR_DASH.render(app);
       else if (u.isAdmin && parts[0] === 'approvals') await renderApprovals();
       else if (u.isAdmin && parts[0] === 'changes') await window.HR_CHANGES.render(app);   // changes.js
+      else if (u.isAdmin && parts[0] === 'progress') await window.HR_PROGRESS.render(app);   // progress.js
       else if (u.isAdmin && parts[0] === 'users') await renderUsers(true);
       else if (u.isAdmin && parts[0] === 'ranges') await renderRanges(parts[1]);
       else if (parts[0] === 'explore') await window.HR_EXPLORE.render(app, parts.slice(1));
