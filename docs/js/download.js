@@ -1,5 +1,6 @@
 // AranyaHR — a division's staff list as one PDF, for the cadres the person picks:
-//   page 1: summary, range-wise abstract, posting places, and a "Verified by" block (name, designation, office, mobile, signature, date);
+//   page 1: summary, range-wise abstract, posting places, and three blocks to sign: data entered by, verified by (ADFO), approved by (DFO; CCF for a Circle HQ);
+//   every page: lines for the three initials (entered by, verified by, approved by) at the foot;
 //   FR, DR/Fr, FG/HFG: an information sheet per officer, three to a page (portrait);
 //   FV, DL/CDL (direct and through an agency), Ban Sahayak, Aranya Sathi, DEO: a table each with every detail, grouped by range (landscape).
 // Nothing in it names the app or verification states: a division sends it once its lists are verified.
@@ -67,10 +68,13 @@
         .concat([[{ text: 'Total', bold: true, fillColor: C.soft }].concat(ks.map(k => ({ text: String(by[k].length), bold: true, alignment: 'center', fillColor: C.soft })), [{ text: String(tot), bold: true, alignment: 'center', fillColor: C.soft }])]) },
       layout: tableLayout, fontSize: 7.6, margin: [0, 0, 0, 10] };
     const p = D.places, sec = (n, t) => ({ text: n + '. ' + t, fontSize: 10.5, bold: true, color: C.ink, margin: [0, 2, 0, 4] });
-    // a label and a line to write on
-    const field = l => ({ table: { widths: [62, '*'], heights: [26], body: [[{ text: l, fontSize: 8, color: C.sub, margin: [0, 14, 0, 0], border: [false, false, false, false] },
-      { text: ' ', border: [false, false, false, true] }]] },
+    // a label and a line to write on; a printed value (e.g. the designation) sits on the line
+    const field = (l, v) => ({ table: { widths: [54, '*'], heights: [24], body: [[{ text: l, fontSize: 8, color: C.sub, margin: [0, 12, 0, 0], border: [false, false, false, false] },
+      { text: v || ' ', bold: !!v, fontSize: 9, margin: [0, 11, 0, 0], border: [false, false, false, true] }]] },
       layout: { hLineWidth: () => 0.7, vLineWidth: () => 0.7, hLineColor: () => C.ink, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 2 } });
+    // three blocks side by side: who entered the data, who verified it (the ADFO), who approved it (the DFO; the CCF for a Circle HQ)
+    const boss = /Circle HQ$/i.test(D.division) ? 'CCF' : 'DFO';
+    const signer = (t, desig) => ({ width: '*', stack: [{ text: t, bold: true, fontSize: 9, color: C.ink, margin: [0, 0, 0, 0] }, field('Name'), field('Designation', desig), field('Signature'), field('Date')] });
     let n = 0;
     return [
       { text: 'Government of West Bengal · Directorate of Forests', alignment: 'center', fontSize: 9, color: C.sub },
@@ -78,9 +82,9 @@
       { text: [{ text: D.division, bold: true }, ` division · ${D.circle} circle · as on ${today()}`], alignment: 'center', fontSize: 9.5, color: C.sub, margin: [0, 0, 0, 10] },
       sec(++n, 'Summary'), sum, sec(++n, 'Range-wise abstract'), abstract,
       p && (p.ranges + p.beats + p.places) ? [sec(++n, 'Posting places'), { text: `${p.ranges} ranges, ${p.beats} beats and ${p.places} other places (camps, check posts, towers, offices) are listed for the division.`, fontSize: 8.5, margin: [0, 0, 0, 10] }] : '',
-      { unbreakable: true, stack: [sec(++n, 'Verified by'),
-        { text: [`The details of all ${tot} persons of `, { text: D.division, bold: true }, ` division in this document${p ? ', and the list of its posting places,' : ''} are correct as on ${today()}.`], fontSize: 8.8, margin: [0, 0, 0, 4] },
-        { columns: [{ stack: [field('Name'), field('Office'), field('Signature')], width: '*' }, { width: 20, text: '' }, { stack: [field('Designation'), field('Mobile'), field('Date')], width: '*' }] }] },
+      { unbreakable: true, stack: [sec(++n, 'Entered, verified and approved by'),
+        { text: [`The details of all ${tot} persons of `, { text: D.division, bold: true }, ` division in this document${p ? ', and the list of its posting places,' : ''} are correct as on ${today()}.`], fontSize: 8.8, margin: [0, 0, 0, 6] },
+        { columns: [signer('Data entered by'), signer('Data verified by', 'ADFO'), signer('Data approved by', boss)], columnGap: 18 }] },
     ];
   }
 
@@ -179,11 +183,14 @@
       }
     });
     const doc = {
-      pageSize: 'A4', pageOrientation: 'portrait', pageMargins: [30, 30, 30, 34], content,
+      pageSize: 'A4', pageOrientation: 'portrait', pageMargins: [30, 30, 30, 52], content,
       defaultStyle: { font: 'Roboto', fontSize: 8.5, color: C.ink, lineHeight: 1.12 },
-      footer: (page, pages, size) => ({ margin: [30, 10, 30, 0], columns: [
-        { text: `${D.division} division · ${D.circle} circle · Staff list as on ${today()}`, fontSize: 7, color: C.sub },
-        { text: `Page ${page} of ${pages}      Initials: ________`, fontSize: 7, color: C.sub, alignment: 'right' }] }),
+      // every page: the three initials, then the division and the page number
+      footer: (page, pages) => ({ margin: [30, 6, 30, 0], stack: [
+        { columns: ['Entered by', 'Verified by', 'Approved by'].map(t => ({ width: '*', columns: [{ text: t + ':', width: 'auto', fontSize: 7.5, color: C.ink, margin: [0, 8, 4, 0] },
+          { width: '*', table: { widths: ['*'], heights: [16], body: [[{ text: ' ', border: [false, false, false, true] }]] }, layout: { hLineWidth: () => 0.6, hLineColor: () => C.ink, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 } }] })), columnGap: 24 },
+        { margin: [0, 5, 0, 0], columns: [{ text: `${D.division} division · ${D.circle} circle · Staff list as on ${today()}`, fontSize: 7, color: C.sub },
+          { text: `Page ${page} of ${pages}`, fontSize: 7, color: C.sub, alignment: 'right' }] }] }),
       info: { title: `${D.division} staff list`, author: 'Directorate of Forests, West Bengal' },
     };
     onMsg('Making the PDF…'); await new Promise(r => setTimeout(r, 0));
@@ -201,7 +208,7 @@
       <div class="dbody">
         <div class="hr-dlh"><b>Cadres to include</b><span><button type="button" class="linkish" data-all="1">All</button> · <button type="button" class="linkish" data-all="0">None</button></span></div>
         <div class="hr-dlcads">${have.map(([k, name, kind]) => `<label class="hr-dlcad"><input type="checkbox" value="${k}" checked><span><b>${esc(name)}</b><small>${count(k)} · ${kind === 'sheet' ? 'information sheets' : 'table'}</small></span></label>`).join('') || '<p class="faint">No one is listed in this division yet.</p>'}</div>
-        <p class="faint hr-dlnote">Page 1 has the summary, a range-wise abstract${D.places ? ', the posting places' : ''} and a “Verified by” block to sign. Officers come as information sheets, three to a page; the other cadres as tables with every detail, grouped by range.</p>
+        <p class="faint hr-dlnote">Page 1 has the summary, a range-wise abstract${D.places ? ', the posting places' : ''} and blocks for the data to be signed as entered, verified (ADFO) and approved (${/Circle HQ$/i.test(D.division) ? 'CCF' : 'DFO'}). Every page has lines for the three initials. Officers come as information sheets, three to a page; the other cadres as tables with every detail, grouped by range.</p>
         <button class="btn primary" id="dlGo">↓ Download PDF</button>
         <div class="hr-dlbar" hidden><div class="ibar"><i></i></div><p class="faint" id="dlMsg"></p></div>
       </div></div>`;
