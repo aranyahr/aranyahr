@@ -365,11 +365,23 @@ function hrAuth_(token) {
 
 /* ============================================================ sign-up and passwords (set by the admin) */
 
-/** How many users a division already has (for the "you will be the 2nd user" note on the sign-up form). Open to everyone: a count only, no names. */
+/** Who has already signed up, for the sign-up form (open to everyone, before sign-in). count: the Active and Waiting users of body.division
+ *  (its 1st, 2nd, 3rd...). users: every Division, Circle and State account in sign-up order, Rejected and Disabled too, with name, designation,
+ *  circle, division, status, sign-up date, its place in its division (nth) and the email partly hidden. No mobile numbers, no admins. */
 function divisionUsers_(body) {
-  const d = String(body.division || '');
-  return { count: readUsers_().rows.filter(r => hrDivUser_(r, d)).length };
+  const d = String(body.division || ''), rows = readUsers_().rows, seen = {}, users = [];
+  const word = { [ST.active]: 'active', [ST.pending]: 'pending', [ST.rejected]: 'rejected', [ST.disabled]: 'disabled' };
+  rows.forEach(r => {
+    const level = r.level || 'Division';
+    if (level === ADMIN) return;
+    const nth = hrDivUser_(r, r.division) ? (seen[r.division] = (seen[r.division] || 0) + 1) : 0;
+    users.push({ level, circle: r.circle || '', division: level === 'Division' ? r.division || '' : '', name: r.name || '', desig: r.desig || '',
+      status: word[r.status] || 'pending', on: String(r.on || '').slice(0, 10), email: hrMaskEmail_(r.email), nth });
+  });
+  return { count: d ? rows.filter(r => hrDivUser_(r, d)).length : 0, users };
 }
+/** ab•••@gmail.com: enough for someone to tell whether an account is theirs. */
+function hrMaskEmail_(e) { const i = String(e || '').indexOf('@'); return i < 0 ? '' : e.slice(0, Math.min(2, i)) + '•••' + e.slice(i); }
 /** An Active or Waiting Division account of division d: these are the ones counted as its 1st, 2nd, 3rd user (Rejected and Disabled are not). */
 function hrDivUser_(r, d) { return (r.level || 'Division') === 'Division' && r.division === d && (r.status === ST.active || r.status === ST.pending); }
 /** 1 -> '1st', 2 -> '2nd', 3 -> '3rd', 11 -> '11th', 22 -> '22nd'. */

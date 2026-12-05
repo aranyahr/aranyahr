@@ -92,9 +92,12 @@
     const circle = L.circles.find(c => c.circle === ff.circle);
     app.innerHTML = card('Create an account', '', `<form class="form" id="f" novalidate>
       <label>Account for<div class="seg hr-seg">${L.levels.map(l => `<button type="button" data-level="${l}" class="${l === level ? 'on' : ''}">${l === 'State' ? 'State (Directorate)' : l}</button>`).join('')}</div></label>
-      <div class="notice info">${level === 'Division' ? 'Preferably only <b>one authorised user</b> from each division should sign up: the person who will keep its records. Your account will work after the admin approves it.' : `${level} accounts can view every division ${level === 'Circle' ? 'of the circle' : ''}, not change them. They work after the admin approves them.`}</div>
+      <div class="notice info hr-rule">${level === 'Division' ? 'Preferably only <b>one authorised user</b> from each division should sign up: the person who will keep its records. Your account will work after the admin approves it.' : `${level} accounts can view every division ${level === 'Circle' ? 'of the circle' : ''}, not change them. They work after the admin approves them.`}
+        <button type="button" class="hr-link" id="regBtn" aria-expanded="${R.open}">${R.open ? 'Hide registered users' : 'Check already registered users ›'}</button></div>
+      <div id="regAll" ${R.open ? '' : 'hidden'}></div>
       ${level === 'State' ? '' : `<label>Circle<select name="circle"><option value="">— Choose —</option>${L.circles.map(c => `<option ${c.circle === ff.circle ? 'selected' : ''}>${esc(c.circle)}</option>`).join('')}</select></label>`}
-      ${level === 'Division' ? `<label>Division<select name="division" ${circle ? '' : 'disabled'}><option value="">— Choose —</option>${circle ? circle.divisions.map(d => `<option ${d === ff.division ? 'selected' : ''}>${esc(d)}</option>`).join('') : ''}</select></label><div id="taken"></div>` : ''}
+      ${level === 'Division' ? `<label>Division<select name="division" ${circle ? '' : 'disabled'}><option value="">${circle ? '— Choose —' : 'Choose the circle first'}</option>${circle ? circle.divisions.map(d => `<option ${d === ff.division ? 'selected' : ''}>${esc(d)}</option>`).join('') : ''}</select></label>` : ''}
+      ${level === 'State' ? '' : '<div id="taken" aria-live="polite"></div>'}
       ${field('email', 'Email <span class="faint">(you will sign in with it)</span>', 'email', `autocomplete="email" value="${esc(ff.email || '')}"`)}
       ${field('name', 'Your name', 'text', `autocomplete="name" value="${esc(ff.name || '')}"`)}
       <div class="hr-two">${field('desig', 'Designation', 'text', `value="${esc(ff.desig || '')}" placeholder="e.g. Head Clerk"`)}${field('phone', 'Mobile number', 'tel', `inputmode="numeric" autocomplete="tel" value="${esc(ff.phone || '')}"`)}</div>
@@ -104,15 +107,22 @@
     const f = $('#f'), keep = () => { ['circle', 'division', 'email', 'name', 'desig', 'phone'].forEach(k => { if (f[k]) ff[k] = f[k].value; }); };
     f.querySelectorAll('[data-level]').forEach(b => b.onclick = () => { keep(); ff.level = b.dataset.level; renderSignup(); });
     if (f.circle) f.circle.onchange = () => { keep(); ff.division = ''; renderSignup(); };
-    if (f.division) {
-      const check = () => {
-        const d = f.division.value, box = $('#taken'); box.innerHTML = ''; if (!d) return;
-        API.open('divisionUsers', { division: d }).then(r => {
-          if (r.count && f.division.value === d) box.innerHTML = `<div class="notice attn"><b>You will be the ${ordinal(r.count + 1)} user of ${esc(d)}.</b> It already has ${r.count === 1 ? 'a user' : r.count + ' users'}. Sign up only if the division needs another user: the admin (${esc(ADMIN.email)}) will check before approving.</div>`;
-        }, () => {});
-      };
-      f.division.onchange = check; if (ff.division) check();
-    }
+    // who has already signed up: for the circle or division chosen (#taken), and a search over everyone (#regAll)
+    const taken = () => {
+      const box = $('#taken'); if (!box) return;
+      const c = f.circle && f.circle.value, d = f.division && f.division.value;
+      if (!c) { box.innerHTML = ''; return; }
+      if (!R.users) box.innerHTML = '<p class="faint hr-reg-wait">Looking up who has signed up…</p>';
+      regUsers().then(us => {
+        if ((f.circle && f.circle.value) !== c || (f.division && f.division.value) !== d) return;
+        box.innerHTML = d ? divisionBox(us, d) : circleBox(us, c, level);
+      }, () => { box.innerHTML = ''; });
+    };
+    if (f.division) f.division.onchange = () => { keep(); taken(); };
+    taken();
+    $('#regBtn').onclick = () => { R.open = !R.open; const b = $('#regBtn'), box = $('#regAll'); box.hidden = !R.open; b.setAttribute('aria-expanded', R.open);
+      b.textContent = R.open ? 'Hide registered users' : 'Check already registered users ›'; if (R.open) drawRegAll(); };
+    if (R.open) drawRegAll();
     f.onsubmit = e => {
       e.preventDefault(); keep();
       submitting(f, 'Please wait…', async () => {
@@ -124,10 +134,64 @@
       });
     };
   }
+  /* who has already signed up (Core.gs divisionUsers_): name, designation, status; email partly hidden, no mobile numbers */
+  const R = { users: null, p: null, open: false, q: '', st: 'all' };
+  const REG_ST = { active: ['Approved', 'verified'], pending: ['Waiting', 'pending'], rejected: ['Rejected', 'rej'], disabled: ['Disabled', 'unverified'] };
+  function regUsers() {
+    if (R.users) return Promise.resolve(R.users);
+    return R.p = R.p || API.open('divisionUsers', {}).then(r => (R.users = r.users || []), e => { R.p = null; throw e; });
+  }
+  const regWhere = u => u.level === 'State' ? 'State (Directorate)' : u.level === 'Circle' ? u.circle + ' circle · Circle account' : u.division + (u.circle ? ' · ' + u.circle : '');
+  const regRow = (u, where) => { const s = REG_ST[u.status] || REG_ST.pending;
+    return `<li><div class="hr-reg-who"><b>${esc(u.name || '(no name)')}</b>${u.desig ? ` <span class="faint">· ${esc(u.desig)}</span>` : ''}
+      <span class="hr-reg-meta">${where ? esc(regWhere(u)) + ' · ' : ''}${u.nth ? ordinal(u.nth) + ' user · ' : ''}${esc(u.email)}${u.on ? ' · signed up ' + esc(u.on) : ''}</span></div>
+      <span class="pill ${s[1]}">${s[0]}</span></li>`; };
+  const regList = (us, where) => `<ul class="hr-reg">${us.map(u => regRow(u, where)).join('')}</ul>`;
+  /** The division chosen: who is there, and "you will be the 2nd user" when someone is Approved or Waiting. */
+  function divisionBox(all, d) {
+    const us = all.filter(u => u.level === 'Division' && u.division === d), live = us.filter(u => u.nth).length;
+    if (!us.length) return `<div class="notice ok hr-reg-box"><b>No one has signed up for ${esc(d)} yet.</b> You will be its first user.</div>`;
+    return `<div class="notice ${live ? 'attn' : 'ok'} hr-reg-box">${live
+      ? `<b>${esc(d)} already has ${live === 1 ? 'a user' : live + ' users'}. You will be its ${ordinal(live + 1)}.</b> Sign up only if the division needs another user: the admin (${esc(ADMIN.email)}) will check before approving.`
+      : `<b>No approved or waiting user in ${esc(d)}.</b> You will be its first user. Earlier sign-ups:`}
+      ${regList(us)}</div>`;
+  }
+  /** The circle chosen (before a division): its Circle accounts and, division by division, who has signed up. */
+  function circleBox(all, c, level) {
+    const circle = (A.lists.circles.find(x => x.circle === c) || { divisions: [] }), us = all.filter(u => u.circle === c && u.level !== 'State');
+    const mine = us.filter(u => u.level === 'Circle'), by = circle.divisions.map(d => [d, us.filter(u => u.level === 'Division' && u.division === d)]);
+    const none = by.filter(x => !x[1].length).map(x => x[0]);
+    return `<details class="hr-reg-box hr-reg-circle" open><summary><b>Registered in ${esc(c)} circle</b>
+      <span class="faint">${by.length - none.length} of ${by.length} division${by.length > 1 ? 's' : ''} ${by.length - none.length === 1 ? 'has' : 'have'} a user${mine.length ? ` · ${mine.length} circle account${mine.length > 1 ? 's' : ''}` : ''}</span></summary>
+      ${mine.length ? `<h4>Circle accounts</h4>${regList(mine)}` : ''}
+      ${by.filter(x => x[1].length).map(([d, l]) => `<h4>${esc(d)}</h4>${regList(l)}`).join('')}
+      ${none.length ? `<p class="faint hr-reg-none">No one yet: ${none.map(esc).join(', ')}</p>` : ''}</details>`;
+  }
+  /** "Check already registered users": search everyone by name, division, circle or email, and by status. */
+  function drawRegAll() {
+    const box = $('#regAll');
+    if (!R.users) { box.innerHTML = '<p class="faint hr-reg-wait">Looking up who has signed up…</p>';
+      regUsers().then(() => { if (R.open && $('#regAll')) drawRegAll(); }, e => { box.innerHTML = `<p class="hr-err">${esc(e.message)}</p>`; }); return; }
+    const n = k => R.users.filter(u => k === 'all' || u.status === k).length;
+    box.innerHTML = `<div class="hr-reg-all"><label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="regQ" type="search" placeholder="Search a name, division, circle or email" value="${esc(R.q)}" aria-label="Search registered users"></label>
+      <div class="chips">${[['all', 'All'], ['active', 'Approved'], ['pending', 'Waiting'], ['rejected', 'Rejected']].concat(n('disabled') ? [['disabled', 'Disabled']] : [])
+        .map(([k, t]) => `<button type="button" class="chip ${R.st === k ? 'on' : ''}" data-st="${k}">${t}<span class="n">${n(k)}</span></button>`).join('')}</div>
+      <div id="regRes"></div></div>`;
+    const res = () => {
+      const q = R.q.trim().toLowerCase(), hits = R.users.filter(u => (R.st === 'all' || u.status === R.st) && (!q || [u.name, u.desig, u.division, u.circle, u.email, u.level].join(' ').toLowerCase().includes(q)))
+        .sort((a, b) => (a.circle || '~').localeCompare(b.circle || '~') || (a.division || '').localeCompare(b.division || '') || (a.nth || 99) - (b.nth || 99));
+      $('#regRes').innerHTML = hits.length ? `<p class="faint hr-reg-count">${hits.length} account${hits.length > 1 ? 's' : ''}</p>${regList(hits.slice(0, 200), true)}${hits.length > 200 ? '<p class="faint">Type more to see the rest.</p>' : ''}`
+        : `<p class="faint hr-reg-none">No account matches${q ? ` “${esc(R.q)}”` : ''}.</p>`;
+    };
+    $('#regQ').oninput = e => { R.q = e.target.value; res(); };
+    box.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { R.st = b.dataset.st; box.querySelectorAll('[data-st]').forEach(x => x.classList.toggle('on', x === b)); res(); });
+    res();
+  }
   /** 1 -> 1st, 2 -> 2nd, 3 -> 3rd, 11 -> 11th (as hrOrdinal_ in Core.gs). */
   const ordinal = n => { const t = n % 100, e = n % 10; return n + (t >= 11 && t <= 13 ? 'th' : e === 1 ? 'st' : e === 2 ? 'nd' : e === 3 ? 'rd' : 'th'); };
   function signedUp(r, email) {
-    A.email = email;
+    A.email = email; R.users = R.p = null;   // the list now has them too
     if (r.token) { A.form = {}; toast('Welcome! Your account is ready.'); start(); return; }
     A.form = {};
     app.innerHTML = card('Waiting for approval', esc(r.message), `<p>Admin: <b>${esc(ADMIN.name)}</b>, <a href="mailto:${esc(ADMIN.email)}">${esc(ADMIN.email)}</a></p>

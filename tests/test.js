@@ -28,6 +28,11 @@ const sec = ok(T.post(Object.assign({ action: 'signup', email: 'two@x.in', level
 assert(sec.pending && sec.second && /You are the 2nd user of Kurseong/.test(sec.message), JSON.stringify(sec));
 assert.strictEqual(sec.nth, 2);
 assert.strictEqual(ok(T.post({ action: 'divisionUsers', division: 'Kurseong' })).count, 2);
+{ // the sign-up form lists who has signed up: names and status, email partly hidden, no mobile numbers
+  const us = ok(T.post({ action: 'divisionUsers' })).users, two = us.find(u => u.email === 'tw•••@x.in');
+  assert(two && two.division === 'Kurseong' && two.status === 'pending' && two.nth === 2 && two.name === 'New Person', JSON.stringify(us));
+  assert(us.every(u => !('phone' in u) && !('password' in u) && u.email.indexOf('•••') > 0), 'no phones, passwords or whole emails');
+}
 const third = ok(T.post(Object.assign({ action: 'signup', email: 'three@x.in', level: 'Division', circle: 'Hill', division: 'Kurseong' }, base)));
 assert(third.nth === 3 && /3rd user of Kurseong/.test(third.message), JSON.stringify(third));
 bad(T.post({ action: 'login', username: 'two@x.in', password: 'password12' }), /waiting for the admin/);
