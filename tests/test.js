@@ -306,6 +306,14 @@ assert(/Sukna Rng\./.test(ok(T.post({ action: 'locations', token: adm, division:
   const ver = ok(T.post({ action: 'changes', token: adm, kind: 'Verified' }));
   assert(ver.total > 0 && ver.rows.every(r => r[6] === 'Verified'), 'filtered by kind');
   assert.strictEqual(ok(T.post({ action: 'changes', token: adm, from: '2099-01-01' })).total, 0, 'filtered by date');
+  // who made them: the people list, one account (email, and name for the posting places), and words
+  assert(all.people.length > 0 && all.people.every(p => p.n > 0), 'people listed: ' + JSON.stringify(all.people));
+  const sh = x => x.split(' (')[0].split(',')[0].trim().toLowerCase();
+  const p1 = all.people.find(p => p.email), mine = ok(T.post({ action: 'changes', token: adm, byEmail: p1.email, byName: sh(p1.name), limit: 5000 }));
+  assert(mine.total === p1.n && mine.rows.every(r => r[13] === p1.email || (!r[13] && sh(r[11]) === sh(p1.name))), 'by one account: ' + mine.total + ' vs ' + p1.n);
+  const w = p1.email.split('@')[0], byW = ok(T.post({ action: 'changes', token: adm, by: w, limit: 5000 }));
+  assert(byW.total > 0 && byW.rows.every(r => (r[11] + ' ' + r[13]).toLowerCase().includes(w.toLowerCase())), 'by words');
+  assert.strictEqual(ok(T.post({ action: 'changes', token: adm, by: 'nobody-at-all' })).total, 0, 'by: no match');
   bad(T.post({ action: 'changes', token: ku }), /administrators/);
   bad(T.post({ action: 'changes', token: ccf }), /administrators/);
 }
