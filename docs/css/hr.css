@@ -892,7 +892,7 @@ main.hr-wide { max-width: none; padding-left: 28px; padding-right: 28px; }
 @media (max-width: 420px) { .hr-auth .hr-seg button { padding: 7px 8px; font-size: 12.5px; } }
 .hr-auth .form select:disabled { color: var(--text-faint); background: var(--surface-sunken); }
 .hr-rule { margin-top: 0; line-height: 1.5; }
-.hr-link { display: block; margin-top: 8px; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--link); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.hr-reg-toggle { display: block; margin-top: 8px; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--link); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .notice.ok { background: var(--prelims-tint); color: var(--prelims-ink); border: 1px solid var(--prelims-soft); }
 .hr-reg-box { margin-top: 0; font-size: 14px; line-height: 1.45; }
 .hr-reg-wait { margin: 0; font-size: 13.5px; }

@@ -93,7 +93,7 @@
     app.innerHTML = card('Create an account', '', `<form class="form" id="f" novalidate>
       <label>Account for<div class="seg hr-seg">${L.levels.map(l => `<button type="button" data-level="${l}" class="${l === level ? 'on' : ''}">${l === 'State' ? 'State (Directorate)' : l}</button>`).join('')}</div></label>
       <div class="notice info hr-rule">${level === 'Division' ? 'Preferably only <b>one authorised user</b> from each division should sign up: the person who will keep its records. Your account will work after the admin approves it.' : `${level} accounts can view every division ${level === 'Circle' ? 'of the circle' : ''}, not change them. They work after the admin approves them.`}
-        <button type="button" class="hr-link" id="regBtn" aria-expanded="${R.open}">${R.open ? 'Hide registered users' : 'Check already registered users ›'}</button></div>
+        <button type="button" class="hr-reg-toggle" id="regBtn" aria-expanded="${R.open}">${R.open ? 'Hide registered users' : 'Check already registered users ›'}</button></div>
       <div id="regAll" ${R.open ? '' : 'hidden'}></div>
       ${level === 'State' ? '' : `<label>Circle<select name="circle"><option value="">— Choose —</option>${L.circles.map(c => `<option ${c.circle === ff.circle ? 'selected' : ''}>${esc(c.circle)}</option>`).join('')}</select></label>`}
       ${level === 'Division' ? `<label>Division<select name="division" ${circle ? '' : 'disabled'}><option value="">${circle ? '— Choose —' : 'Choose the circle first'}</option>${circle ? circle.divisions.map(d => `<option ${d === ff.division ? 'selected' : ''}>${esc(d)}</option>`).join('') : ''}</select></label>` : ''}
