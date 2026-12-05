@@ -916,3 +916,13 @@ main.hr-wide { max-width: none; padding-left: 28px; padding-right: 28px; }
 .hr-reg-circle summary::-webkit-details-marker { display: none; }
 .hr-reg-circle summary::after { content: 'Show names ›'; width: 100%; font-size: 13px; font-weight: 700; color: var(--link); }
 .hr-reg-circle[open] summary::after { content: 'Hide names'; }
+
+/* Changes: who made them (the "Changed by" box, the By chips, a name in the table, one account's page) */
+.ch-by { flex: 0 1 230px; min-width: 180px; margin-left: 0; }
+.ch-by input { width: 100%; }
+.ch-who { border: 0; background: none; padding: 0; font: inherit; color: var(--link); cursor: pointer; text-align: left; }
+.ch-who:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ch-person { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; margin: 0 0 12px; }
+.ch-more { align-self: center; font-size: 12.5px; }
+.u-chg { display: inline-block; margin-top: 4px; font-size: 13px; font-weight: 700; color: var(--link); text-decoration: none; white-space: nowrap; }
+.u-chg:hover { text-decoration: underline; text-underline-offset: 3px; }
