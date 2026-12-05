@@ -1,4 +1,4 @@
-// AranyaHR — Posting places (#/places): a division's ranges, beats and places, as staff are posted to them. Server: Locations.gs.
+// AranyaHR — Posting places (#/places): a division's ranges, beats and places, as staff are posted to them.
 // Outline on the left (Division HQ › ranges › beats › places, with search and "to check" / "nobody posted" filters), everything about the
 // chosen one on the right. Entries that came from the staff lists ask one question: "Yes, it's a separate beat" or "Duplicate beat, same as …".
 // The division keeps its own list; circle and state accounts view it; admins can change any. Changes show at once and save in the background.

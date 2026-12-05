@@ -4,3 +4,11 @@ private/
 # real names: never in GitHub
 raw_data/
 apps-script/*.local.gs
+
+# Only docs/ (the website) is public. Everything below stays on this computer only.
+apps-script/
+tests/
+scripts/
+PLAN.md
+TESTING.md
+.claude/

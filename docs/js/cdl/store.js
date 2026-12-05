@@ -255,7 +255,7 @@
   const whole = c => /^CDL./.test(c || '') ? 'CDL' : c;   // CDLD / CDLA → the CDL list they are part of
   const inPart = (p, c) => !/^CDL./.test(c || '') || (c === 'CDLA') === (p.mode === 'Through agency');
   function people(div, cadre = 'CDL') { return st.people.filter(p => p.division === div && p.state !== 'removed' && (!cadre || (p.cadre === whole(cadre) && inPart(p, cadre)))); }
-  // verified in an earlier round (Round.gs), not yet in this one
+  // verified in an earlier round, not yet in this one
   const earlyOnly = (p, s) => !!p.prevVer && /^(ready|missing|problem)$/.test(s || status(p));
   function counts(list) {
     const c = { all: 0, missing: 0, ready: 0, problem: 0, confirmed: 0, remove: 0, added: 0, changed: 0, early: 0 };
@@ -294,7 +294,7 @@
   function signIn(u) { st.user = u; save(); if (LIVE) fromDevice(); }
   function signOut() { if (LIVE) { try { localStorage.removeItem(DKEY()); } catch (e) { /* fine */ } API.signOut(); load(); return; } st.user = null; save(); }
   /**
-   * Dashboard: every division with its counts and figures for every cadre (same shape as summary_ in Cdlbs.gs).
+   * Dashboard: every division with its counts and figures for every cadre.
    * Live: from the API's summary. Demo: added up here.
    */
   const payBand = n => n < 6000 ? '<6k' : n < 8000 ? '6-8k' : n < 10000 ? '8-10k' : n < 12000 ? '10-12k' : n < 15000 ? '12-15k' : n < 20000 ? '15-20k' : '20k+';

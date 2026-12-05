@@ -1,6 +1,6 @@
 // AranyaHR — "WBFS officers" (#/wbfs), for the superadmin and admins only: each division's DFO and ADFO(s), circle by circle,
 // with their phones and e-mails, from the WBFS civil list. Officers posted outside the divisions come last, under "Other posts".
-// Data: the "wbfs" action (Wbfs.gs), which the server gives to admins only.
+// Data: the "wbfs" action, which the server gives to admins only.
 (function () {
   const API = window.HR_API, SH = () => window.HR_SHELL;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

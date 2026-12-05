@@ -55,7 +55,7 @@
     const v = A().fromServer(Object.assign({}, r)), miss = A().missingOfSaved(r), dob = when(r.dob), doj = when(r.doj);
     const age = dob ? Math.floor((Date.now() - dob) / (365.2425 * DAY)) : null;
     const place = v.placeType === 'Div HQ' ? 'Div HQ' : v.placeType === 'Range' ? (SUBS.includes(v.subType) ? v.subType : 'Range (not specified)') : 'Not given';
-    // early: verified in an earlier round only (Round.gs); "Now or earlier" (D.once) counts it as verified
+    // early: verified in an earlier round only; "Now or earlier" (D.once) counts it as verified
     return { r, v, miss, done: !miss.length, ver0: !!r.ver, early: !r.ver && !!r.verPrev, get ver() { return this.ver0 || (D.once && this.early); }, list: A().fromList(r), age, ageBand: age == null ? 'Not given' : (AGES.find(b => age >= b[1] && age < b[2]) || AGES[0])[0],
       doj, jk: doj ? doj.getFullYear() + '-' + p2(doj.getMonth() + 1) : '', place, duty: v.duty || 'Not given', qual: r.qual || 'Not given',
       text: [r.name, r.circle, r.division, r.qual, r.deptRef, r.dirRef, r.apptRef, r.placeName, r.placeSub, r.works, r.id, r.updBy].join(' ').toLowerCase() };

@@ -1,7 +1,7 @@
 // AranyaHR — the admins' "Changes" page (#/changes): every change in every cadre's log, and in the posting places, newest first.
 // Filters: when (today / 7 days / 30 days / all, or from–to), cadre, circle, division, kind of change, who made it, and any words. CSV of what matches.
 // #/changes/by/<email>/<name> (the Users page's "Changes" link) opens one account's changes, all dates.
-// Data: the "changes" action (Changes.gs), filtered on the server; rows are
+// Data: the "changes" action, filtered on the server; rows are
 // [when "yyyy-mm-dd hh:mm", cadre, circle, division, id, person, kind, action, field, old, new, by, status].
 (function () {
   const API = window.HR_API, SH = () => window.HR_SHELL;

@@ -2,7 +2,7 @@
 // Signed up, posting places (confirmed, or how many to check), each cadre's verification (% verified, and whether the
 // division has ticked "Verification done"), and at the end the division's mail to APCCF, PMC (sent / approved).
 // The division's own task list is unchanged (it still has its four steps per cadre); this page only shows verification and the mail.
-// Data: the "taskProgress" action (Tasks.gs), one call for every division.
+// Data: the "taskProgress" action, one call for every division.
 (function () {
   const API = window.HR_API, SH = () => window.HR_SHELL;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

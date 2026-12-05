@@ -115,7 +115,7 @@
   const NAME = { off: 'UPMC_API', fv: 'FV_API', cdl: 'CDL_API' };
   if (mod) window[NAME[mod]] = module(mod);
 
-  /* ---------------- posting places (Locations.gs), for the place fields of the cadre pages ---------------- */
+  /* ---------------- posting places, for the place fields of the cadre pages ---------------- */
   // places(mod, circle, division, onReady): the division's list, or null the first time (it is fetched once; onReady runs when it comes)
   const placeCache = {};
   // a kind of place in the list -> "Place of work" on the DL / BS / AS / DEO pages

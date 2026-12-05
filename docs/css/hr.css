@@ -701,7 +701,7 @@ button.ex-card:focus-visible { outline: 2px solid var(--ink); outline-offset: 1p
 .pa-pop .danger-fill { background: #b42318; border-color: #b42318; color: #fff; }
 @media (max-width: 600px) { .pa-rh { flex-direction: column; } .pa-beats { grid-template-columns: 1fr; } }
 .exb-upd { font-style: normal; color: #2f5233; font-weight: 700; animation: exUpd 1.2s ease-in-out infinite alternate; } @keyframes exUpd { from { opacity: .45; } }
-/* verified in an earlier round, not yet in this one (Round.gs): yellow */
+/* verified in an earlier round, not yet in this one: yellow */
 .pill.earlier { background: #fff3c4; color: #7a5b00; border: 1px solid #f0d77a; }
 .vtick.earlier { background: #f2c230; } .vtick.earlier svg { stroke: #fff; }
 .ex-st.early { background: #fff3c4; color: #7a5b00; margin-left: 6px; }

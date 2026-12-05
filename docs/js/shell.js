@@ -28,7 +28,7 @@
   const STATUS = { verified: ['Verified', 'verified'], partial: ['Posting verified', 'partial'], pending: ['Awaiting approval', 'pending'], unverified: ['Not verified', 'unverified'],
     added: ['Complete', 'verified'], missing: ['Details missing', 'attn'], confirmed: ['Verified', 'verified'], ready: ['Ready to verify', 'partial'], problem: ['Problem', 'attn'], remove: ['Removal pending', 'pending'] };
   const isDone = s => (STATUS[s] || [])[1] === 'verified';
-  // verified in an earlier round (Round.gs), not yet in this one: "Last verified Oct 2026", in yellow
+  // verified in an earlier round, not yet in this one: "Last verified Oct 2026", in yellow
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const monthOf = s => { const m = /(\d{2})-(\d{2})-(\d{4})/.exec(s || ''); return m ? MON[+m[2] - 1] + ' ' + m[3] : ''; };
   const earlyPill = p => p.early ? ` <span class="pill earlier" title="Verified in an earlier round${p.early !== 'yes' ? ' on ' + esc(p.early) : ''}. To be verified again in this round.">Last verified${monthOf(p.early) ? ' ' + monthOf(p.early) : ' earlier'}</span>` : '';
@@ -134,7 +134,7 @@
       });
     };
   }
-  /* who has already signed up (Core.gs divisionUsers_): name, designation, status; email partly hidden, no mobile numbers */
+  /* who has already signed up: name, designation, status; email partly hidden, no mobile numbers */
   const R = { users: null, p: null, open: false, q: '', st: 'all' };
   const REG_ST = { active: ['Approved', 'verified'], pending: ['Waiting', 'pending'], rejected: ['Rejected', 'rej'], disabled: ['Disabled', 'unverified'] };
   function regUsers() {
@@ -188,7 +188,7 @@
     box.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { R.st = b.dataset.st; box.querySelectorAll('[data-st]').forEach(x => x.classList.toggle('on', x === b)); res(); });
     res();
   }
-  /** 1 -> 1st, 2 -> 2nd, 3 -> 3rd, 11 -> 11th (as hrOrdinal_ in Core.gs). */
+  /** 1 -> 1st, 2 -> 2nd, 3 -> 3rd, 11 -> 11th. */
   const ordinal = n => { const t = n % 100, e = n % 10; return n + (t >= 11 && t <= 13 ? 'th' : e === 1 ? 'st' : e === 2 ? 'nd' : e === 3 ? 'rd' : 'th'); };
   function signedUp(r, email) {
     A.email = email; R.users = R.p = null;   // the list now has them too
@@ -268,7 +268,7 @@
   }
   /** One line above the cadre tiles: the division's Posting places to verify, or confirmed (header.js draws it). */
   const placesStrip = (D, u) => window.HR_HEADER && window.HR_HEADER.placesStrip ? window.HR_HEADER.placesStrip(D.places, u, D.division) : '';
-  /* ---------------- the division's task tracker (Tasks.gs) ---------------- */
+  /* ---------------- the division's task tracker ---------------- */
   // per cadre: verified, sheet downloaded, signed (ticked by the division), mailed to APCCF, PMC (marked by the division, approved by an admin)
   const STEPS = [['ver', 'Verification done'], ['dl', 'Sheet downloaded'], ['sign', 'Signed'], ['mail', 'Mailed to APCCF, PMC']];
   const TK = { open: (() => { try { return localStorage.getItem('hr-tasks2') === 'open'; } catch (e) { return false; } })() };
@@ -393,7 +393,7 @@
     const list = rows.filter(r => (!U.filter || r.status === U.filter) && (!U.level || r.level === U.level) && (!q || (r.name + r.email + r.division + r.circle + r.phone).toLowerCase().includes(q)));
     const chip = (v, t) => `<button class="chip ${U.filter === v ? 'on' : ''}" data-f="${v}">${t}<span class="n">${count(v)}</span></button>`;
     const pill = s => `<span class="pill ${s === 'Active' ? 'verified' : s === 'Pending approval' ? 'pending' : 'unverified'}">${esc(s)}</span>`;
-    // a Division account's place among its division's Active and Waiting users (users_ in Core.gs), with who came before it
+    // a Division account's place among its division's Active and Waiting users, with who came before it
     const nthOf = r => !r.nth ? '' : `<span class="pill ${r.nth > 1 ? 'pending' : 'verified'} hr-nth">${ordinal(r.nth)} user</span>`
       + (r.before && r.before.length ? `<div class="faint">Already: ${r.before.map(b => esc(b.name) + ' (' + (b.status === 'Active' ? 'Active' : 'Waiting') + ')').join(', ')}</div>` : '');
     const where = r => r.level === 'Admin' ? '<span class="pill partial">Admin</span><div class="faint">all divisions, approvals, users</div>' : r.level === 'Division' ? `${esc(r.division)} ${nthOf(r)}<div class="faint">${esc(r.circle)}</div>` : r.level === 'Circle' ? `${esc(r.circle)} circle<div class="faint">views the circle; changes its Circle HQ</div>` : 'State<div class="faint">view only</div>';
@@ -412,7 +412,7 @@
             <button class="btn sm ghost" data-a="pass" data-e="${esc(r.email)}">Set password</button>
             ${sup && r.status === 'Active' ? (r.level === 'Admin' ? `<button class="btn sm ghost" data-a="unadmin" data-e="${esc(r.email)}">Remove admin</button>` : `<button class="btn sm ghost" data-a="admin" data-e="${esc(r.email)}">Make admin</button>`) : ''}`}</div></td></tr>`).join('') : '<tr><td colspan="6" class="faint" style="padding:22px">No one here.</td></tr>'}
       </tbody></table></div></div>
-      <div class="tablecard" style="margin-top:18px;padding:14px 16px"><b>Superadmin</b> <span class="faint">(in Config.local.gs in Apps Script; makes users and admins here)</span>
+      <div class="tablecard" style="margin-top:18px;padding:14px 16px"><b>Superadmin</b> <span class="faint">(makes users and admins here)</span>
         <div class="faint" style="margin-top:6px">${U.data.accounts.map(a => `${esc(a.username)} · ${esc(a.name)} · last sign-in ${esc(a.last || 'not yet')}`).join('<br>')}</div></div>`;
     app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { U.filter = b.dataset.f; renderUsers(); });
     $('#ul').onchange = e => { U.level = e.target.value; renderUsers(); };

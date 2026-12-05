@@ -92,7 +92,7 @@
   }
   /** Same rule for a row as the server stores it (duty and details in one "works" value). */
   const missingOfSaved = r => missingOf(fromServer(Object.assign({}, r)));
-  /** Places saved in the earlier format (Beat / Camp / Range + "X under Y Range") become Range + Range HQ / Beat / Camp. Same rule as newPlace_() in Code.gs. */
+  /** Places saved in the earlier format (Beat / Camp / Range + "X under Y Range") become Range + Range HQ / Beat / Camp. */
   function newPlace(o) {
     const t = o.placeType;
     if (t === 'Div HQ' || (t === 'Range' && o.placeSub) || ['Range', 'Beat', 'Camp', 'Other'].indexOf(t) < 0) return o;
@@ -627,7 +627,7 @@
     const pend = cellChanged(r, 'ver'), miss = missingOf(r);
     if (r.ver) return `<div class="pn-ver on"><span class="vbadge">${icon.tick}</span><div class="grow"><b>${pend ? 'Will be verified when you save' : 'Verified'}</b><small>${pend ? '' : esc(verLine(r))}</small></div>
       ${canUnverify(r) ? `<button type="button" class="btn sm ghost" id="pnUnver">${pend ? 'Undo' : 'Remove verification'}</button>` : ''}</div>`;
-    // verified in an earlier round (Round.gs): when, by whom, in yellow
+    // verified in an earlier round: when, by whom, in yellow
     const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], mm = /(\d{2})-(\d{2})-(\d{4})/.exec(r.verPrevOn || '');
     const prev = r.verPrev ? `<span class="vtick earlier">${icon.tick}</span>Last verified ${mm ? MON[+mm[2] - 1] + ' ' + mm[3] : 'in an earlier round'}${r.verPrevBy ? ' by ' + esc(String(r.verPrevBy).split(' · ')[0]) : ''}. ` : '';
     return `<div class="pn-ver${r.verPrev ? ' earlier' : ''}"><div class="grow"><b>${r.verPrev ? 'Not verified in this round' : 'Not verified'}</b><small>${prev}${miss.length ? 'Fill every detail first, then verify.' : 'Every detail is filled. Check them and verify.'}</small></div>
@@ -696,7 +696,7 @@
     if (e.target.dataset.cy != null) P.view.y = +e.target.value;
     drawPanel();
   });
-  // the division's posting places (AranyaHR · Posting places), offered as suggestions in the range, beat and camp fields
+  // the division's posting places, offered as suggestions in the range, beat and camp fields
   const locs = () => G && window.HR_API && window.HR_API.places ? window.HR_API.places('fv', G.circle, G.division, () => { if ($('#panel')) drawPanel(); }) : null;
   const sugg = (id, list) => list && list.length ? ` list="${id}"` : '';
   const dlist = (id, list) => list && list.length ? `<datalist id="${id}">${list.map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : '';

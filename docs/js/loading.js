@@ -111,19 +111,19 @@
     .observe(document.documentElement, { childList: true, subtree: true });
   // totals from the data the pages get
   const CAD = ['FR', 'DFR', 'FG', 'FV', 'CDL', 'BS', 'AS', 'DEO', 'CDLA'];
-  function fromBeats(D) {   // the All beats table (Locations.gs beats_)
+  function fromBeats(D) {   // the All beats table
     const t = { circles: new Set(D.rows.map(r => r[1])).size, divisions: new Set(D.rows.map(r => r[2])).size,
       ranges: D.rows.filter(r => r[0] === 'ro').length, beats: D.rows.filter(r => r[0] === 'beat').length };
     if (D.places != null) t.places = D.places;
     CAD.forEach(c => t[c] = D.rows.reduce((a, r) => a + (r[0] === 'pl' ? 0 : r[6][c] || 0), 0));   // a place's staff are in its beat already
     return t;
   }
-  function fromOverview(o, circle) {   // the dashboard and the division picker (Core.gs overview_)
+  function fromOverview(o, circle) {   // the dashboard and the division picker
     const rows = (o.rows || []).filter(r => !circle || r.circle === circle), t = { circles: new Set(rows.map(r => r.circle)).size, divisions: rows.length };
     CAD.forEach(c => t[c] = rows.reduce((a, r) => a + (r.c[c] ? r.c[c].total : 0), 0));
     return t;
   }
-  function fromHome(d) {   // one division's home page (Core.gs home_)
+  function fromHome(d) {   // one division's home page
     const t = { circles: 1, divisions: 1, ranges: (d.ranges || []).length };
     CAD.forEach(c => t[c] = (d.people || []).filter(p => p.cadre === c).length);
     return t;

@@ -14,7 +14,7 @@
   const KS = Object.keys(COL);
   const SHORTK = { DFR: 'DR/Fr', FG: 'FG/HFG', CDL: 'DL/CDL', CDLA: 'DL/CDL (Agency)' };   // the short names beside the bars
   // progress stages, in UPMC's colours: verified green, partly verified light green, awaiting the admin violet, not yet grey
-  // plus, in yellow, people verified only in an earlier round (Round.gs). "Now or earlier" (S.once) counts them as verified.
+  // plus, in yellow, people verified only in an earlier round. "Now or earlier" (S.once) counts them as verified.
   const EARLY_C = '#f2c230';
   const STAGES_NOW = [['done', 'Verified this round', 'var(--prelims)'], ['early', 'Verified earlier only', EARLY_C], ['mid', 'Partly verified / ready', '#8fd19e'], ['wait', 'Awaiting the admin', 'var(--interview)'], ['todo', 'Not yet', '#d6d4cf']];
   const STAGES_ONCE = [['done', 'Verified, now or earlier', 'var(--prelims)']].concat(STAGES_NOW.slice(2));

@@ -5,7 +5,7 @@
   const CADRES = [['FR', 'Forest Rangers'], ['DFR', 'Deputy Rangers / Foresters'], ['FG', 'Forest Guards & HFG']];
   const BANDS = [[0, 2, 'Under 2'], [2, 3, '2–3'], [3, 5, '3–5'], [5, 8, '5–8'], [8, 99, '8+']];
   const BASIS = { posting: 'Range / beat', division: 'Division', circle: 'Circle' };
-  // early: not verified in this round, but verified in an earlier one (Round.gs); yellow. "Now or earlier" (D.once) counts it as verified.
+  // early: not verified in this round, but verified in an earlier one; yellow. "Now or earlier" (D.once) counts it as verified.
   const VER = { verified: 'All verified', corrected: 'All verified (corrected)', partial: 'Posting verified only', pending: 'Awaiting approval', early: 'Verified earlier only', unverified: 'Not verified', removed: 'Removed from cadre' };
   const isFull = v => v === 'verified' || v === 'corrected' || (v === 'early' && D.once);
   const slot = v => isFull(v) ? 'v' : v === 'partial' ? 'h' : v === 'pending' ? 'p' : v === 'early' ? 'e' : 'u';   // the parts of the bars

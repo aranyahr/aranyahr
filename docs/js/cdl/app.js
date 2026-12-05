@@ -55,7 +55,7 @@
   }
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const monthOf = s => { const m = /(\d{2})-(\d{2})-(\d{4})/.exec(s || ''); return m ? MON[+m[2] - 1] + ' ' + m[3] : ''; };
-  // verified in an earlier round (Round.gs), not yet in this one: "Last verified Nov 2026", in yellow
+  // verified in an earlier round, not yet in this one: "Last verified Nov 2026", in yellow
   const earlier = p => p && p.prevVer ? ` <span class="pill earlier" title="${esc('Verified in an earlier round' + (p.prevOn ? ' on ' + p.prevOn : '') + (p.prevBy ? ' by ' + p.prevBy : '') + '. Verify again for this round.')}">Last verified${monthOf(p.prevOn) ? ' ' + esc(monthOf(p.prevOn)) : ' earlier'}</span>` : '';
   const pill = (s, p) => `<span class="pill ${s}">${STATUS[s]}</span>${s !== 'confirmed' && s !== 'removed' ? earlier(p) : ''}${p && p.state === 'add-pending' ? ' <span class="pill added">New · awaiting approval</span>' : ''}`;
   function bar(c) {
@@ -287,7 +287,7 @@
   // Posted at: Division HQ is kept as the range value; "Range" waits for a range to be picked
   const atOf = (d, h) => d.range === S.HQ ? 'Division HQ' : d.range || h.at === 'Range' ? 'Range' : '';
   const placesOf = (range, at) => range === S.HQ ? S.DIV_PLACES : at === 'Range' ? S.RANGE_PLACES : S.PLACES;
-  // the division's posting places (AranyaHR · Posting places): offered in the range, beat and place fields; typing a new name still works
+  // the division's posting places offered in the range, beat and place fields; typing a new name still works
   const H = window.HR_API, locs = div => H && H.places ? H.places('cdl', '', div, () => { if (dr) drawRerender(); else render(); }) : null;
   const opts = (id, list) => `<datalist id="${id}">${list.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
   function placeNames(L, d) {   // the beat's places first, then the rest of the range (or the Division HQ's)

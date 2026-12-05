@@ -194,7 +194,7 @@
         ${f.circle || f.division || f.cadre !== 'both' ? '<button type="button" class="linkbtn" data-d="clear">Clear filters</button>' : ''}
         <span class="sp"></span>${f.division ? `<a class="btn sm" href="#/d/${enc(f.division)}">Open ${esc(f.division)} ›</a>` : ''}
       </div>
-      ${noX ? '<div class="banner warn">Some charts need the latest script. In Apps Script, paste the new Cdlbs.gs, run hrSetup, and deploy a new version.</div>' : ''}
+      ${noX ? '<div class="banner warn">Some charts are not available yet. Please try again later.</div>' : ''}
 
       <div class="dtop">
         <div class="dhero"><span class="lab">People working · ${esc(where)}</span><span class="big">${fmt(c.active)}</span>

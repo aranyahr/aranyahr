@@ -1,4 +1,4 @@
-// Demo backend for Forest Volunteers: made-up names, kept only in this browser. Mirrors apps-script/Code.gs.
+// Demo backend for Forest Volunteers: made-up names, kept only in this browser.
 (function () {
   const CIRCLES = [
     ['Central', 'CCF, Central', ['Circle HQ', 'Bankura (N)', 'Bankura (S)', 'Panchet']],
@@ -81,7 +81,6 @@
   function db() { try { const d = JSON.parse(localStorage.getItem(KEY) || 'null'); if (d) return d; } catch (e) {} const d = seed(); put(d); return d; }
   function put(d) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
   const pub = r => FIELDS.concat(['ver', 'verOn', 'verBy']).reduce((o, k) => (o[k] = r[k] || '', o), { id: r.id });
-  // same rule as complete_() in Code.gs
   const done = r => ['name', 'dob', 'qual', 'deptRef', 'dirRef', 'apptRef', 'doj', 'placeType', 'works'].every(k => String(r[k] || '').trim())
     && (r.placeType === 'Div HQ' || (r.placeType === 'Range' && String(r.placeName || '').trim() && /^(Range HQ|(Beat|Camp):\s*\S)/.test(r.placeSub || '')))
     && !/^Others(:\s*.{0,9})?$/.test(String(r.works).trim());

@@ -17,7 +17,7 @@
   const viewOnly = () => { const u = window.HR_API && window.HR_API.user; if (!u || u.isAdmin || u.level === 'Division') return false;
     return !(S.div && window.HR_API.mayEdit('off', S.div.circle, S.div.division)); };
   const S = { meta: null, div: null, filter: 'all', cadre: 'all', q: '', open: null, editSecs: new Set(), edits: {} };
-  // verified in an earlier round (Round.gs) and not yet in this one: yellow, with when and by whom
+  // verified in an earlier round and not yet in this one: yellow, with when and by whom
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const monthOf = s => { const m = /(\d{2})-(\d{2})-(\d{4})/.exec(s || ''); return m ? MON[+m[2] - 1] + ' ' + m[3] : ''; };
   const isEarly = o => !!(o.data || {})['Earlier verification'] && !['verified', 'removed', 'pending'].includes(o.status) && !o.incoming && !o.isNew;
