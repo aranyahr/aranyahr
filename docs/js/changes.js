@@ -65,7 +65,7 @@
     app.innerHTML = `<div class="head"><div><h1 class="page-title">${F.byEmail ? 'Changes by ' + esc(F.byName || F.byEmail) + '.' : 'Changes.'}</h1>
         <p class="page-sub">Every change in every cadre, and in the posting places: edits, verifications, additions, removals and approvals, newest first.
         ${data.oldest ? `The logs go back to ${esc(show(data.oldest).slice(0, 10))}.` : ''}</p></div>
-        <span class="sp"></span><button class="btn soft" id="chCsv">↓ CSV of these ${n(data.total)}</button></div>
+        <span class="sp"></span><button class="btn soft" id="chCsv">↓ CSV of these ${n(data.total)}</button><button class="btn soft" id="chPdf"${data.total ? '' : ' disabled'}>↓ PDF</button></div>
       <div class="ch-filters">
         <div class="seg hr-seg">${span.map(([k, l]) => `<button data-span="${k}" class="${F.span === k ? 'on' : ''}">${l}</button>`).join('')}</div>
         <label class="ch-date">From <input type="date" id="chFrom" value="${esc(F.from)}"></label><label class="ch-date">To <input type="date" id="chTo" value="${esc(F.to)}"></label>
@@ -102,6 +102,7 @@
     q.oninput = () => { clearTimeout(t); t = setTimeout(() => { typing = true; set({ q: q.value.trim() }, true); }, 450); };
     if (typing) { const i = typing === 'by' && by ? by : q; typing = false; i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
     app.querySelector('#chCsv').onclick = csv;
+    app.querySelector('#chPdf').onclick = pdf;
     drawTable();
   }
   function drawTable() {
@@ -133,6 +134,65 @@
       a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       if (d.total > d.rows.length) SH().toast('The CSV has the newest 5,000 of ' + d.total.toLocaleString('en-IN') + '. Narrow the dates for the rest.');
     } catch (e) { SH().toast(e.message, true); }
+    b.disabled = false; b.textContent = was;
+  }
+
+  // PDF of every change that matches (up to 5,000): A4 landscape, what was asked for at the top, a count by kind, then the table.
+  // The PDF tool (pdfmake, as the staff list's download.js) is loaded only when someone asks for one.
+  const PDF_LIBS = ['https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/pdfmake.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/vfs_fonts.min.js'];
+  const pdfLoaded = {};
+  const script = src => pdfLoaded[src] || (pdfLoaded[src] = new Promise((ok, no) => { const el = document.createElement('script'); el.src = src; el.onload = ok;
+    el.onerror = () => { delete pdfLoaded[src]; no(new Error('Could not load the PDF tool. Check the internet connection.')); }; document.head.appendChild(el); }));
+  const C = { ink: '#191918', sub: '#76746e', line: '#dddbd5', head: '#2f3b2f', soft: '#f6f5f2', ok: '#1d6b31', add: '#0b5cad', edit: '#8a5a00', rm: '#b42318' };
+  const KIND_COL = { ok: C.ok, add: C.add, edit: C.edit, rm: C.rm };
+  /** What the list is: dates, cadre, place, kind, person, words. */
+  function asked() {
+    const d = x => show(x + ' 00:00').slice(0, 10);
+    return [F.from || F.to ? (F.from ? d(F.from) : 'the start') + ' to ' + (F.to ? d(F.to) : 'today') : 'All dates',
+      F.cadre ? CNAME[F.cadre] : 'All cadres', F.division ? F.division + ' (' + F.circle + ')' : F.circle ? F.circle + ' circle' : 'All circles',
+      F.kind || '', F.byEmail ? 'By ' + (F.byName || F.byEmail) + ' (' + F.byEmail + ')' : F.by ? 'By "' + F.by + '"' : '', F.q ? 'Words: "' + F.q + '"' : ''].filter(Boolean);
+  }
+  async function pdf() {
+    const b = app.querySelector('#chPdf'), was = b.textContent; b.disabled = true; b.textContent = 'Preparing…';
+    try {
+      const [d] = await Promise.all([API.call('changes', body(0, 5000)), (async () => { for (const src of PDF_LIBS) await script(src); })()]);
+      b.textContent = 'Making the PDF…'; await new Promise(r => setTimeout(r, 0));
+      const now = new Date(), p2 = x => String(x).padStart(2, '0'), stamp = `${p2(now.getDate())}-${p2(now.getMonth() + 1)}-${now.getFullYear()} ${p2(now.getHours())}:${p2(now.getMinutes())}`;
+      const cut = (x, m) => { x = String(x || ''); return x.length > m ? x.slice(0, m - 1) + '…' : x; };
+      const th = t => ({ text: t, bold: true, color: '#fff', fillColor: C.head, fontSize: 7.6 });
+      const tbl = [['When', 'Cadre', 'Division', 'Person / place', 'Change', 'Before', 'After', 'By'].map(th)].concat(d.rows.map((r, i) => {
+        const f = i % 2 ? C.soft : null, cell = (x, o) => Object.assign({ text: x, fillColor: f }, o || {});
+        return [cell([{ text: show(r[0]).slice(0, 10) }, { text: '\n' + r[0].slice(11), color: C.sub }]), cell(CNAME[r[1]] || r[1]),
+          cell([{ text: r[3] || '' }, r[2] ? { text: '\n' + r[2], color: C.sub, fontSize: 6.8 } : '']),
+          cell([{ text: r[5] || '', bold: true }, r[4] ? { text: '\n' + r[4], color: C.sub, fontSize: 6.8 } : '']),
+          cell([{ text: r[6], bold: true, color: KIND_COL[KIND_CLS[r[6]]] || C.ink }, r[8] || (r[7] && r[7] !== r[6]) ? { text: '\n' + (r[8] || r[7]), color: C.sub } : '', r[12] ? { text: '\n' + r[12], color: C.sub, fontSize: 6.8 } : '']),
+          cell(cut(r[9], 220), { color: C.sub }), cell(cut(r[10], 220)),
+          cell([{ text: r[11] || '' }, r[13] ? { text: '\n' + r[13], color: C.sub, fontSize: 6.8 } : ''])];
+      }));
+      const kinds = [].concat(...data.kinds.filter(k => d.byKind[k]).map(k => [{ text: '     ' + k + ' ', color: KIND_COL[KIND_CLS[k]] || C.ink, bold: true }, { text: Number(d.byKind[k]).toLocaleString('en-IN') }]));
+      const title = F.byEmail ? 'Changes by ' + (F.byName || F.byEmail) : 'Changes';
+      const doc = {
+        pageSize: 'A4', pageOrientation: 'landscape', pageMargins: [28, 28, 28, 34],
+        defaultStyle: { font: 'Roboto', fontSize: 7.4, color: C.ink, lineHeight: 1.12 },
+        info: { title, author: 'Directorate of Forests, West Bengal' },
+        content: [
+          { text: 'Directorate of Forests, West Bengal', fontSize: 8, color: C.sub },
+          { text: title, fontSize: 16, bold: true, margin: [0, 2, 0, 3] },
+          { text: asked().join('  ·  '), fontSize: 8.5, margin: [0, 0, 0, 6] },
+          { text: [{ text: Number(d.total).toLocaleString('en-IN') + ' change' + (d.total === 1 ? '' : 's'), bold: true }].concat(kinds), fontSize: 8.5, margin: [0, 0, 0, 4] },
+          d.total > d.rows.length ? { text: `This PDF has the newest ${d.rows.length.toLocaleString('en-IN')} of ${d.total.toLocaleString('en-IN')}. Narrow the dates for the rest.`, color: C.rm, fontSize: 8, margin: [0, 0, 0, 4] } : '',
+          { text: 'Newest first. Times are as recorded in each list (IST).', color: C.sub, fontSize: 7.5, margin: [0, 0, 0, 8] },
+          { table: { headerRows: 1, dontBreakRows: true, widths: [52, 44, 70, 92, 78, '*', '*', 96], body: tbl },
+            layout: { hLineWidth: (i, node) => i === 0 || i === 1 || i === node.table.body.length ? 0.6 : 0.3, vLineWidth: () => 0, hLineColor: () => C.line,
+              paddingLeft: () => 4, paddingRight: () => 4, paddingTop: () => 3, paddingBottom: () => 3 } }],
+        footer: (page, pages) => ({ margin: [28, 8, 28, 0], columns: [{ text: title + ' · ' + asked()[0] + ' · printed ' + stamp, fontSize: 7, color: C.sub },
+          { text: `Page ${page} of ${pages}`, fontSize: 7, color: C.sub, alignment: 'right', width: 80 }] }),
+      };
+      const plain = x => String(x || '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
+      const name = ['AranyaHR_changes', F.byEmail ? 'by_' + plain(F.byName || F.byEmail) : F.by ? 'by_' + plain(F.by) : '', plain(F.division || F.circle), F.cadre ? plain(CNAME[F.cadre]) : '',
+        F.from ? 'from_' + F.from : '', F.to ? 'to_' + F.to : ''].filter(Boolean).join('_') + '.pdf';
+      await new Promise(res => window.pdfMake.createPdf(doc).download(name, res));
+    } catch (e) { SH().toast(e.message || 'Could not make the PDF.', true); }
     b.disabled = false; b.textContent = was;
   }
 
