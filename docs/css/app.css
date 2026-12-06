@@ -582,3 +582,14 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--primary); 
 .ocard.removed .initials { filter: grayscale(1); opacity: .7; }
 .timeline .tl-rm b { color: #b42318; }
 .rm-dialog [hidden] { display: none !important; }
+/* not working in the division (06-12-2026): on leave / training stay in the division (amber); the others are removed from cadre (red) */
+.pill.svc-away { background: var(--optional-tint); color: var(--optional-ink); border: 1px solid var(--optional-edge); }
+.pill.svc-away.late { background: #fde2e1; color: #b42318; border-color: #f4b4ae; }
+.notice.away { background: var(--optional-tint); color: var(--optional-ink); border: 1.5px solid var(--optional-edge); display: flex; flex-direction: column; gap: 4px; }
+.notice.away > b { font-size: 15px; } .notice.away .late { color: #b42318; }
+.away-sec { margin-top: 28px; padding: 4px 18px 18px; border-radius: var(--radius-16); border: 2px dashed var(--optional-edge); background: var(--optional-tint); }
+.rm-reasons legend small { display: block; font-weight: 400; color: var(--text-subtle); font-size: 12.5px; margin-top: 2px; }
+.rm-reasons.away .rm-r:has(input:checked) { border-color: var(--optional); background: var(--optional-tint); }
+.rm-reasons.away .rm-r input { accent-color: var(--optional); }
+.rm-r:has(input:disabled) { opacity: .55; cursor: default; }
+.chips.rm-why { margin: 0 0 12px; }

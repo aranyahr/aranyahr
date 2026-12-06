@@ -20,7 +20,8 @@
   const DISTRICTS = ['Alipurduar', 'Bankura', 'Birbhum', 'Cooch Behar', 'Dakshin Dinajpur', 'Darjeeling', 'Hooghly', 'Howrah', 'Jalpaiguri', 'Jhargram',
     'Kalimpong', 'Kolkata', 'Malda', 'Murshidabad', 'Nadia', 'North 24 Parganas', 'Paschim Bardhaman', 'Paschim Medinipur', 'Purba Bardhaman',
     'Purba Medinipur', 'Purulia', 'South 24 Parganas', 'Uttar Dinajpur', 'Outside West Bengal'];
-  const REASONS = ['Left the work', 'Deceased', 'Regularised', 'Duplicate entry', 'Other'];
+  const REASONS = ['Left the work', 'Terminated', 'Moved to another division', 'Deceased', 'Regularised', 'Duplicate entry', 'Other'];
+  const RECOMMEND = 'Recommended for termination';   // stays in the list, marked red (06-12-2026)
 
   // field key -> label (also the order of the form)
   const LABEL = { name: 'Name', hrms: 'HRMS ID', mode: 'Mode of engagement', agency: 'Agency name', date: 'Engagement date', district: 'District', range: 'Range',
@@ -206,6 +207,13 @@
     log(p, 'Marked not working', 'Reason', '', reason + (remark ? ' (' + remark + ')' : ''));
     save();
   }
+  /** Recommended for termination: stays in the list, marked red; no approval. An empty reason takes the mark off. */
+  function recommend(id, reason) {
+    const p = find(id); if (!p || locked(p.division, p.cadre)) return;
+    if (reason) { p.term = { reason, by: st.user.name, on: now() }; log(p, RECOMMEND, 'Reason', '', reason); }
+    else { p.term = null; log(p, 'Termination recommendation withdrawn', '', '', ''); }
+    send('recommend', reason ? { id, reason } : { id, withdraw: true }, p.division); save();
+  }
   function undoRemoval(id) { const p = find(id); if (p && p.state === 'remove-pending') { p.state = 'active'; delete p.removal; log(p, 'Removal withdrawn', '', '', ''); send('undoRemoval', { id }, p.division); save(); } }
 
   /** Double entry: either both are real people, or this one is the duplicate. */
@@ -348,6 +356,6 @@
     get pendingLoaded() { return !LIVE || !!st.pendingRows; }, get logLoaded() { return !LIVE || !!st.logAt; }, api: API, get saving() { return waiting; },
     onError: fn => { hooks.error = fn; }, onBusy: fn => { hooks.busy = fn; }, BS_PAY, CADRES, DUTIES, PLACES, HQ, DIV_PLACES, RANGE_PLACES, MODES, show: fmt, original, changed, lastEdit, DISTRICTS, REASONS, LABEL, REQUIRED, REQUIRED_BS,
     get user() { return st.user; }, get log() { return st.log; }, get all() { return st.people; }, get pendingCount() { return LIVE ? (st.meta ? st.meta.pending : 0) : pending().length; },
-    find, people, counts, earlyOnly, divisions, status, missing, update, confirm, unconfirm, bulk, markNotWorking, undoRemoval, resolveFlag,
+    find, people, counts, earlyOnly, divisions, status, missing, update, confirm, unconfirm, bulk, markNotWorking, undoRemoval, resolveFlag, recommend, RECOMMEND,
     addPerson, pending, decide, similar, canCertify, certify, reopen, locked, certifiedBy: (div, cadre) => st.certified[ck(div, cadre)] || null, signIn, signOut, reset };
 })();

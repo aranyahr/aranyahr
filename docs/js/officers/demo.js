@@ -24,7 +24,7 @@
   const DISTRICTS = ['Alipurduar', 'Bankura', 'Birbhum', 'Cooch Behar', 'Dakshin Dinajpur', 'Darjeeling', 'Hooghly', 'Howrah', 'Jalpaiguri', 'Jhargram',
     'Kalimpong', 'Kolkata', 'Malda', 'Murshidabad', 'Nadia', 'North 24 Parganas', 'Paschim Bardhaman', 'Paschim Medinipur', 'Purba Bardhaman',
     'Purba Medinipur', 'Purulia', 'South 24 Parganas', 'Uttar Dinajpur', 'Outside West Bengal'];
-  const STATUS = ['Deceased', 'Retired', 'Promoted', 'Absconding', 'Suspended', 'Others (write in Remarks)'];
+  const STATUS = ['Deceased', 'Retired', 'Promoted', 'Absconding', 'Suspended', 'Leave', 'Training', 'Others (write in Remarks)'];
   const vlog = [];   // demo verifications, for the history view
   const stOf = d => d.Verification === 'Removed from cadre' ? 'removed' : d.Verification === 'Verified - All correct' || d.Verification === 'Corrected' ? 'verified' : d.Verification === 'Verified - Posting and home district' ? 'partial' : 'unverified';
   const HEAD = {
@@ -164,6 +164,14 @@
         officers(nc, nd.value).push(copy); }
       return { submissionId: 'S-demo', count: ch.length };
     }
+    if (action === 'away') {   // leave / training: straight away, no approval
+      const o = find(body.cadre, body.id), F = 'Deceased/Retired/Absconding etc', v = body.status || '';
+      const line = (v ? 'On ' + v.toLowerCase() + (body.wef ? ' from ' + body.wef : '') + (body.till ? ' till ' + body.till : '') : 'Back at work' + (body.wef ? ' from ' + body.wef : ''))
+        + (body.note ? '. ' + body.note : '') + ' (UPMC2, ' + now().slice(0, 10) + ')';
+      const upd = { [F]: v, Remarks: [String(o.data.Remarks || '').trim(), line].filter(Boolean).join(' | ') };
+      Object.assign(o.data, upd);
+      return { data: upd };
+    }
     if (action === 'adminSummary') {
       const pend = log.filter(l => l.status === 'Pending');
       return { pending: pend.length, submissions: new Set(pend.map(l => l.submissionId)).size, approved: log.filter(l => l.status === 'Approved').length,
@@ -177,7 +185,8 @@
       for (const k in store) store[k].forEach(o => { if (o.cadre !== body.cadre || o.incoming) return;
         const hay = (o.id + ' ' + o.data.Name).toLowerCase(); if (!q.split(/\s+/).every(t => hay.includes(t))) return;
         out.push({ cadre: o.cadre, id: o.id, isNew: !!o.isNew, status: o.status, name: o.data.Name, designation: o.data.Designation, circle: o.data.Circle,
-          division: o.data.Division, range: o.data['Present Range / Office'] || '', pendingTransfer: o.pending.some(p => p.field === 'Division') }); });
+          division: o.data.Division, range: o.data['Present Range / Office'] || '', pendingTransfer: o.pending.some(p => p.field === 'Division'),
+          released: o.status === 'removed', reason: o.data['Deceased/Retired/Absconding etc'] || '' }); });
       return { results: out.slice(0, 25), more: Math.max(0, out.length - 25) };
     }
     if (action === 'addOfficer') {

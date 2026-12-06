@@ -57,7 +57,7 @@
   const monthOf = s => { const m = /(\d{2})-(\d{2})-(\d{4})/.exec(s || ''); return m ? MON[+m[2] - 1] + ' ' + m[3] : ''; };
   // verified in an earlier round, not yet in this one: "Last verified Nov 2026", in yellow
   const earlier = p => p && p.prevVer ? ` <span class="pill earlier" title="${esc('Verified in an earlier round' + (p.prevOn ? ' on ' + p.prevOn : '') + (p.prevBy ? ' by ' + p.prevBy : '') + '. Verify again for this round.')}">Last verified${monthOf(p.prevOn) ? ' ' + esc(monthOf(p.prevOn)) : ' earlier'}</span>` : '';
-  const pill = (s, p) => `<span class="pill ${s}">${STATUS[s]}</span>${s !== 'confirmed' && s !== 'removed' ? earlier(p) : ''}${p && p.state === 'add-pending' ? ' <span class="pill added">New · awaiting approval</span>' : ''}`;
+  const pill = (s, p) => `<span class="pill ${s}">${STATUS[s]}</span>${p && p.term && s !== 'remove' ? ` <span class="pill term" title="${esc(p.term.reason)}">Recommended for termination</span>` : ''}${s !== 'confirmed' && s !== 'removed' ? earlier(p) : ''}${p && p.state === 'add-pending' ? ' <span class="pill added">New · awaiting approval</span>' : ''}`;
   function bar(c) {
     const t = c.active || 1, w = n => (n / t * 100).toFixed(1) + '%';
     return `<div class="bar"><i class="c" style="width:${w(c.confirmed)}"></i><i class="r" style="width:${w(c.ready)}"></i><i class="m" style="width:${w(c.missing)}"></i><i class="p" style="width:${w(c.problem)}"></i></div>`;
@@ -248,7 +248,7 @@
       const tip = f.map(x => `${S.LABEL[x]} was: ${S.show(x, o[x]) || '(blank)'}`).join('\n') + (e ? `\nChanged by ${e.by} on ${e.on}` : '');
       return `<td class="${cls}${f.length ? ' chg' : ''}"${f.length ? ` title="${esc(tip)}"` : ''}${st ? ` style="${st}"` : ''}>${inner}</td>`;
     };
-    return `<tr data-id="${id}" class="${gone ? 'gone' : ''}">
+    return `<tr data-id="${id}" class="${gone ? 'gone' : p.term ? 'term' : ''}">
       ${td(['name'], `<button class="nm linkish" data-act="open" data-id="${id}">${esc(p.name)}</button>${pill(s, p)}`)}${acts}
       ${bs ? '' : td(['mode', 'agency'], `${p.mode ? esc(p.mode) : fill('mode')}${p.agency ? `<div class="sub">${esc(p.agency)}</div>` : ''}`)}${td(['date'], date, 'num')}${td(['district'], p.district ? esc(p.district) : fill('district'))}
       ${td(['range', 'beat'], `${p.range ? esc(p.range) : fill('range')}<div class="sub">${esc(p.beat)}</div>`)}
@@ -469,6 +469,8 @@
         ${p && p.flag ? `<div class="banner bad"><b>Problem:</b> ${esc(p.flag)}<div class="row"><button class="btn sm" data-act="flag-keep">They are different people</button><button class="btn sm danger" data-act="flag-dup">This one is the duplicate — remove</button></div></div>` : ''}
         ${p && p.state === 'remove-pending' ? `<div class="banner warn"><b>Marked as not working:</b> ${esc(p.removal.reason)}${p.removal.remark ? ' — ' + esc(p.removal.remark) : ''}. Waiting for admin approval.
           ${certified ? '' : '<div class="row"><button class="btn sm" data-act="undo-remove">Undo — still working</button></div>'}</div>` : ''}
+        ${p && p.term && p.state === 'active' ? `<div class="banner term"><b>Recommended for termination:</b> ${esc(p.term.reason)} <span class="faint">· ${esc(p.term.by)}, ${esc(p.term.on)}</span>
+          <div class="muted">Stays in the list and is still verified.</div>${lock ? '' : '<div class="row"><button class="btn sm" data-act="term-undo">Withdraw the recommendation</button></div>'}</div>` : ''}
         ${p && p.state === 'add-pending' ? '<div class="banner info">Added by the division. The admin approves new people before they count.</div>' : ''}
         ${certified ? '<div class="banner good">This list is certified. Details are locked.</div>' : ''}
         <div class="banner warn" id="drMiss" ${m.length && !lock ? '' : 'hidden'}>Still to fill: ${m.map(f => S.LABEL[f]).join(', ')}.</div>
@@ -572,10 +574,16 @@
       <div class="acts"><button class="btn primary" data-act="mclose">OK</button></div>`);
   }
   function notWorking() {
-    openModal(`<h2>Mark as not working</h2><p class="muted">${esc(dr.draft.name)} will be taken off the list once the admin approves.</p>
-      <div class="field"><label>Reason <span class="req">*</span></label><select id="nwReason"><option value="">— Choose —</option>${S.REASONS.map(r => `<option>${r}</option>`).join('')}</select></div>
-      <div class="field"><label>Remark</label><input type="text" id="nwRemark" placeholder="e.g. left in June 2026"></div>
+    const p = S.find(dr.id), canRec = p && p.state === 'active' && !p.term;
+    openModal(`<h2>Mark as not working</h2><p class="muted">${esc(dr.draft.name)} will be taken off the list once the admin approves.${canRec ? ' <b>Recommended for termination</b> keeps the person in the list, marked red.' : ''}</p>
+      <div class="field"><label>Reason <span class="req">*</span></label><select id="nwReason"><option value="">— Choose —</option>
+        <optgroup label="Taken off the list (admin approves)">${S.REASONS.map(r => `<option>${r}</option>`).join('')}</optgroup>
+        ${canRec ? `<optgroup label="Stays in the list"><option>${S.RECOMMEND}</option></optgroup>` : ''}</select></div>
+      <div class="field"><label>Remark <span class="req" id="nwReq" hidden>*</span></label><input type="text" id="nwRemark" placeholder="e.g. left in June 2026"></div>
       <div class="acts"><button class="btn" data-act="mclose">Cancel</button><button class="btn danger" data-act="nw-ok">Mark as not working</button></div>`);
+    const sel = $('#nwReason'), btn = $('[data-act=nw-ok]');
+    sel.onchange = () => { const rec = sel.value === S.RECOMMEND; $('#nwReq').hidden = !rec; btn.textContent = rec ? 'Recommend for termination' : 'Mark as not working';
+      $('#nwRemark').placeholder = rec ? 'Reason, e.g. not fit for work as per the DFO' : 'e.g. left in June 2026'; };
   }
   function certifyModal() {
     const c = S.counts(S.people(ui.div, ui.cadre));
@@ -794,7 +802,11 @@
       case 'save-confirm': saveDrawer(true); break;
       case 'unconfirm': S.unconfirm(dr.id); toast('Verification removed'); render(); openPerson(dr.id, dr.list); break;
       case 'not-working': notWorking(); break;
-      case 'nw-ok': { const r = $('#nwReason').value; if (!r) { toast('Choose a reason'); break; } S.update(dr.id, changes()); S.markNotWorking(dr.id, r, $('#nwRemark').value.trim()); closeModal(); toast('Sent to the admin for approval'); render(); openPerson(dr.id, dr.list); break; }
+      case 'term-undo': S.recommend(dr.id, ''); toast('Recommendation withdrawn'); render(); openPerson(dr.id, dr.list); break;
+      case 'nw-ok': { const r = $('#nwReason').value; if (!r) { toast('Choose a reason'); break; }
+        if (r === S.RECOMMEND) { const why = $('#nwRemark').value.trim(); if (why.length < 5) { toast('Write the reason, e.g. not fit for work as per the DFO'); break; }
+          S.update(dr.id, changes()); S.recommend(dr.id, why); closeModal(); toast('Marked as recommended for termination'); render(); openPerson(dr.id, dr.list); break; }
+        S.update(dr.id, changes()); S.markNotWorking(dr.id, r, $('#nwRemark').value.trim()); closeModal(); toast('Sent to the admin for approval'); render(); openPerson(dr.id, dr.list); break; }
       case 'undo-remove': S.undoRemoval(dr.id); render(); openPerson(dr.id, dr.list); break;
       case 'flag-keep': S.resolveFlag(dr.id, false); toast('Marked as different people'); render(); openPerson(dr.id, dr.list); break;
       case 'flag-dup': S.resolveFlag(dr.id, true); toast('Sent to the admin for removal'); render(); openPerson(dr.id, dr.list); break;

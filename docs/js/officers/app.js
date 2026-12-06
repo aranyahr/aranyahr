@@ -35,6 +35,10 @@
   const CADRE_WB = { FR: 'WB Forest Ranger cadre', DFR: 'WB Deputy Ranger / Forester cadre', FG: 'WB Forest Guard / HFG cadre' };
   const removalPending = o => (o.pending || []).some(p => p.field === 'Verification' && p.value === FL.REMOVED);
   const outOfCadre = FL.outOfCadre;
+  // "Removed from … : Transferred to X" in the Remarks (or the remarks sent for approval)
+  const transferredTo = o => { const p = (o.pending || []).filter(x => x.field === 'Remarks').slice(-1)[0], r = String((p ? p.value : o.data.Remarks) || '');
+    const m = r.match(/Transferred to ([^|]*?)(?: w\.e\.f\.| \(UPMC2|\.|$)/g); const t = m ? m[m.length - 1].replace(/^Transferred to /, '').replace(/( w\.e\.f\.| \(UPMC2|\.)$/, '').trim() : '';
+    return t && t !== 'a division not known' ? 'To ' + t + ' · the division there can bring the officer in' : 'Division not known'; };
   const removedReason = o => { const p = (o.pending || []).filter(x => x.field === SVC_F).slice(-1)[0];
     return String((p ? p.value : o.data[SVC_F]) || '').replace(/\s*\(.*\)$/, '') || 'Other reason'; };
 
@@ -320,7 +324,7 @@
     const n = { verified: 0, partial: 0, pending: 0, unverified: 0 }; list.forEach(o => n[o.status]++);
     const cadres = ['FR', 'DFR', 'FG'].filter(c => here.some(o => o.cadre === c));
     app.innerHTML = `<div class="crumbs"><a href="#/circles">All circles</a><span class="sep">/</span><a href="#/c/${encodeURIComponent(D.circle)}">${esc(D.circle)}</a><span class="sep">/</span><span>${esc(D.division)}</span></div>
-      <div class="head"><div><h1 class="page-title">${esc(D.division)}</h1><p class="page-sub">${esc(D.circle)} circle · ${list.length} officers${removed.length ? ` · <span class="rm-count">${removed.length} removed from cadre</span>` : ''}. Open each card, check the details and verify.</p></div>
+      <div class="head"><div><h1 class="page-title">${esc(D.division)}</h1><p class="page-sub">${esc(D.circle)} circle · ${list.length} officers${list.some(o => FL.away(o.data)) ? ` · ${list.filter(o => FL.away(o.data)).length} on leave / training` : ''}${removed.length ? ` · <span class="rm-count">${removed.length} removed from cadre</span>` : ''}. Open each card, check the details and verify.</p></div>
         <span class="sp"></span><button class="btn soft" id="allPdf" ${list.length ? '' : 'disabled'} title="Officers removed from the cadre are left out">${icon.down} Download all PDFs</button></div>
       ${window.HR_API.rangeBar('off', D.division)}
       <div class="progress"><div><div class="big">${n.verified} of ${list.length}</div><div class="faint">fully verified${n.partial ? ` · ${n.partial} posting only` : ''}</div></div>
@@ -369,9 +373,11 @@
         <div><div class="nm">${esc(FL.cleanName(d.Name))}${tickOf(o)}</div><div class="id">HRMS ${esc(o.id)}</div></div></div>
       <div class="meta"><span class="tag">${esc(d.Designation || o.cadre)}</span> ${esc(rng + beat) || '<span class="faint">Range not recorded</span>'}</div>
       ${o.incoming ? `<div class="faint">From ${esc(o.from || '')}</div>` : ''}
-      <div class="foot">${sv.kind !== 'working' ? `<span class="pill svc-${sv.kind}">${esc(sv.short)}</span>` : ''}${o.incoming ? '<span class="pill pending">Transfer in · awaiting approval</span>' : o.isNew ? '<span class="pill pending">New · awaiting approval</span>' : `<span class="pill ${o.status}">${STATUS_TXT[o.status]}</span>${earlierPill(o)}${attn ? '<span class="pill attn">Needs attention</span>' : ''}`}</div>
+      <div class="foot">${sv.kind === 'away' ? awayPill(d) : sv.kind !== 'working' ? `<span class="pill svc-${sv.kind}">${esc(sv.short)}</span>` : ''}${o.incoming ? '<span class="pill pending">Transfer in · awaiting approval</span>' : o.isNew ? '<span class="pill pending">New · awaiting approval</span>' : `<span class="pill ${o.status}">${STATUS_TXT[o.status]}</span>${earlierPill(o)}${attn ? '<span class="pill attn">Needs attention</span>' : ''}`}</div>
     </div>`;
   }
+  const awayPill = d => { const a = FL.away(d);
+    return `<span class="pill svc-away${a.late ? ' late' : ''}" title="${a.late ? esc('Expected back ' + a.late + ' days ago') : ''}">${esc(a.v)}${a.till ? ' till ' + esc(a.till) : ''}${a.late ? ' · overdue' : ''}</span>`; };
   function removedCard(o, i) {
     const d = o.data, k = esc(o.cadre + '|' + o.id), pend = o.status !== 'removed';
     return `<div class="ocard removed" role="button" tabindex="0" data-k="${k}" style="animation-delay:${Math.min(i, 24) * 25}ms" aria-label="Open ${esc(FL.cleanName(d.Name))} (removed from cadre)">
@@ -379,6 +385,7 @@
       <div class="top"><div class="initials ${o.cadre}">${esc(FL.initials(d.Name))}</div>
         <div><div class="nm">${esc(FL.cleanName(d.Name))}</div><div class="id">HRMS ${esc(o.id)}</div></div></div>
       <div class="meta"><span class="tag">${esc(d.Designation || o.cadre)}</span> ${esc(CADRE_WB[o.cadre])}</div>
+      ${removedReason(o) === 'Transferred' ? `<div class="faint">${esc(transferredTo(o))}</div>` : ''}
       <div class="foot"><span class="pill svc-gone">${esc(removedReason(o))}</span>${pend ? '<span class="pill pending">Awaiting approval</span>' : ''}</div>
     </div>`;
   }
@@ -390,17 +397,27 @@
     const vis = visible();
     const canAdd = S.filter === 'all' && !S.q.trim();          // add cards show on the unfiltered view
     let i = 0;
+    const isAway = o => !o.incoming && !o.isNew && !!FL.away(o.data);
     const html = ['FR', 'DFR', 'FG'].map(c => {
-      const g = vis.filter(o => o.cadre === c), show = canAdd && !viewOnly() && (S.cadre === 'all' || S.cadre === c);
+      const g = vis.filter(o => o.cadre === c && !isAway(o)), show = canAdd && !viewOnly() && (S.cadre === 'all' || S.cadre === c);
       if (!g.length && !show) return '';
       const gone = g.filter(o => FL.service(o.data).kind === 'gone').length;
       return `<div class="group-h"><h3>${CADRE_TXT[c]}</h3><span>${g.length}</span>${gone ? `<small class="gone-n">incl. ${gone} not serving</small>` : ''}</div><div class="cards">${g.map(o => card(o, i++)).join('')}${show ? addCard(c) : ''}</div>`;
     }).join('');
-    const rv = visibleRemoved();
-    const rhtml = rv.length ? `<section class="removed-sec"><div class="group-h rm-h"><h3>Removed from the WB cadre</h3><span>${rv.length}</span></div>
-      <p class="rm-note">Promoted, retired, deceased or otherwise no longer in the WB FR / DFR / FG cadre. Not counted in the progress above, and no details need to be filled.</p>
+    // on leave or training: still counted and verified, shown together (UPMC2, 06-12-2026)
+    const av = vis.filter(isAway);
+    const ahtml = av.length ? `<section class="away-sec"><div class="group-h"><h3>Not working at present</h3><span>${av.length}</span><small class="gone-n">on leave or training · still counted and verified</small></div>
+      <div class="cards">${av.map(o => card(o, i++)).join('')}</div></section>` : '';
+    // removed from the cadre, with a filter by reason
+    const rvAll = visibleRemoved(), why = o => removedReason(o), whys = [...new Set(rvAll.map(why))];
+    if (S.rmWhy && !whys.includes(S.rmWhy)) S.rmWhy = '';
+    const rv = S.rmWhy ? rvAll.filter(o => why(o) === S.rmWhy) : rvAll;
+    const rhtml = rvAll.length ? `<section class="removed-sec"><div class="group-h rm-h"><h3>Removed from cadre</h3><span>${rvAll.length}</span></div>
+      <p class="rm-note">Not working in the division any more: promoted, retired, transferred, suspended… Not counted in the progress above, and no details need to be filled.</p>
+      ${whys.length > 1 ? `<div class="chips rm-why">${['', ...whys].map(w => `<button class="chip rm-chip${(S.rmWhy || '') === w ? ' on' : ''}" data-w="${esc(w)}">${w ? esc(w) : 'All'}<span class="n">${w ? rvAll.filter(o => why(o) === w).length : rvAll.length}</span></button>`).join('')}</div>` : ''}
       <div class="cards">${rv.map(o => card(o, i++)).join('')}</div></section>` : '';
-    $('#groups').innerHTML = (html + rhtml) || `<div class="empty-state"><b>No officers here.</b>Try another filter.</div>`;
+    $('#groups').innerHTML = (html + ahtml + rhtml) || `<div class="empty-state"><b>No officers here.</b>Try another filter.</div>`;
+    app.querySelectorAll('.rm-why .chip').forEach(b => b.onclick = () => { S.rmWhy = b.dataset.w; drawCards(); });
     app.querySelectorAll('.addcard').forEach(b => b.onclick = () => openFinder(b.dataset.add));
     app.querySelectorAll('.ocard:not(.addcard)').forEach(b => {
       b.onclick = e => { if (!e.target.closest('.dl')) openProfile(b.dataset.k); };
@@ -563,13 +580,14 @@
         res.innerHTML = !r.results.length ? `<div class="empty-state small"><b>No ${one} matches “${esc(q)}”.</b>Try the HRMS ID or another spelling. If the officer is really not listed, add them as a new officer.</div>`
           : r.results.map((x, i) => {
             const here = x.circle === S.div.circle && x.division === S.div.division;
+            const rel = x.released ? `<span class="pill svc-gone">Removed from cadre${x.reason ? ' · ' + esc(String(x.reason).replace(/\s*\(.*\)$/, '')) : ''}</span>` : '';
             const act = here ? '<span class="pill verified">Already in this division</span>'
               : x.pendingTransfer ? '<span class="pill pending">Transfer already requested</span>'
               : x.isNew ? '<span class="pill pending">New · awaiting approval</span>'
               : `<button class="btn sm primary" data-i="${i}">Bring to ${esc(S.div.division)}</button>`;
             return `<div class="fitem"><div class="initials ${x.cadre}">${esc(FL.initials(x.name))}</div>
               <div class="fi"><b>${esc(FL.cleanName(x.name))}</b><span class="faint">${esc(x.designation || x.cadre)} · HRMS ${esc(x.id)}</span>
-              <span>Now in <b>${esc(x.division)}</b>, ${esc(x.circle)}${x.range ? ' · ' + esc(x.range) : ''}</span></div>${act}</div>`;
+              <span>${x.released ? 'Was in' : 'Now in'} <b>${esc(x.division)}</b>, ${esc(x.circle)}${x.range ? ' · ' + esc(x.range) : ''}</span>${rel}</div>${act}</div>`;
           }).join('') + (r.more ? `<p class="faint">${r.more} more match. Type more of the name to narrow down.</p>` : '');
         res.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { dlg.close(); setTimeout(() => openTransfer(r.results[+b.dataset.i]), 260); });
       } catch (err) { res.innerHTML = `<p class="faint">${esc(err.message)}</p>`; }
@@ -607,7 +625,8 @@
       dlg.el.querySelectorAll('[data-t]').forEach(el => { const f = el.dataset.t, v = el.type === 'date' ? fromISO(el.value) : el.value.trim(); if (v) vals[f] = v; else if (el.dataset.req) miss.push(el.closest('.row').querySelector('.k').textContent.replace('*', '').trim()); });
       if (miss.length) { toast('Please fill: ' + miss.join(', '), true); return; }
       const changes = [{ field: 'Division', value: S.div.division }].concat(crossCircle ? [{ field: 'Circle', value: S.div.circle }] : [])
-        .concat(Object.entries(vals).map(([field, value]) => ({ field, value }))).concat([{ field: 'Verification', value: 'Corrected' }]);
+        .concat(Object.entries(vals).map(([field, value]) => ({ field, value }))).concat([{ field: 'Verification', value: 'Corrected' }])
+        .concat(x.released && x.reason && (S.div.schema[x.cadre] || []).some(f => f.name === SVC_F) ? [{ field: SVC_F, value: '' }] : []);
       const b = busy('Sending the transfer for approval…', false, 'save');
       try {
         await guard(() => API.call('submit', { cadre: x.cadre, id: x.id, circle: x.circle, division: x.division, changes, operator: op() }));
@@ -722,6 +741,7 @@
         ${o.incoming ? `<div class="notice pend">Transfer from ${esc(o.from || 'another division')} has been requested and is waiting for the administrator’s approval. The details below are the proposed ones.</div>`
           : o.isNew ? '<div class="notice pend">This officer was added by a division and is waiting for the administrator’s approval. It can be verified or edited after approval.</div>'
           : gone ? removedBanner(o)
+          : FL.away(d) && !editing() ? awayBanner(d)
           : (!editing() && (o.pending || []).length ? `<div class="notice pend">${o.pending.length} change(s) sent earlier are waiting for approval.</div>` : '')}
         ${S.track && (histOf(o) || {}).loading ? snailLoader() : ''}
         ${S.track && (histOf(o) || {}).events ? '<div class="tc-legend"><del>old</del><ins>new</ins><span>Click a changed value to see who changed it and when. Rejected changes are in the History at the end.</span></div>' : ''}
@@ -735,7 +755,8 @@
         : (o.isNew || o.incoming) ? `<span class="ask">Awaiting approval</span><span class="sp"></span><button class="btn" id="okClose">Close</button>`
         : gone ? `<span class="ask rm-ask">${o.status === 'removed' ? 'Removed from the cadre' : 'Removal awaiting approval'}</span><span class="sp"></span>
            ${o.status === 'removed' && !(o.pending || []).length ? '<button class="btn" id="restoreBtn">↺ Restore to cadre</button>' : ''}<button class="btn" id="okClose">Close</button>`
-        : `<button class="btn rm-btn" id="rmBtn" title="Promoted, retired, deceased or otherwise no longer in this cadre">${icon.remove} Remove from cadre</button>
+        : `<button class="btn rm-btn" id="rmBtn" title="On leave or training, or promoted, retired, transferred…">${icon.remove} Not working in the division</button>
+           ${FL.away(d) ? '<button class="btn" id="backBtn">↺ Back at work</button>' : ''}
            <span class="ask">Is everything correct?</span><span class="sp"></span>
            <div class="vmenu-wrap">
              <div class="vmenu" id="vmenu" role="menu" hidden>
@@ -772,6 +793,7 @@
       const rb = $('#restoreBtn'); if (rb) rb.onclick = () => restoreOfficer(o);
     } else {
       $('#rmBtn').onclick = () => openRemove(o);
+      const bb = $('#backBtn'); if (bb) bb.onclick = () => backAtWork(o);
       const menu = $('#vmenu'), vb = $('#verBtn');
       const shut = () => { menu.hidden = true; vb.setAttribute('aria-expanded', 'false'); };
       vb.onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; vb.setAttribute('aria-expanded', String(!menu.hidden)); };
@@ -782,6 +804,11 @@
   }
 
   /* ----- remove from the WB FR / DFR / FG cadre: a red confirmation, then sent for approval ----- */
+  function awayBanner(d) {
+    const a = FL.away(d);
+    return `<div class="notice away"><b>On ${esc(a.v.toLowerCase())}${a.till ? ' till ' + esc(a.till) : ''}</b>
+      <span>${a.late ? `<b class="late">Expected back ${a.late} day${a.late > 1 ? 's' : ''} ago.</b> If the officer has rejoined, press <b>Back at work</b>. ` : ''}Still in this division: check the details and verify as usual.</span></div>`;
+  }
   function removedBanner(o) {
     const pend = o.status !== 'removed', why = removedReason(o), back = !pend && (o.pending || []).some(p => p.field === 'Verification' && p.value === '');
     return `<div class="notice removed"><b>${icon.remove} ${pend ? 'Removal from the ' + esc(CADRE_WB[o.cadre]) + ' sent for approval' : 'Removed from the ' + esc(CADRE_WB[o.cadre])}</b>
@@ -791,45 +818,68 @@
     if (viewOnly()) return;
     const d = o.data, nm = FL.cleanName(d.Name), first = nm.split(' ')[0];
     const names = S.div.schema[o.cadre].map(f => f.name), hasSvc = names.includes(SVC_F), hasRem = names.includes('Remarks');
-    const allowed = (S.meta && S.meta.status) || FL.REMOVE_REASONS, reasons = FL.REMOVE_REASONS.filter(r => allowed.includes(r));
     const UP = { FG: 'Deputy Ranger / Forester (DR/Fr)', DFR: 'Forest Ranger (FR)', FR: 'ACF / WBFS' }[o.cadre];
-    const HINT = { Promoted: 'e.g. promoted to ' + UP, Retired: 'Superannuation or voluntary retirement', Deceased: 'Died in service', 'Others (write in Remarks)': 'Resigned, dismissed, left the department… write the details below' };
+    const HINT = { Leave: 'Long leave, medical, child care…', Training: 'Induction, refresher or other course',
+      Promoted: 'e.g. promoted to ' + UP, Retired: 'Superannuation or voluntary retirement', Deceased: 'Died in service', Resigned: 'Left the service',
+      Transferred: 'Now posted in another division', Suspended: 'Under suspension', Absconding: 'Unauthorised absence',
+      'Others (write in Remarks)': 'Dismissed, duplicate entry, not known… write the details below' };
+    const away = FL.away(d), awayNow = away ? away.v : '';
+    const radio = r => `<label class="rm-r"><input type="radio" name="rmWhy" value="${esc(r)}" ${r === awayNow ? 'disabled' : ''}><span><b>${esc(r.replace(/\s*\(.*\)$/, ''))}</b><small>${esc(r === awayNow ? 'Already marked' : HINT[r] || '')}</small></span></label>`;
+    // divisions to choose for "Transferred to", by circle
+    const divOpts = ((S.meta && S.meta.circles) || []).map(c => `<optgroup label="${esc(c.circle)}">${c.divisions.filter(x => x !== d.Division).map(x => `<option>${esc(x)}</option>`).join('')}</optgroup>`).join('');
     const dlg = smallDialog('rmDlg', `
-      <div class="rm-top">${icon.remove}<span>Remove from cadre</span></div>
+      <div class="rm-top">${icon.remove}<span>Not working in the division</span></div>
       <div class="dhead"><div class="initials ${o.cadre}">${esc(FL.initials(d.Name))}</div>
-        <div><h2>Remove ${esc(nm)} from the ${esc(CADRE_WB[o.cadre])}?</h2>
+        <div><h2>${esc(nm)} is not working in ${esc(d.Division)}?</h2>
           <div class="sub"><b>${esc(d.Designation || o.cadre)}</b> · HRMS ID <b class="num">${esc(o.id)}</b> · ${esc(d.Division)}, ${esc(d.Circle)}</div></div>
         <button class="x" data-close aria-label="Close">×</button></div>
       <div class="dbody">
-        <div class="notice removed" style="margin-top:18px"><b>Use this only if this person is no longer a ${esc(CADRE_ONE[o.cadre])} in West Bengal.</b>
-          <span>The officer moves to <b>Removed from the WB cadre</b> at the end of the list, is no longer counted in the division’s progress, and the required fields do not need to be filled. The administrator approves the removal.</span></div>
-        <fieldset class="rm-reasons"><legend>Why is the officer leaving the cadre? <span class="req">*</span></legend>
-          ${reasons.map(r => `<label class="rm-r"><input type="radio" name="rmWhy" value="${esc(r)}"><span><b>${esc(r.replace(/\s*\(.*\)$/, ''))}</b><small>${esc(HINT[r] || '')}</small></span></label>`).join('')}</fieldset>
+        ${hasSvc ? `<fieldset class="rm-reasons away"><legend>Away for now <small>stays in the division, still counted and verified · no approval needed</small></legend>
+          ${FL.AWAY_REASONS.map(radio).join('')}</fieldset>` : ''}
+        <fieldset class="rm-reasons"><legend>Gone <small>moves to “Removed from cadre”, not counted · the administrator approves</small></legend>
+          ${FL.REMOVE_REASONS.map(radio).join('')}</fieldset>
         <div class="bio">
-          <div class="row" id="rmToRow" hidden><div class="k">Promoted to</div><input id="rmTo" placeholder="e.g. ${esc(UP)}"></div>
+          <div class="row" id="rmToRow" hidden><div class="k">Promoted to</div><input id="rmTo" placeholder="${esc(UP)}"></div>
+          <div class="row" id="rmDivRow" hidden><div class="k">Transferred to <span class="req">*</span></div><select id="rmDiv"><option value="">Choose…</option><option>Not known</option>${divOpts}</select></div>
+          <div class="row" id="rmTillRow" hidden><div class="k">Expected back by</div><input type="date" id="rmTill"></div>
           <div class="row"><div class="k">With effect from</div><input type="date" id="rmDate"></div>
           <div class="row full"><div class="k">Order no., date and remarks <span class="req" id="rmNoteReq" hidden>*</span></div><textarea id="rmNote" placeholder="e.g. Memo no. 1234/FE dated 01-07-2026"></textarea></div>
         </div>
-        <label class="rm-ok"><input type="checkbox" id="rmOk"><span>I have checked. <b>${esc(nm)}</b> is no longer in the ${esc(CADRE_WB[o.cadre])}.</span></label>
+        <label class="rm-ok" id="rmOkRow" hidden><input type="checkbox" id="rmOk"><span>I have checked. <b>${esc(nm)}</b> is no longer working in ${esc(d.Division)}.</span></label>
       </div>
-      <div class="dfoot"><span class="ask" id="rmAsk">Choose a reason and tick the box</span><span class="sp"></span>
-        <button class="btn" data-close>Cancel, keep in cadre</button>
-        <button class="btn rm-go" id="rmGo" disabled>${icon.remove} Yes, remove ${esc(first)}</button></div>`);
+      <div class="dfoot"><span class="ask" id="rmAsk">Choose a reason</span><span class="sp"></span>
+        <button class="btn" data-close>Cancel</button>
+        <button class="btn rm-go" id="rmGo" disabled>${icon.remove} <span id="rmGoTxt">Send for approval</span></button></div>`);
     const q = s => dlg.el.querySelector(s);
     dlg.el.querySelector('.dialog').classList.add('rm-dialog');
     const why = () => (q('input[name="rmWhy"]:checked') || {}).value || '';
+    const isAway = w => FL.AWAY_REASONS.includes(w);
     const check = () => {
-      const w = why(), other = /^Others/.test(w), note = q('#rmNote').value.trim();
-      q('#rmToRow').hidden = w !== 'Promoted'; q('#rmNoteReq').hidden = !other;
-      const ok = w && q('#rmOk').checked && (!other || note);
+      const w = why(), other = /^Others/.test(w), note = q('#rmNote').value.trim(), aw = isAway(w), tr = w === 'Transferred';
+      q('#rmToRow').hidden = w !== 'Promoted'; q('#rmDivRow').hidden = !tr; q('#rmTillRow').hidden = !aw;
+      q('#rmNoteReq').hidden = !other; q('#rmOkRow').hidden = !w || aw;
+      q('#rmGoTxt').textContent = aw ? 'Mark as on ' + w.toLowerCase() : `Remove ${first}, send for approval`;
+      const ok = w && (aw || q('#rmOk').checked) && (!other || note) && (!tr || q('#rmDiv').value);
       q('#rmGo').disabled = !ok;
-      q('#rmAsk').textContent = ok ? 'Ready to send for approval' : !w ? 'Choose a reason' : other && !note ? 'Write the details in remarks' : 'Tick the box to confirm';
+      q('#rmAsk').textContent = ok ? (aw ? 'Saved straight away, no approval needed' : 'Ready to send for approval') : !w ? 'Choose a reason'
+        : other && !note ? 'Write the details in remarks' : tr && !q('#rmDiv').value ? 'Choose the division (or Not known)' : 'Tick the box to confirm';
     };
-    dlg.el.querySelectorAll('input, textarea').forEach(el => { el.addEventListener('change', check); el.addEventListener('input', check); });
+    dlg.el.querySelectorAll('input, textarea, select').forEach(el => { el.addEventListener('change', check); el.addEventListener('input', check); });
     q('#rmGo').onclick = async () => {
-      const w = why(), to = q('#rmTo').value.trim(), wef = fromISO(q('#rmDate').value), note = q('#rmNote').value.trim();
+      const w = why(), to = q('#rmTo').value.trim(), wef = fromISO(q('#rmDate').value), note = q('#rmNote').value.trim(), dv = q('#rmDiv').value;
+      if (isAway(w)) {
+        const b = busy('Saving…', false, 'save');
+        try {
+          const r = await guard(() => API.call('away', { cadre: o.cadre, id: o.id, circle: d.Circle, division: d.Division, status: w, till: fromISO(q('#rmTill').value), wef, note, operator: op() }));
+          Object.assign(o.data, r.data); delete S.hist[o.cadre + '|' + o.id];
+          try { sessionStorage.removeItem('upmc_div_' + d.Circle + '|' + d.Division); } catch (e) {}
+          b.done(); dlg.close(); toast(`${nm} marked as on ${w.toLowerCase()}. Still in the division; verify as usual.`);
+          drawProfile(); (S.div.after || drawDivision)(o.cadre + '|' + o.id);
+        } catch (e) { b.done(); }
+        return;
+      }
       const today = new Date(), dd = `${String(today.getDate()).padStart(2, '0')}-${String(today.getMonth() + 1).padStart(2, '0')}-${today.getFullYear()}`;
-      const line = `Removed from ${CADRE_WB[o.cadre]}: ${w.replace(/\s*\(.*\)$/, '')}${w === 'Promoted' && to ? ' to ' + to : ''}${wef ? ' w.e.f. ' + wef : ''}${note ? '. ' + note : ''} (UPMC2, ${dd})`;
+      const line = `Removed from ${CADRE_WB[o.cadre]}: ${w.replace(/\s*\(.*\)$/, '')}${w === 'Promoted' && to ? ' to ' + to : ''}${w === 'Transferred' ? ' to ' + (dv === 'Not known' ? 'a division not known' : dv) : ''}${wef ? ' w.e.f. ' + wef : ''}${note ? '. ' + note : ''} (UPMC2, ${dd})`;
       const changes = [];
       if (hasSvc) changes.push({ field: SVC_F, value: w });
       if (hasRem) changes.push({ field: 'Remarks', value: [String(d.Remarks || '').trim(), line].filter(Boolean).join(' | ') });
@@ -841,10 +891,23 @@
         o.status = 'pending'; bumpCounts(o); delete S.hist[o.cadre + '|' + o.id];
         try { sessionStorage.removeItem('upmc_div_' + d.Circle + '|' + d.Division); } catch (e) {}
         b.done(); dlg.close(); closeProfile(true);
-        toast(`Removal of ${nm} from the ${CADRE_WB[o.cadre]} sent for approval.`);
+        toast(`Removal of ${nm} sent for approval.`);
         (S.div.after || drawDivision)(o.cadre + '|' + o.id);
       } catch (e) { b.done(); }
     };
+  }
+  /** Back at work after leave or training: straight away, no approval. */
+  async function backAtWork(o) {
+    if (viewOnly()) return;
+    const d = o.data, nm = FL.cleanName(d.Name), a = FL.away(d); if (!a) return;
+    if (!confirm(`${nm} is back at work after ${a.v.toLowerCase()}?`)) return;
+    const b = busy('Saving…', false, 'save');
+    try {
+      const r = await guard(() => API.call('away', { cadre: o.cadre, id: o.id, circle: d.Circle, division: d.Division, status: '', operator: op() }));
+      Object.assign(o.data, r.data); delete S.hist[o.cadre + '|' + o.id];
+      try { sessionStorage.removeItem('upmc_div_' + d.Circle + '|' + d.Division); } catch (e) {}
+      b.done(); toast(`${nm} is back at work.`); drawProfile(); (S.div.after || drawDivision)(o.cadre + '|' + o.id);
+    } catch (e) { b.done(); }
   }
   async function restoreOfficer(o) {
     if (viewOnly()) return;

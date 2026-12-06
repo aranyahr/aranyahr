@@ -95,16 +95,27 @@
   const isRemoved = d => !!d && d.Verification === REMOVED;
   // removed, or removal sent for approval: not counted in any total
   const outOfCadre = o => !!o && (o.status === 'removed' || (o.pending || []).some(p => p.field === 'Verification' && p.value === REMOVED));
-  const REMOVE_REASONS = ['Promoted', 'Retired', 'Deceased', 'Others (write in Remarks)'];
+  // "Not working in the division" (06-12-2026): these send the officer to the released pool (after approval)
+  const REMOVE_REASONS = ['Promoted', 'Retired', 'Deceased', 'Resigned', 'Transferred', 'Suspended', 'Absconding', 'Others (write in Remarks)'];
+  // these keep the officer in the division, in "Not working at present"; set straight away, no approval
+  const AWAY_REASONS = ['Leave', 'Training'];
 
   // Service status (the "Deceased/Retired/Absconding etc" column): gone = no longer in the division (red), flag = still on the rolls (orange)
   const SVC_FIELD = 'Deceased/Retired/Absconding etc';
-  const SVC_GONE = ['Deceased', 'Retired', 'Promoted'], SVC_FLAG = ['Absconding', 'Suspended'];
-  const SVC_ALL = ['Working', 'Deceased', 'Retired', 'Promoted', 'Absconding', 'Suspended', 'Others (write in Remarks)'];
+  const SVC_GONE = ['Deceased', 'Retired', 'Promoted', 'Resigned', 'Transferred'], SVC_FLAG = ['Absconding', 'Suspended'];
+  const SVC_ALL = ['Working', 'Deceased', 'Retired', 'Promoted', 'Resigned', 'Transferred', 'Absconding', 'Suspended', 'Leave', 'Training', 'Others (write in Remarks)'];
   function service(d) {
     const v = String((d && d[SVC_FIELD]) || '').trim() || 'Working';
-    return { v, short: v.replace(/\s*\(.*\)$/, ''), kind: v === 'Working' ? 'working' : SVC_GONE.includes(v) ? 'gone' : SVC_FLAG.includes(v) ? 'flag' : 'other' };
+    return { v, short: v.replace(/\s*\(.*\)$/, ''), kind: v === 'Working' ? 'working' : SVC_GONE.includes(v) ? 'gone' : SVC_FLAG.includes(v) ? 'flag' : AWAY_REASONS.includes(v) ? 'away' : 'other' };
+  }
+  // on leave or training: the reason, the expected date back (from the last "till DD-MM-YYYY" in Remarks) and whether it has passed
+  function away(d) {
+    const v = String((d && d[SVC_FIELD]) || '').trim();
+    if (!AWAY_REASONS.includes(v)) return null;
+    const all = String(d.Remarks || '').match(/till (\d{2}-\d{2}-\d{4})/g), till = all ? all[all.length - 1].slice(5) : '';
+    const t = toDate(till), late = t ? Math.floor((Date.now() - t) / 864e5) : 0;
+    return { v, till, late: late > 0 ? late : 0 };
   }
 
-  window.UPMC_FIELDS = { label, sections, tenure, fmtYears, initials, cleanName, needsAttention, toDate, missing, requiredFields, service, SVC_ALL, SVC_GONE, REMOVED, isRemoved, outOfCadre, REMOVE_REASONS };
+  window.UPMC_FIELDS = { label, sections, tenure, fmtYears, initials, cleanName, needsAttention, toDate, missing, requiredFields, service, SVC_ALL, SVC_GONE, REMOVED, isRemoved, outOfCadre, REMOVE_REASONS, AWAY_REASONS, away };
 })();

@@ -449,3 +449,8 @@ table.plain { width: 100%; border-collapse: collapse; font-size: 14px; }
 
 /* the drawer's "Still to fill" line and date hint hide with [hidden] (updated as fields are filled) */
 .banner[hidden], .faint[hidden] { display: none !important; }
+/* recommended for termination (06-12-2026): stays in the list, marked red */
+.pill.term { background: var(--bad-soft); color: var(--bad-ink); border: 1px solid #f5c2ab; }
+.people tr.term td { background: var(--bad-tint); }
+.people tr.term td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+.banner.term { background: var(--bad-tint); border: 1.5px solid var(--bad); color: var(--bad-ink); }
