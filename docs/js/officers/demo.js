@@ -24,7 +24,7 @@
   const DISTRICTS = ['Alipurduar', 'Bankura', 'Birbhum', 'Cooch Behar', 'Dakshin Dinajpur', 'Darjeeling', 'Hooghly', 'Howrah', 'Jalpaiguri', 'Jhargram',
     'Kalimpong', 'Kolkata', 'Malda', 'Murshidabad', 'Nadia', 'North 24 Parganas', 'Paschim Bardhaman', 'Paschim Medinipur', 'Purba Bardhaman',
     'Purba Medinipur', 'Purulia', 'South 24 Parganas', 'Uttar Dinajpur', 'Outside West Bengal'];
-  const STATUS = ['Deceased', 'Retired', 'Promoted', 'Absconding', 'Suspended', 'Leave', 'Training', 'Others (write in Remarks)'];
+  const STATUS = ['Deceased', 'Retired', 'Promoted', 'Absconding', 'Suspended', 'Leave', 'Training', 'Detailment', 'Others (write in Remarks)'];
   const vlog = [];   // demo verifications, for the history view
   const stOf = d => d.Verification === 'Removed from cadre' ? 'removed' : d.Verification === 'Verified - All correct' || d.Verification === 'Corrected' ? 'verified' : d.Verification === 'Verified - Posting and home district' ? 'partial' : 'unverified';
   const HEAD = {
@@ -171,6 +171,12 @@
       const upd = { [F]: v, Remarks: [String(o.data.Remarks || '').trim(), line].filter(Boolean).join(' | ') };
       Object.assign(o.data, upd);
       return { data: upd };
+    }
+    if (action === 'restore') {   // a released officer back in the division, no approval
+      const o = find(body.cadre, body.id), F = 'Deceased/Retired/Absconding etc';
+      if (['Promoted', 'Retired', 'Deceased', 'Resigned'].includes(o.data[F])) throw new Error('Restoring needs the administrator’s approval.');
+      const upd = { Verification: '', [F]: '' }; Object.assign(o.data, upd); o.status = 'unverified';
+      return { data: upd, status: 'unverified' };
     }
     if (action === 'adminSummary') {
       const pend = log.filter(l => l.status === 'Pending');

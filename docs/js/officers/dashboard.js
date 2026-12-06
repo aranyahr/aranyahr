@@ -15,6 +15,8 @@
   const HOME = { yes: 'Yes', no: 'No', unknown: 'Not known' };
   const MATCH = ['Matched', 'Matched (name differs)', 'Posting list shows other division', 'Not present in posting list', 'Not in Gradation List'];
   const EMPTY = { q: '', circle: '', division: '', ver: '', home: '', basis: 'posting', band: '', min: '', match: '', desig: '', retire: '', missing: '', svc: '' };
+  // released / removed from the division (06-12-2026): shown in their own panel, never counted
+  const RR = { open: false, grp: '', why: '', circle: '', division: '', q: '' };
   const D = { excl: true, once: false, cadre: 'FR', data: {}, loading: {}, f: Object.assign({}, EMPTY), limit: 3, sort: { k: 'circle', dir: 1 }, shown: 100, by: 'circle', dsort: 'low' };
 
   /* ---------------- data ---------------- */
@@ -146,7 +148,9 @@
     $('#dbody').innerHTML = `
       <div class="exbar"><button class="tc-switch${D.excl ? ' on' : ''}" id="exSwitch" role="switch" aria-checked="${D.excl}"><span class="knob" aria-hidden="true"></span>Exclude officers no longer in the division</button>
         <span class="faint" id="exNote"></span>
+        <button class="chip rm-chip" id="rrBtn" aria-expanded="${RR.open}"></button>
         ${anyEarly() ? `<div class="seg hd-once" id="onceSeg" title="Officers verified in an earlier round, not yet in this one, show in yellow"><span class="faint">Verified</span><button data-once="" class="${D.once ? '' : 'on'}">This round</button><button data-once="1" class="${D.once ? 'on' : ''}">Now or earlier</button></div>` : ''}</div>
+      <section class="rr-panel" id="rr" hidden></section>
       <section class="kpis dk" id="kpis"></section>
       <section class="charts" id="charts"></section>
       <section class="fbar" id="fbar">
@@ -190,6 +194,7 @@
     $('#fsvcClear').onclick = () => setF({ svc: '' });
     $('#fsvcDone').onclick = shut;
     document.querySelectorAll('#onceSeg [data-once]').forEach(b => b.onclick = () => { D.once = !!b.dataset.once; document.querySelectorAll('#onceSeg [data-once]').forEach(x => x.classList.toggle('on', x === b)); drawTabs(); drawDynamic(); });
+    $('#rrBtn').onclick = () => { RR.open = !RR.open; rrDraw(); };
     $('#exSwitch').onclick = () => { D.excl = !D.excl; const b = $('#exSwitch'); b.classList.toggle('on', D.excl); b.setAttribute('aria-checked', String(D.excl)); saveUrl(); drawTabs(); syncControls(); drawDynamic(); };
     drawDynamic();
   }
@@ -207,12 +212,75 @@
       $('#fsvcMenu').querySelectorAll('input').forEach(i => i.checked = picked.includes(i.value));
     }
     const hidden = everyone().filter(o => !serving(o)).length, en = $('#exNote');
-    const rm = (D.data[D.cadre] || { officers: [] }).officers.filter(FL.outOfCadre).length, rmTxt = rm ? ` · ${n(rm)} removed from the cadre (verified earlier), not counted` : '';
+    const rm = outList().length, rmTxt = rm ? ` · ${n(rm)} released / removed from their division, not counted` : '';
     if (en) en.textContent = (D.excl ? (hidden ? `${n(hidden)} deceased / retired / promoted hidden` : 'No deceased, retired or promoted officers in this cadre') : `Showing everyone, including ${n(everyone().filter(o => o.x.gone).length)} not serving`) + rmTxt;
   }
 
+  /* ---------------- released / removed ---------------- */
+  const outList = () => (D.data[D.cadre] || { officers: [] }).officers.filter(FL.outOfCadre);
+  const lastNote = d => { const p = String(d.Remarks || '').split(' | ').map(x => x.trim()).filter(Boolean); return p.find(x => /^(Released|Removed) from/.test(x)) || p[p.length - 1] || ''; };
+  function rrPass(o, skip) {
+    const d = o.data;
+    if (skip !== 'grp' && RR.grp && FL.outGroup(o) !== RR.grp) return false;
+    if (skip !== 'why' && RR.why && (FL.outReason(o) || 'Not given') !== RR.why) return false;
+    if (RR.circle && d.Circle !== RR.circle) return false;
+    if (RR.division && d.Division !== RR.division) return false;
+    if (RR.q && ![d.Name, o.id, d.Division, d.Remarks].join(' ').toLowerCase().includes(RR.q.toLowerCase())) return false;
+    return true;
+  }
+  function rrDraw() {
+    const b = $('#rrBtn'), el = $('#rr'); if (!b || !el) return;
+    const all = outList(), esc = A().esc;
+    b.innerHTML = `Released / removed <span class="n">${n(all.length)}</span>`; b.classList.toggle('on', RR.open); b.setAttribute('aria-expanded', String(RR.open));
+    b.hidden = !all.length && !RR.open;
+    el.hidden = !RR.open; if (!RR.open) return;
+    const grpOf = o => FL.outGroup(o), why = o => FL.outReason(o) || 'Not given';
+    const opt = (v, l, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`;
+    const circles = [...new Set(all.map(o => o.data.Circle))].sort(), divs = [...new Set(all.filter(o => !RR.circle || o.data.Circle === RR.circle).map(o => o.data.Division))].sort();
+    const g = all.filter(o => rrPass(o, 'grp')), w = all.filter(o => rrPass(o, 'why')), list = all.filter(o => rrPass(o));
+    const cats = [...new Set(w.map(why))].sort((x, y) => (FL.GONE_REASONS.includes(x) - FL.GONE_REASONS.includes(y)) || x.localeCompare(y));
+    // per division: released and removed
+    const per = {}; list.forEach(o => { const k = o.data.Circle + '|' + o.data.Division; (per[k] = per[k] || { c: o.data.Circle, d: o.data.Division, released: 0, removed: 0 })[grpOf(o)]++; });
+    const perRows = Object.values(per).sort((x, y) => (y.released + y.removed) - (x.released + x.removed) || x.d.localeCompare(y.d));
+    list.sort((x, y) => (grpOf(x) === grpOf(y) ? 0 : grpOf(x) === 'released' ? -1 : 1) || why(x).localeCompare(why(y)) || x.data.Division.localeCompare(y.data.Division) || FL.cleanName(x.data.Name).localeCompare(FL.cleanName(y.data.Name)));
+    el.innerHTML = `<div class="rr-head"><h3>Released / removed from the division</h3>
+        <span class="faint">Released: out of the division for now, still in the cadre (another division can bring them in). Removed: out of the cadre for good. Neither is counted in progress.</span>
+        <button class="btn sm" id="rrCsv">${A().icon.down} CSV</button><button class="btn sm ghost" id="rrClose">Close</button></div>
+      <div class="rr-chips">${[['', 'All'], ['released', 'Released'], ['removed', 'Removed']].map(([k, l]) => `<button class="chip${RR.grp === k ? ' on' : ''}" data-grp="${k}">${l}<span class="n">${n(g.filter(o => !k || grpOf(o) === k).length)}</span></button>`).join('')}
+        <span class="rr-sep"></span>${cats.map(c => `<button class="chip sm${RR.why === c ? ' on' : ''}" data-why="${esc(c)}"><span class="pill ${FL.GONE_REASONS.includes(c) ? 'svc-gone' : 'svc-rel'}">${esc(c.replace(/\s*\(.*\)$/, ''))}</span><span class="n">${n(w.filter(o => why(o) === c).length)}</span></button>`).join('')}</div>
+      <div class="frow rr-f"><label class="fs grow"><span>Search</span><input id="rrQ" placeholder="Name, HRMS ID or remark" value="${esc(RR.q)}"></label>
+        <label class="fs"><span>Circle</span><select id="rrC">${opt('', 'All circles', RR.circle)}${circles.map(c => opt(c, c, RR.circle)).join('')}</select></label>
+        <label class="fs"><span>Division</span><select id="rrD">${opt('', 'All divisions', RR.division)}${divs.map(c => opt(c, c, RR.division)).join('')}</select></label></div>
+      ${list.length ? `<div class="rr-grid"><div class="tscroll"><table class="dtable rr-t"><thead><tr><th>Officer</th><th>Circle / division</th><th>Category</th><th>Released / removed</th><th>Remarks</th></tr></thead><tbody>
+        ${list.map(o => { const d = o.data, gp = grpOf(o), pend = o.status !== 'removed';
+          return `<tr data-k="${esc(o.cadre + '|' + o.id)}" tabindex="0"><td><div class="tn">${esc(FL.cleanName(d.Name))}</div><div class="faint num">${esc(o.id)} · ${esc(d.Designation || o.cadre)}</div></td>
+          <td>${esc(d.Circle)}<div class="faint">${esc(d.Division)}</div></td>
+          <td><span class="pill ${gp === 'removed' ? 'svc-gone' : 'svc-rel'}">${esc(why(o).replace(/\s*\(.*\)$/, ''))}</span></td>
+          <td><b class="rr-g ${gp}">${gp === 'removed' ? 'Removed' : 'Released'}</b>${pend ? '<div class="faint">awaiting approval</div>' : ''}</td>
+          <td class="rr-note">${esc(lastNote(d))}</td></tr>`; }).join('')}</tbody></table></div>
+        <div class="rr-per"><table class="dtable"><thead><tr><th>Division</th><th class="r">Released</th><th class="r">Removed</th></tr></thead><tbody>
+          ${perRows.map(r => `<tr data-div="${esc(r.d)}" data-c="${esc(r.c)}"><td>${esc(r.d)}<div class="faint">${esc(r.c)}</div></td><td class="r num">${r.released || '<span class="faint">—</span>'}</td><td class="r num">${r.removed || '<span class="faint">—</span>'}</td></tr>`).join('')}</tbody></table></div></div>`
+        : '<div class="empty-state"><b>No one here.</b>Change the filters above.</div>'}`;
+    el.querySelectorAll('[data-grp]').forEach(x => x.onclick = () => { RR.grp = x.dataset.grp; RR.why = ''; rrDraw(); });
+    el.querySelectorAll('[data-why]').forEach(x => x.onclick = () => { RR.why = RR.why === x.dataset.why ? '' : x.dataset.why; rrDraw(); });
+    el.querySelectorAll('.rr-per tbody tr').forEach(x => x.onclick = () => { RR.circle = x.dataset.c; RR.division = RR.division === x.dataset.div ? '' : x.dataset.div; rrDraw(); });
+    el.querySelectorAll('.rr-t tbody tr').forEach(r => { r.onclick = () => open(r.dataset.k); r.onkeydown = e => { if (e.key === 'Enter') open(r.dataset.k); }; });
+    let qt; $('#rrQ').oninput = e => { clearTimeout(qt); qt = setTimeout(() => { RR.q = e.target.value.trim(); rrDraw(); const i = $('#rrQ'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
+    $('#rrC').onchange = e => { RR.circle = e.target.value; RR.division = ''; rrDraw(); };
+    $('#rrD').onchange = e => { RR.division = e.target.value; rrDraw(); };
+    $('#rrClose').onclick = () => { RR.open = false; rrDraw(); };
+    $('#rrCsv').onclick = () => {
+      const q = v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+      const lines = [['Name', 'HRMS ID', 'Designation', 'Circle', 'Division', 'Category', 'Released / removed', 'Awaiting approval', 'Remarks'].join(',')]
+        .concat(list.map(o => [FL.cleanName(o.data.Name), o.id, o.data.Designation || o.cadre, o.data.Circle, o.data.Division, why(o), grpOf(o) === 'removed' ? 'Removed' : 'Released', o.status !== 'removed' ? 'Yes' : '', o.data.Remarks].map(q).join(',')));
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+      a.download = `UPMC2_${D.cadre}_released_removed_${stampFile()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      A().toast(`Downloaded ${list.length} officers as CSV.`);
+    };
+  }
+
   /* ---------------- dynamic parts ---------------- */
-  function drawDynamic() { kpis(); charts(); chips(); table(); }
+  function drawDynamic() { kpis(); charts(); chips(); table(); rrDraw(); }
 
   function kpis() {
     const v = view(), tot = all().length;
@@ -378,7 +446,7 @@
     const data = D.data[D.cadre];
     A().S.div = { circle: null, division: null, officers: data.officers, schema: data.schema, after: key => {
       const o = data.officers.find(x => x.cadre + '|' + x.id === key); if (o) derive(o);
-      drawTabs(); kpis(); charts(); chips(); table(key);
+      drawTabs(); kpis(); charts(); chips(); table(key); rrDraw();
     } };
     A().openProfile(k);
   }

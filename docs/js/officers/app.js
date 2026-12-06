@@ -26,7 +26,10 @@
     const on = d['Earlier verified on'] || '', by = String(d['Earlier verified by'] || '').split(' · ')[0], mon = monthOf(on);
     return long ? `<span class="pill earlier" title="${esc('Earlier round: ' + v + (on ? ' on ' + on : '') + '. Verify again for this round.')}">Last verified ${mon ? esc(mon) : 'earlier'}${by ? ' by ' + esc(by) : ''} · verify again</span>`
       : `<span class="pill earlier" title="${esc('Verified earlier (' + v + ')' + (on ? ' on ' + on : '') + (by ? ' by ' + by : '') + '. Verify again for this round.')}">Last verified ${mon ? esc(mon) : 'earlier'}</span>`; };
-  const STATUS_TXT = { verified: 'All details verified', partial: 'Posting verified · rest pending', pending: 'Awaiting approval', unverified: 'Not verified', removed: 'Removed from cadre' };
+  const STATUS_TXT = { verified: 'All details verified', partial: 'Posting verified · rest pending', pending: 'Awaiting approval', unverified: 'Not verified', removed: 'Released / removed' };
+  // released (in the pool, for now) or removed (permanently out of the cadre): the group comes from the reason (FL.outGroup)
+  const OUT_TXT = { released: 'Released from the division', removed: 'Removed from the cadre' };
+  const outLabel = o => OUT_TXT[FL.outGroup(o)];
   const V_ALL = 'Verified - All correct', V_POSTING = 'Verified - Posting and home district';
   const fullyVerified = d => d.Verification === V_ALL || d.Verification === 'Corrected';
   const postingVerified = d => fullyVerified(d) || d.Verification === V_POSTING;
@@ -39,8 +42,7 @@
   const transferredTo = o => { const p = (o.pending || []).filter(x => x.field === 'Remarks').slice(-1)[0], r = String((p ? p.value : o.data.Remarks) || '');
     const m = r.match(/Transferred to ([^|]*?)(?: w\.e\.f\.| \(UPMC2|\.|$)/g); const t = m ? m[m.length - 1].replace(/^Transferred to /, '').replace(/( w\.e\.f\.| \(UPMC2|\.)$/, '').trim() : '';
     return t && t !== 'a division not known' ? 'To ' + t + ' · the division there can bring the officer in' : 'Division not known'; };
-  const removedReason = o => { const p = (o.pending || []).filter(x => x.field === SVC_F).slice(-1)[0];
-    return String((p ? p.value : o.data[SVC_F]) || '').replace(/\s*\(.*\)$/, '') || 'Other reason'; };
+  const removedReason = o => FL.outReason(o).replace(/\s*\(.*\)$/, '') || 'Others';
 
   /* ---------------- small helpers ---------------- */
   const HELP = { name: 'Sudipta Kundu', office: 'Aranya Bhawan', phone: '+91 70442 30806', tel: '+917044230806' };
@@ -324,14 +326,14 @@
     const n = { verified: 0, partial: 0, pending: 0, unverified: 0 }; list.forEach(o => n[o.status]++);
     const cadres = ['FR', 'DFR', 'FG'].filter(c => here.some(o => o.cadre === c));
     app.innerHTML = `<div class="crumbs"><a href="#/circles">All circles</a><span class="sep">/</span><a href="#/c/${encodeURIComponent(D.circle)}">${esc(D.circle)}</a><span class="sep">/</span><span>${esc(D.division)}</span></div>
-      <div class="head"><div><h1 class="page-title">${esc(D.division)}</h1><p class="page-sub">${esc(D.circle)} circle · ${list.length} officers${list.some(o => FL.away(o.data)) ? ` · ${list.filter(o => FL.away(o.data)).length} on leave / training` : ''}${removed.length ? ` · <span class="rm-count">${removed.length} removed from cadre</span>` : ''}. Open each card, check the details and verify.</p></div>
-        <span class="sp"></span><button class="btn soft" id="allPdf" ${list.length ? '' : 'disabled'} title="Officers removed from the cadre are left out">${icon.down} Download all PDFs</button></div>
+      <div class="head"><div><h1 class="page-title">${esc(D.division)}</h1><p class="page-sub">${esc(D.circle)} circle · ${list.length} officers${list.some(o => FL.away(o.data)) ? ` · ${list.filter(o => FL.away(o.data)).length} on leave / training / detailment` : ''}${removed.length ? ` · <span class="rm-count">${[['released', 'released'], ['removed', 'removed']].map(([g, l]) => { const k = removed.filter(o => FL.outGroup(o) === g).length; return k ? k + ' ' + l : ''; }).filter(Boolean).join(' · ')}</span>` : ''}. Open each card, check the details and verify.</p></div>
+        <span class="sp"></span><button class="btn soft" id="allPdf" ${list.length ? '' : 'disabled'} title="Officers released or removed from the division are left out">${icon.down} Download all PDFs</button></div>
       ${window.HR_API.rangeBar('off', D.division)}
       <div class="progress"><div><div class="big">${n.verified} of ${list.length}</div><div class="faint">fully verified${n.partial ? ` · ${n.partial} posting only` : ''}</div></div>
         <div class="bar"><i class="v" style="width:${pct(n.verified, list.length)}%"></i><i class="h" style="width:${pct(n.partial, list.length)}%"></i><i class="p" style="width:${pct(n.pending, list.length)}%"></i></div>
         <div class="legend"><span style="--c:var(--prelims)">All verified ${n.verified}</span><span style="--c:#8fd19e">Posting verified ${n.partial}</span><span style="--c:var(--interview)">Awaiting approval ${n.pending}</span><span style="--c:var(--border-strong)">Not verified ${n.unverified}</span></div></div>
       <div class="toolbar">
-        <div class="chips" id="fchips">${FILTERS.filter(([k, l, f]) => k !== 'earlier' || S.filter === k || list.some(f)).map(([k, l, f]) => `<button class="chip${k === 'earlier' ? ' early' : ''}${S.filter === k ? ' on' : ''}" data-f="${k}">${l}<span class="n">${list.filter(f).length}</span></button>`).join('')}${removed.length ? `<button class="chip rm-chip${S.filter === 'removed' ? ' on' : ''}" data-f="removed">Removed from cadre<span class="n">${removed.length}</span></button>` : ''}</div>
+        <div class="chips" id="fchips">${FILTERS.filter(([k, l, f]) => k !== 'earlier' || S.filter === k || list.some(f)).map(([k, l, f]) => `<button class="chip${k === 'earlier' ? ' early' : ''}${S.filter === k ? ' on' : ''}" data-f="${k}">${l}<span class="n">${list.filter(f).length}</span></button>`).join('')}${removed.length ? `<button class="chip rm-chip${S.filter === 'removed' ? ' on' : ''}" data-f="removed">Released / removed<span class="n">${removed.length}</span></button>` : ''}</div>
         ${cadres.length > 1 ? `<div class="chips" id="cchips"><button class="chip${S.cadre === 'all' ? ' on' : ''}" data-c="all">All cadres</button>${cadres.map(c => `<button class="chip${S.cadre === c ? ' on' : ''}" data-c="${c}">${c === 'FG' ? 'FG / HFG' : c}</button>`).join('')}</div>` : ''}
         <label class="search">${icon.search}<input id="q" placeholder="Search name or HRMS ID" value="${esc(S.q)}"></label>
       </div>
@@ -379,14 +381,16 @@
   const awayPill = d => { const a = FL.away(d);
     return `<span class="pill svc-away${a.late ? ' late' : ''}" title="${a.late ? esc('Expected back ' + a.late + ' days ago') : ''}">${esc(a.v)}${a.till ? ' till ' + esc(a.till) : ''}${a.late ? ' · overdue' : ''}</span>`; };
   function removedCard(o, i) {
-    const d = o.data, k = esc(o.cadre + '|' + o.id), pend = o.status !== 'removed';
-    return `<div class="ocard removed" role="button" tabindex="0" data-k="${k}" style="animation-delay:${Math.min(i, 24) * 25}ms" aria-label="Open ${esc(FL.cleanName(d.Name))} (removed from cadre)">
-      <div class="rm-band">${pend ? 'Removal awaiting approval' : 'Removed from cadre'}</div>
+    const d = o.data, k = esc(o.cadre + '|' + o.id), pend = o.status !== 'removed', g = FL.outGroup(o);
+    const back = (o.pending || []).some(p => p.field === 'Verification' && p.value === '');
+    return `<div class="ocard removed ${g}" role="button" tabindex="0" data-k="${k}" style="animation-delay:${Math.min(i, 24) * 25}ms" aria-label="Open ${esc(FL.cleanName(d.Name))} (${esc(OUT_TXT[g].toLowerCase())})">
+      <div class="rm-band"><span>${esc(removedReason(o))}</span><small>${back ? 'restore awaiting approval' : pend ? 'awaiting approval' : g === 'released' ? 'released' : 'removed'}</small></div>
       <div class="top"><div class="initials ${o.cadre}">${esc(FL.initials(d.Name))}</div>
         <div><div class="nm">${esc(FL.cleanName(d.Name))}</div><div class="id">HRMS ${esc(o.id)}</div></div></div>
       <div class="meta"><span class="tag">${esc(d.Designation || o.cadre)}</span> ${esc(CADRE_WB[o.cadre])}</div>
       ${removedReason(o) === 'Transferred' ? `<div class="faint">${esc(transferredTo(o))}</div>` : ''}
-      <div class="foot"><span class="pill svc-gone">${esc(removedReason(o))}</span>${pend ? '<span class="pill pending">Awaiting approval</span>' : ''}</div>
+      <div class="foot"><span class="pill ${g === 'released' ? 'svc-rel' : 'svc-gone'}">${esc(removedReason(o))}</span>${pend ? '<span class="pill pending">Awaiting approval</span>' : ''}
+        ${!pend && !back && !viewOnly() ? `<button class="btn sm ghost rs-btn" data-rs="${k}" title="${g === 'released' ? 'Bring back to this division straight away' : 'Restore to the cadre (the administrator approves)'}">↺ Restore</button>` : ''}</div>
     </div>`;
   }
   const CADRE_ONE = { FR: 'Forest Ranger', DFR: 'Deputy Ranger / Forester', FG: 'Forest Guard / HFG' };
@@ -406,18 +410,25 @@
     }).join('');
     // on leave or training: still counted and verified, shown together (UPMC2, 06-12-2026)
     const av = vis.filter(isAway);
-    const ahtml = av.length ? `<section class="away-sec"><div class="group-h"><h3>Not working at present</h3><span>${av.length}</span><small class="gone-n">on leave or training · still counted and verified</small></div>
+    const ahtml = av.length ? `<section class="away-sec"><div class="group-h"><h3>Not working at present</h3><span>${av.length}</span><small class="gone-n">on leave, training or detailment · still counted and verified</small></div>
       <div class="cards">${av.map(o => card(o, i++)).join('')}</div></section>` : '';
-    // removed from the cadre, with a filter by reason
-    const rvAll = visibleRemoved(), why = o => removedReason(o), whys = [...new Set(rvAll.map(why))];
+    // released / removed from the division (06-12-2026): category chips on top, then the released and the removed, each by category
+    const rvAll = visibleRemoved(), why = o => removedReason(o);
+    const ORDER = FL.RELEASE_REASONS.concat(FL.GONE_REASONS).map(r => r.replace(/\s*\(.*\)$/, ''));
+    const rank = o => { const i = ORDER.indexOf(why(o)); return i < 0 ? 99 : i; };
+    const whys = [...new Set(rvAll.map(why))].sort((x, y) => (ORDER.indexOf(x) + 1 || 99) - (ORDER.indexOf(y) + 1 || 99));
     if (S.rmWhy && !whys.includes(S.rmWhy)) S.rmWhy = '';
-    const rv = S.rmWhy ? rvAll.filter(o => why(o) === S.rmWhy) : rvAll;
-    const rhtml = rvAll.length ? `<section class="removed-sec"><div class="group-h rm-h"><h3>Removed from cadre</h3><span>${rvAll.length}</span></div>
-      <p class="rm-note">Not working in the division any more: promoted, retired, transferred, suspended… Not counted in the progress above, and no details need to be filled.</p>
+    const rv = (S.rmWhy ? rvAll.filter(o => why(o) === S.rmWhy) : rvAll).slice().sort((x, y) => rank(x) - rank(y));
+    const block = (g, title, note) => { const list = rv.filter(o => FL.outGroup(o) === g); if (!list.length) return '';
+      return `<div class="rr-grp ${g}"><div class="rr-h"><b>${title}</b><span>${list.length}</span></div><p class="rm-note">${note}</p>
+        <div class="cards">${list.map(o => card(o, i++)).join('')}</div></div>`; };
+    const rhtml = rvAll.length ? `<section class="removed-sec"><div class="group-h rm-h"><h3>Released / removed from the division</h3><span>${rvAll.length}</span><small class="gone-n">not counted in the progress above</small></div>
       ${whys.length > 1 ? `<div class="chips rm-why">${['', ...whys].map(w => `<button class="chip rm-chip${(S.rmWhy || '') === w ? ' on' : ''}" data-w="${esc(w)}">${w ? esc(w) : 'All'}<span class="n">${w ? rvAll.filter(o => why(o) === w).length : rvAll.length}</span></button>`).join('')}</div>` : ''}
-      <div class="cards">${rv.map(o => card(o, i++)).join('')}</div></section>` : '';
+      ${block('released', 'Released', 'Out of the division for now, still in the cadre: transferred, suspended, absconding, not known… They stay in the pool, so the division they are in can bring them in. Restore brings them back here straight away.')}
+      ${block('removed', 'Removed', 'Permanently out of the WB cadre: promoted, retired, deceased, resigned. Restore goes to the administrator for approval.')}</section>` : '';
     $('#groups').innerHTML = (html + ahtml + rhtml) || `<div class="empty-state"><b>No officers here.</b>Try another filter.</div>`;
     app.querySelectorAll('.rm-why .chip').forEach(b => b.onclick = () => { S.rmWhy = b.dataset.w; drawCards(); });
+    app.querySelectorAll('[data-rs]').forEach(b => b.onclick = e => { e.stopPropagation(); restoreOfficer(findO(b.dataset.rs)); });
     app.querySelectorAll('.addcard').forEach(b => b.onclick = () => openFinder(b.dataset.add));
     app.querySelectorAll('.ocard:not(.addcard)').forEach(b => {
       b.onclick = e => { if (!e.target.closest('.dl')) openProfile(b.dataset.k); };
@@ -580,7 +591,7 @@
         res.innerHTML = !r.results.length ? `<div class="empty-state small"><b>No ${one} matches “${esc(q)}”.</b>Try the HRMS ID or another spelling. If the officer is really not listed, add them as a new officer.</div>`
           : r.results.map((x, i) => {
             const here = x.circle === S.div.circle && x.division === S.div.division;
-            const rel = x.released ? `<span class="pill svc-gone">Removed from cadre${x.reason ? ' · ' + esc(String(x.reason).replace(/\s*\(.*\)$/, '')) : ''}</span>` : '';
+            const gone = FL.GONE_REASONS.includes(String(x.reason || '')), rel = x.released ? `<span class="pill ${gone ? 'svc-gone' : 'svc-rel'}">${gone ? 'Removed from cadre' : 'Released'}${x.reason ? ' · ' + esc(String(x.reason).replace(/\s*\(.*\)$/, '')) : ''}</span>` : '';
             const act = here ? '<span class="pill verified">Already in this division</span>'
               : x.pendingTransfer ? '<span class="pill pending">Transfer already requested</span>'
               : x.isNew ? '<span class="pill pending">New · awaiting approval</span>'
@@ -733,7 +744,7 @@
       <div class="dhead"><div class="initials ${o.cadre}">${esc(FL.initials(d.Name))}</div>
         <div><h2>${esc(FL.cleanName(d.Name))}${tickOf(o)}</h2>
           <div class="sub"><b>${esc(d.Designation || o.cadre)}</b> · HRMS ID <b class="num">${esc(o.id)}</b> · ${esc(d.Division)}, ${esc(d.Circle)}</div>
-          <div class="pills"><span class="pill ${o.status}">${STATUS_TXT[o.status]}</span>${earlierPill(o, true)}${d['Last Updated By'] && (o.status === 'verified' || o.status === 'partial') ? `<span class="faint" style="align-self:center">by ${esc(d['Last Updated By'].split(' · ')[0])} on ${esc(d['Last Updated On'])}</span>` : ''}
+          <div class="pills"><span class="pill ${o.status}">${o.status === 'removed' ? outLabel(o) : STATUS_TXT[o.status]}</span>${earlierPill(o, true)}${d['Last Updated By'] && (o.status === 'verified' || o.status === 'partial') ? `<span class="faint" style="align-self:center">by ${esc(d['Last Updated By'].split(' · ')[0])} on ${esc(d['Last Updated On'])}</span>` : ''}
             <button class="tc-switch${S.track ? ' on' : ''}" id="tcSwitch" role="switch" aria-checked="${S.track}"><span class="knob" aria-hidden="true"></span>Track changes</button></div></div>
         <button class="x" id="dClose" aria-label="Close">×</button></div>
       <div class="dbody">
@@ -753,9 +764,9 @@
         ? `<span class="ask">${nChanged ? `${nChanged} field${nChanged > 1 ? 's' : ''} changed` : 'Make your changes above'}</span><span class="sp"></span>
            <button class="btn" id="cancelEdit">Cancel</button><button class="btn primary" id="submitEdit" ${nChanged ? '' : 'disabled'}>${icon.send} Submit for approval</button>`
         : (o.isNew || o.incoming) ? `<span class="ask">Awaiting approval</span><span class="sp"></span><button class="btn" id="okClose">Close</button>`
-        : gone ? `<span class="ask rm-ask">${o.status === 'removed' ? 'Removed from the cadre' : 'Removal awaiting approval'}</span><span class="sp"></span>
-           ${o.status === 'removed' && !(o.pending || []).length ? '<button class="btn" id="restoreBtn">↺ Restore to cadre</button>' : ''}<button class="btn" id="okClose">Close</button>`
-        : `<button class="btn rm-btn" id="rmBtn" title="On leave or training, or promoted, retired, transferred…">${icon.remove} Not working in the division</button>
+        : gone ? `<span class="ask rm-ask">${o.status === 'removed' ? outLabel(o) : 'Awaiting approval'}</span><span class="sp"></span>
+           ${o.status === 'removed' && !(o.pending || []).length ? `<button class="btn" id="restoreBtn">↺ ${FL.outGroup(o) === 'released' ? 'Restore to ' + esc(d.Division) : 'Restore to the cadre'}</button>` : ''}<button class="btn" id="okClose">Close</button>`
+        : `<button class="btn rm-btn" id="rmBtn" title="On leave, training or detailment, or promoted, retired, transferred…">${icon.remove} Not working in the division</button>
            ${FL.away(d) ? '<button class="btn" id="backBtn">↺ Back at work</button>' : ''}
            <span class="ask">Is everything correct?</span><span class="sp"></span>
            <div class="vmenu-wrap">
@@ -811,18 +822,19 @@
   }
   function removedBanner(o) {
     const pend = o.status !== 'removed', why = removedReason(o), back = !pend && (o.pending || []).some(p => p.field === 'Verification' && p.value === '');
-    return `<div class="notice removed"><b>${icon.remove} ${pend ? 'Removal from the ' + esc(CADRE_WB[o.cadre]) + ' sent for approval' : 'Removed from the ' + esc(CADRE_WB[o.cadre])}</b>
-      <span>Reason: <b>${esc(why)}</b>. ${pend ? 'The administrator will approve it.' : ''}${back ? ' <b>Restore to the cadre sent for approval.</b>' : ''} This officer is not counted in the division’s progress, and no details need to be filled or verified.</span></div>`;
+    const rel = FL.outGroup(o) === 'released', what = rel ? 'Released from ' + esc(o.data.Division) : 'Removed from the ' + esc(CADRE_WB[o.cadre]);
+    return `<div class="notice removed${rel ? ' rel' : ''}"><b>${icon.remove} ${what}${pend ? ': sent for approval' : ''}</b>
+      <span>Reason: <b>${esc(why)}</b>. ${pend ? 'The administrator will approve it.' : ''}${back ? ' <b>Restore sent for approval.</b>' : ''} Not counted in the division’s progress, and no details need to be filled or verified.${rel && !pend ? ' Still in the cadre: the division the officer is in can bring them in, or press Restore to bring them back here.' : ''}</span></div>`;
   }
   function openRemove(o) {
     if (viewOnly()) return;
     const d = o.data, nm = FL.cleanName(d.Name), first = nm.split(' ')[0];
     const names = S.div.schema[o.cadre].map(f => f.name), hasSvc = names.includes(SVC_F), hasRem = names.includes('Remarks');
     const UP = { FG: 'Deputy Ranger / Forester (DR/Fr)', DFR: 'Forest Ranger (FR)', FR: 'ACF / WBFS' }[o.cadre];
-    const HINT = { Leave: 'Long leave, medical, child care…', Training: 'Induction, refresher or other course',
+    const HINT = { Leave: 'Long leave, medical, child care…', Training: 'Induction, refresher or other course', Detailment: 'Detailed to another office or division for a time (write where in Remarks)',
       Promoted: 'e.g. promoted to ' + UP, Retired: 'Superannuation or voluntary retirement', Deceased: 'Died in service', Resigned: 'Left the service',
       Transferred: 'Now posted in another division', Suspended: 'Under suspension', Absconding: 'Unauthorised absence',
-      'Others (write in Remarks)': 'Dismissed, duplicate entry, not known… write the details below' };
+      'Not known': 'Nobody in the division knows this person', 'Others (write in Remarks)': 'Dismissed, duplicate entry… write the details below' };
     const away = FL.away(d), awayNow = away ? away.v : '';
     const radio = r => `<label class="rm-r"><input type="radio" name="rmWhy" value="${esc(r)}" ${r === awayNow ? 'disabled' : ''}><span><b>${esc(r.replace(/\s*\(.*\)$/, ''))}</b><small>${esc(r === awayNow ? 'Already marked' : HINT[r] || '')}</small></span></label>`;
     // divisions to choose for "Transferred to", by circle
@@ -836,8 +848,10 @@
       <div class="dbody">
         ${hasSvc ? `<fieldset class="rm-reasons away"><legend>Away for now <small>stays in the division, still counted and verified · no approval needed</small></legend>
           ${FL.AWAY_REASONS.map(radio).join('')}</fieldset>` : ''}
-        <fieldset class="rm-reasons"><legend>Gone <small>moves to “Removed from cadre”, not counted · the administrator approves</small></legend>
-          ${FL.REMOVE_REASONS.map(radio).join('')}</fieldset>
+        <fieldset class="rm-reasons rel"><legend>Released <small>out of the division for now, still in the cadre · stays in the pool · the administrator approves</small></legend>
+          ${FL.RELEASE_REASONS.map(radio).join('')}</fieldset>
+        <fieldset class="rm-reasons"><legend>Removed <small>permanently out of the WB cadre · the administrator approves</small></legend>
+          ${FL.GONE_REASONS.map(radio).join('')}</fieldset>
         <div class="bio">
           <div class="row" id="rmToRow" hidden><div class="k">Promoted to</div><input id="rmTo" placeholder="${esc(UP)}"></div>
           <div class="row" id="rmDivRow" hidden><div class="k">Transferred to <span class="req">*</span></div><select id="rmDiv"><option value="">Choose…</option><option>Not known</option>${divOpts}</select></div>
@@ -858,7 +872,7 @@
       const w = why(), other = /^Others/.test(w), note = q('#rmNote').value.trim(), aw = isAway(w), tr = w === 'Transferred';
       q('#rmToRow').hidden = w !== 'Promoted'; q('#rmDivRow').hidden = !tr; q('#rmTillRow').hidden = !aw;
       q('#rmNoteReq').hidden = !other; q('#rmOkRow').hidden = !w || aw;
-      q('#rmGoTxt').textContent = aw ? 'Mark as on ' + w.toLowerCase() : `Remove ${first}, send for approval`;
+      q('#rmGoTxt').textContent = aw ? 'Mark as on ' + w.toLowerCase() : `${FL.GONE_REASONS.includes(w) ? 'Remove' : 'Release'} ${first}, send for approval`;
       const ok = w && (aw || q('#rmOk').checked) && (!other || note) && (!tr || q('#rmDiv').value);
       q('#rmGo').disabled = !ok;
       q('#rmAsk').textContent = ok ? (aw ? 'Saved straight away, no approval needed' : 'Ready to send for approval') : !w ? 'Choose a reason'
@@ -879,7 +893,7 @@
         return;
       }
       const today = new Date(), dd = `${String(today.getDate()).padStart(2, '0')}-${String(today.getMonth() + 1).padStart(2, '0')}-${today.getFullYear()}`;
-      const line = `Removed from ${CADRE_WB[o.cadre]}: ${w.replace(/\s*\(.*\)$/, '')}${w === 'Promoted' && to ? ' to ' + to : ''}${w === 'Transferred' ? ' to ' + (dv === 'Not known' ? 'a division not known' : dv) : ''}${wef ? ' w.e.f. ' + wef : ''}${note ? '. ' + note : ''} (UPMC2, ${dd})`;
+      const line = `${FL.GONE_REASONS.includes(w) ? 'Removed from ' + CADRE_WB[o.cadre] : 'Released from ' + d.Division}: ${w.replace(/\s*\(.*\)$/, '')}${w === 'Promoted' && to ? ' to ' + to : ''}${w === 'Transferred' ? ' to ' + (dv === 'Not known' ? 'a division not known' : dv) : ''}${wef ? ' w.e.f. ' + wef : ''}${note ? '. ' + note : ''} (UPMC2, ${dd})`;
       const changes = [];
       if (hasSvc) changes.push({ field: SVC_F, value: w });
       if (hasRem) changes.push({ field: 'Remarks', value: [String(d.Remarks || '').trim(), line].filter(Boolean).join(' | ') });
@@ -891,7 +905,7 @@
         o.status = 'pending'; bumpCounts(o); delete S.hist[o.cadre + '|' + o.id];
         try { sessionStorage.removeItem('upmc_div_' + d.Circle + '|' + d.Division); } catch (e) {}
         b.done(); dlg.close(); closeProfile(true);
-        toast(`Removal of ${nm} sent for approval.`);
+        toast(`${FL.GONE_REASONS.includes(w) ? 'Removal' : 'Release'} of ${nm} sent for approval.`);
         (S.div.after || drawDivision)(o.cadre + '|' + o.id);
       } catch (e) { b.done(); }
     };
@@ -912,6 +926,19 @@
   async function restoreOfficer(o) {
     if (viewOnly()) return;
     const nm = FL.cleanName(o.data.Name);
+    if (FL.outGroup(o) === 'released') {   // released: back in this division straight away, no approval
+      if (!confirm(`Bring ${nm} back to ${o.data.Division}?\n\nThe officer is counted again here straight away and needs to be verified, with the required fields filled.`)) return;
+      const b = busy('Saving…', false, 'save');
+      try {
+        const r = await guard(() => API.call('restore', { cadre: o.cadre, id: o.id, circle: o.data.Circle, division: o.data.Division, operator: op() }));
+        Object.assign(o.data, r.data); o.status = r.status || 'unverified'; o.pending = o.pending || []; delete S.hist[o.cadre + '|' + o.id];
+        try { sessionStorage.removeItem('upmc_div_' + o.data.Circle + '|' + o.data.Division); } catch (e) {}
+        if (S.meta) S.meta.stale = true;
+        b.done(); closeProfile(true); toast(`${nm} is back in ${o.data.Division}. Verify the details.`);
+        (S.div.after || drawDivision)(o.cadre + '|' + o.id);
+      } catch (e) { b.done(); }
+      return;
+    }
     if (!confirm(`Restore ${nm} to the ${CADRE_WB[o.cadre]}?\n\nThe removal is undone after the administrator approves. The officer will then need to be verified again, with the required fields filled.`)) return;
     const changes = [{ field: 'Verification', value: '' }];
     if (S.div.schema[o.cadre].some(f => f.name === SVC_F) && o.data[SVC_F]) changes.push({ field: SVC_F, value: '' });

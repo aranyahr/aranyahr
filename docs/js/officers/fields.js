@@ -95,15 +95,23 @@
   const isRemoved = d => !!d && d.Verification === REMOVED;
   // removed, or removal sent for approval: not counted in any total
   const outOfCadre = o => !!o && (o.status === 'removed' || (o.pending || []).some(p => p.field === 'Verification' && p.value === REMOVED));
-  // "Not working in the division" (06-12-2026): these send the officer to the released pool (after approval)
-  const REMOVE_REASONS = ['Promoted', 'Retired', 'Deceased', 'Resigned', 'Transferred', 'Suspended', 'Absconding', 'Others (write in Remarks)'];
+  // "Not working in the division" (06-12-2026), all stored as Verification = REMOVED; the reason says which group:
+  // released = out of the division for now, still in the cadre, in the pool (another division can bring them in); restored straight away
+  // removed  = permanently out of the WB cadre; restoring needs the administrator's approval
+  const RELEASE_REASONS = ['Transferred', 'Suspended', 'Absconding', 'Not known', 'Others (write in Remarks)'];
+  const GONE_REASONS = ['Promoted', 'Retired', 'Deceased', 'Resigned'];
+  const REMOVE_REASONS = GONE_REASONS.concat(RELEASE_REASONS);
+  // the reason of an officer who is out (or being taken out): the one sent for approval, else the one in the sheet
+  function outReason(o) { const p = ((o && o.pending) || []).filter(x => x.field === SVC_FIELD).slice(-1)[0];
+    return String((p ? p.value : (o && o.data || {})[SVC_FIELD]) || '').trim(); }
+  const outGroup = o => GONE_REASONS.includes(outReason(o)) ? 'removed' : 'released';
   // these keep the officer in the division, in "Not working at present"; set straight away, no approval
-  const AWAY_REASONS = ['Leave', 'Training'];
+  const AWAY_REASONS = ['Leave', 'Training', 'Detailment'];
 
   // Service status (the "Deceased/Retired/Absconding etc" column): gone = no longer in the division (red), flag = still on the rolls (orange)
   const SVC_FIELD = 'Deceased/Retired/Absconding etc';
   const SVC_GONE = ['Deceased', 'Retired', 'Promoted', 'Resigned', 'Transferred'], SVC_FLAG = ['Absconding', 'Suspended'];
-  const SVC_ALL = ['Working', 'Deceased', 'Retired', 'Promoted', 'Resigned', 'Transferred', 'Absconding', 'Suspended', 'Leave', 'Training', 'Others (write in Remarks)'];
+  const SVC_ALL = ['Working', 'Deceased', 'Retired', 'Promoted', 'Resigned', 'Transferred', 'Absconding', 'Suspended', 'Not known', 'Leave', 'Training', 'Detailment', 'Others (write in Remarks)'];
   function service(d) {
     const v = String((d && d[SVC_FIELD]) || '').trim() || 'Working';
     return { v, short: v.replace(/\s*\(.*\)$/, ''), kind: v === 'Working' ? 'working' : SVC_GONE.includes(v) ? 'gone' : SVC_FLAG.includes(v) ? 'flag' : AWAY_REASONS.includes(v) ? 'away' : 'other' };
@@ -117,5 +125,5 @@
     return { v, till, late: late > 0 ? late : 0 };
   }
 
-  window.UPMC_FIELDS = { label, sections, tenure, fmtYears, initials, cleanName, needsAttention, toDate, missing, requiredFields, service, SVC_ALL, SVC_GONE, REMOVED, isRemoved, outOfCadre, REMOVE_REASONS, AWAY_REASONS, away };
+  window.UPMC_FIELDS = { label, sections, tenure, fmtYears, initials, cleanName, needsAttention, toDate, missing, requiredFields, service, SVC_ALL, SVC_GONE, REMOVED, isRemoved, outOfCadre, REMOVE_REASONS, RELEASE_REASONS, GONE_REASONS, outReason, outGroup, AWAY_REASONS, away };
 })();
