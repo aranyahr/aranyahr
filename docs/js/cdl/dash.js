@@ -33,6 +33,57 @@
 
   const f = { cadre: 'both', circle: '', division: '', sort: 'verified', dir: 1 };
   let root = null;
+  // released / removed from the division (07-12-2026): loaded when first opened; follows the cadre, circle and division filters above
+  const RR = { open: false, rows: null, loading: false, err: '', grp: '', why: '', q: '' };
+  const splitKey = p => p.cadre !== 'CDL' ? p.cadre : p.mode === 'Through agency' ? 'CDLA' : 'CDLD';
+  async function rrLoad(force) {
+    if (RR.loading || (RR.rows && !force)) return;
+    if (!S.LIVE) {   // demo: from the people on this device
+      RR.rows = S.all.filter(p => p.removal && (p.state === 'removed' || (p.state === 'add-pending' && p.removal.restore))).map(p => ({ id: p.id, cadre: splitKey(p), circle: p.circle, division: p.division, name: p.name, hrms: p.hrms || '',
+        reason: p.removal.reason === 'Moved to another division' ? 'Transferred' : p.removal.reason, group: S.outGroup(p), to: p.removal.to || '', remark: p.removal.remark || '', by: p.removal.by || '', on: p.removal.on || '', restore: !!p.removal.restore }));
+      return;
+    }
+    RR.loading = true; RR.err = ''; render();
+    try { RR.rows = (await S.api.call('outList')).rows; } catch (e) { RR.err = e.message || 'Could not load the list.'; }
+    RR.loading = false; render();
+  }
+  function rrPanel() {
+    if (!RR.open) return '';
+    if (RR.loading || !RR.rows) return card('Released / removed from the division', '', RR.err ? `<div class="banner bad">${esc(RR.err)} <button type="button" class="btn sm" data-d="rr-reload">Try again</button></div>` : '<p class="muted">Collecting the list…</p>', 'wide rr');
+    const cs = cadres(), base = RR.rows.filter(r => cs.includes(r.cadre) && inScope(r));
+    const q = RR.q.trim().toLowerCase();
+    const pass = (r, skip) => (skip === 'grp' || !RR.grp || r.group === RR.grp) && (skip === 'why' || !RR.why || r.reason === RR.why)
+      && (!q || (r.name + ' ' + r.hrms + ' ' + r.remark + ' ' + r.division).toLowerCase().includes(q));
+    const list = base.filter(r => pass(r)).sort((a, b) => (a.group === b.group ? 0 : a.group === 'released' ? -1 : 1) || a.reason.localeCompare(b.reason) || a.division.localeCompare(b.division) || a.name.localeCompare(b.name));
+    const g = base.filter(r => pass(r, 'grp')), w = base.filter(r => pass(r, 'why'));
+    const ORDER = S.RELEASE.concat(S.GONE);
+    const whys = [...new Set(w.map(r => r.reason))].sort((x, y) => ((ORDER.indexOf(x) + 1) || 99) - ((ORDER.indexOf(y) + 1) || 99));
+    if (RR.why && !whys.includes(RR.why)) RR.why = '';
+    const per = {}; list.forEach(r => { const k = r.division; (per[k] = per[k] || { c: r.circle, d: r.division, released: 0, removed: 0 })[r.group]++; });
+    const perRows = Object.values(per).sort((x, y) => (y.released + y.removed) - (x.released + x.removed) || x.d.localeCompare(y.d));
+    const explain = `<div class="rr-explain"><div class="rel"><b>Released</b> <small>out of the division for now</small><p>${S.RELEASE.map(esc).join(', ')}. The division restores them straight away; a transfer to a named division moves them there on approval.</p></div>
+      <div class="gone"><b>Removed</b> <small>out for good</small><p>${S.GONE.map(esc).join(', ')}. Restoring needs the admin’s approval.</p></div></div>`;
+    const chips = `<div class="rr-chips">${[['', 'All'], ['released', 'Released'], ['removed', 'Removed']].map(([k, l]) => `<button type="button" class="chip${RR.grp === k ? ' on' : ''}" data-d="rr-grp" data-v="${k}">${l}<span class="k">${fmt(g.filter(r => !k || r.group === k).length)}</span></button>`).join('')}
+      <span class="rr-sep"></span>${whys.map(x => `<button type="button" class="chip sm${RR.why === x ? ' on' : ''}" data-d="rr-why" data-v="${esc(x)}"><span class="pill ${(w.find(r => r.reason === x) || {}).group === 'released' ? 'out-rel' : 'out-gone'}">${esc(x)}</span><span class="k">${fmt(w.filter(r => r.reason === x).length)}</span></button>`).join('')}
+      <input type="search" class="rr-q" data-d="rr-q" placeholder="Name, HRMS ID, remark" value="${esc(RR.q)}"><button type="button" class="btn sm" data-d="rr-csv">↓ CSV</button><button type="button" class="btn sm ghost" data-d="rr-reload" title="Load the list again">↻</button></div>`;
+    const table = list.length ? `<div class="rr-grid"><div style="overflow-x:auto"><table class="plain"><thead><tr><th>Name</th><th>Cadre</th><th>Division</th><th>Reason</th><th>Remark</th><th>Marked by</th></tr></thead><tbody>
+      ${list.slice(0, 500).map(r => `<tr><td><b>${esc(r.name)}</b>${r.hrms ? `<div class="faint">HRMS ${esc(r.hrms)}</div>` : ''}</td><td>${esc(SHORTN[r.cadre] || r.cadre)}</td>
+        <td><a href="#/d/${enc(r.division)}">${esc(r.division)}</a><div class="faint">${esc(r.circle)}</div></td>
+        <td><span class="pill ${r.group === 'released' ? 'out-rel' : 'out-gone'}">${esc(r.reason)}</span>${r.to ? `<div class="faint">to ${esc(r.to)}</div>` : ''}${r.restore ? '<div><span class="pill added">Restore awaiting approval</span></div>' : ''}</td>
+        <td>${esc(r.remark)}</td><td class="faint">${esc(r.by)}<br>${esc((r.on || '').slice(0, 10))}</td></tr>`).join('')}</tbody></table>${list.length > 500 ? `<p class="faint">First 500 of ${fmt(list.length)}. Use the filters or the CSV for all.</p>` : ''}</div>
+      <div><table class="plain rr-per"><thead><tr><th>Division</th><th class="num">Released</th><th class="num">Removed</th></tr></thead><tbody>
+        ${perRows.map(x => `<tr><td><a href="#/d/${enc(x.d)}">${esc(x.d)}</a><div class="faint">${esc(x.c)}</div></td><td class="num">${x.released || '<span class="faint">—</span>'}</td><td class="num">${x.removed || '<span class="faint">—</span>'}</td></tr>`).join('')}</tbody></table></div></div>`
+      : empty('No one released or removed here' + (RR.grp || RR.why || q ? ' with these filters.' : '.'));
+    return card(`Released / removed from the division <span class="k">${fmt(base.length)}</span>`, 'Not counted anywhere above. Follows the cadre, circle and division filters.', explain + chips + table, 'wide rr');
+  }
+  function rrCsv() {
+    const cs = cadres(), q = RR.q.trim().toLowerCase();
+    const list = (RR.rows || []).filter(r => cs.includes(r.cadre) && inScope(r) && (!RR.grp || r.group === RR.grp) && (!RR.why || r.reason === RR.why) && (!q || (r.name + ' ' + r.hrms + ' ' + r.remark + ' ' + r.division).toLowerCase().includes(q)));
+    const head = ['Name', 'HRMS ID', 'Cadre', 'Circle', 'Division', 'Released / removed', 'Reason', 'Moved to', 'Remark', 'Marked by', 'On', 'Restore awaiting approval'];
+    const cell = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const csv = [head].concat(list.map(r => [r.name, r.hrms, NAME[r.cadre] || r.cadre, r.circle, r.division, r.group === 'released' ? 'Released' : 'Removed', r.reason, r.to, r.remark, r.by, r.on, r.restore ? 'Yes' : ''])).map(r => r.map(cell).join(',')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = 'released-removed.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
 
   /* ---------------------------------------------------------------- adding up */
   const cadres = () => f.cadre === 'both' ? SET.slice() : [f.cadre];
@@ -192,9 +243,11 @@
         <select data-d="circle" aria-label="Circle"><option value="">All circles</option>${circles.map(ci => `<option ${ci === f.circle ? 'selected' : ''}>${esc(ci)}</option>`).join('')}</select>
         <select data-d="division" aria-label="Division"><option value="">${f.circle ? 'All divisions of ' + esc(f.circle) : 'All divisions'}</option>${divsOfCircle.map(d => `<option ${d === f.division ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
         ${f.circle || f.division || f.cadre !== 'both' ? '<button type="button" class="linkbtn" data-d="clear">Clear filters</button>' : ''}
+        <button type="button" class="chip rr-btn${RR.open ? ' on' : ''}" data-d="rr">Released / removed${RR.rows ? `<span class="k">${fmt(RR.rows.filter(r => cadres().includes(r.cadre) && inScope(r)).length)}</span>` : ''}</button>
         <span class="sp"></span>${f.division ? `<a class="btn sm" href="#/d/${enc(f.division)}">Open ${esc(f.division)} ›</a>` : ''}
       </div>
       ${noX ? '<div class="banner warn">Some charts are not available yet. Please try again later.</div>' : ''}
+      ${rrPanel()}
 
       <div class="dtop">
         <div class="dhero"><span class="lab">People working · ${esc(where)}</span><span class="big">${fmt(c.active)}</span>
@@ -269,6 +322,11 @@
     else if (a === 'clear') Object.assign(f, { cadre: 'both', circle: '', division: '' });
     else if (a === 'sort') { if (f.sort === v) f.dir = -f.dir; else { f.sort = v; f.dir = 1; } }
     else if (a === 'open') { location.hash = '#/d/' + enc(v); return; }
+    else if (a === 'rr') { RR.open = !RR.open; if (RR.open) rrLoad(); }
+    else if (a === 'rr-reload') { rrLoad(true); return; }
+    else if (a === 'rr-grp') RR.grp = v;
+    else if (a === 'rr-why') RR.why = RR.why === v ? '' : v;
+    else if (a === 'rr-csv') { rrCsv(); return; }
     else return;
     render();
   }
@@ -282,7 +340,9 @@
     const t = e.target.closest && e.target.closest('[data-d][tabindex]'); if (!t || !root || !root.contains(t)) return;
     e.preventDefault(); onAct(t);
   });
-  document.addEventListener('change', e => { const t = e.target; if (root && root.contains(t) && t.dataset.d) { t.dataset.v = t.value; onAct(t); } });
+  document.addEventListener('change', e => { const t = e.target; if (root && root.contains(t) && t.dataset.d && t.dataset.d !== 'rr-q') { t.dataset.v = t.value; onAct(t); } });
+  document.addEventListener('input', e => { const t = e.target; if (!root || !root.contains(t) || t.dataset.d !== 'rr-q') return;
+    RR.q = t.value; const at = t.selectionStart; render(); const n = root.querySelector('.rr-q'); if (n) { n.focus(); n.setSelectionRange(at, at); } });
   // one tooltip for every mark: value first, then what it is
   function showTip(m, x, y) {
     const box = root && root.querySelector('.dtipbox'); if (!box) return;
