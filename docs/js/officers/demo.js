@@ -178,6 +178,14 @@
       const upd = { Verification: '', [F]: '' }; Object.assign(o.data, upd); o.status = 'unverified';
       return { data: upd, status: 'unverified' };
     }
+    if (action === 'reason') {   // correct a released / removed officer's reason
+      const o = find(body.cadre, body.id), F = 'Deceased/Retired/Absconding etc', G = ['Promoted', 'Retired', 'Deceased', 'Resigned'];
+      const line = 'Reason corrected: ' + (o.data[F] || 'not given') + ' to ' + body.reason + (body.note ? '. ' + body.note : '') + ' (UPMC2, ' + now().slice(0, 10) + ')';
+      const ch = [{ field: F, value: body.reason }, { field: 'Remarks', value: [String(o.data.Remarks || '').trim(), line].filter(Boolean).join(' | ') }];
+      if (G.includes(body.reason) || G.includes(o.data[F])) { ch.push({ field: 'Verification', value: 'Removed from cadre' });
+        ch.forEach(c => o.pending.push({ field: c.field, value: c.value, by: 'Demo', on: now() })); o.status = 'pending'; return { pending: true, changes: ch }; }
+      const upd = {}; ch.forEach(c => upd[c.field] = c.value); Object.assign(o.data, upd); return { data: upd };
+    }
     if (action === 'adminSummary') {
       const pend = log.filter(l => l.status === 'Pending');
       return { pending: pend.length, submissions: new Set(pend.map(l => l.submissionId)).size, approved: log.filter(l => l.status === 'Approved').length,

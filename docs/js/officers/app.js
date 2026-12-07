@@ -390,7 +390,7 @@
       <div class="meta"><span class="tag">${esc(d.Designation || o.cadre)}</span> ${esc(CADRE_WB[o.cadre])}</div>
       ${removedReason(o) === 'Transferred' ? `<div class="faint">${esc(transferredTo(o))}</div>` : ''}
       <div class="foot"><span class="pill ${g === 'released' ? 'svc-rel' : 'svc-gone'}">${esc(removedReason(o))}</span>${pend ? '<span class="pill pending">Awaiting approval</span>' : ''}
-        ${!pend && !back && !viewOnly() ? `<button class="btn sm ghost rs-btn" data-rs="${k}" title="${g === 'released' ? 'Bring back to this division straight away' : 'Restore to the cadre (the administrator approves)'}">↺ Restore</button>` : ''}</div>
+        ${!pend && !back && !viewOnly() ? `<button class="btn sm ghost rs-btn" data-rs="${k}" title="${g === 'released' ? 'Bring back to this division straight away' : 'Restore to the cadre (the administrator approves)'}">↺ Restore</button><button class="btn sm ghost" data-rw="${k}" title="Correct the reason, e.g. Others to Resigned">✎ Reason</button>` : ''}</div>
     </div>`;
   }
   const CADRE_ONE = { FR: 'Forest Ranger', DFR: 'Deputy Ranger / Forester', FG: 'Forest Guard / HFG' };
@@ -429,6 +429,7 @@
     $('#groups').innerHTML = (html + ahtml + rhtml) || `<div class="empty-state"><b>No officers here.</b>Try another filter.</div>`;
     app.querySelectorAll('.rm-why .chip').forEach(b => b.onclick = () => { S.rmWhy = b.dataset.w; drawCards(); });
     app.querySelectorAll('[data-rs]').forEach(b => b.onclick = e => { e.stopPropagation(); restoreOfficer(findO(b.dataset.rs)); });
+    app.querySelectorAll('[data-rw]').forEach(b => b.onclick = e => { e.stopPropagation(); openRemove(findO(b.dataset.rw), true); });
     app.querySelectorAll('.addcard').forEach(b => b.onclick = () => openFinder(b.dataset.add));
     app.querySelectorAll('.ocard:not(.addcard)').forEach(b => {
       b.onclick = e => { if (!e.target.closest('.dl')) openProfile(b.dataset.k); };
@@ -765,7 +766,7 @@
            <button class="btn" id="cancelEdit">Cancel</button><button class="btn primary" id="submitEdit" ${nChanged ? '' : 'disabled'}>${icon.send} Submit for approval</button>`
         : (o.isNew || o.incoming) ? `<span class="ask">Awaiting approval</span><span class="sp"></span><button class="btn" id="okClose">Close</button>`
         : gone ? `<span class="ask rm-ask">${o.status === 'removed' ? outLabel(o) : 'Awaiting approval'}</span><span class="sp"></span>
-           ${o.status === 'removed' && !(o.pending || []).length ? `<button class="btn" id="restoreBtn">↺ ${FL.outGroup(o) === 'released' ? 'Restore to ' + esc(d.Division) : 'Restore to the cadre'}</button>` : ''}<button class="btn" id="okClose">Close</button>`
+           ${o.status === 'removed' && !(o.pending || []).length ? `<button class="btn" id="reasonBtn" title="Correct the reason, e.g. Others to Resigned">✎ Change reason</button><button class="btn" id="restoreBtn">↺ ${FL.outGroup(o) === 'released' ? 'Restore to ' + esc(d.Division) : 'Restore to the cadre'}</button>` : ''}<button class="btn" id="okClose">Close</button>`
         : `<button class="btn rm-btn" id="rmBtn" title="On leave, training or detailment, or promoted, retired, transferred…">${icon.remove} Not working in the division</button>
            ${FL.away(d) ? '<button class="btn" id="backBtn">↺ Back at work</button>' : ''}
            <span class="ask">Is everything correct?</span><span class="sp"></span>
@@ -802,6 +803,7 @@
     } else if (o.isNew || o.incoming || gone) {
       $('#okClose').onclick = () => closeProfile();
       const rb = $('#restoreBtn'); if (rb) rb.onclick = () => restoreOfficer(o);
+      const cb = $('#reasonBtn'); if (cb) cb.onclick = () => openRemove(o, true);
     } else {
       $('#rmBtn').onclick = () => openRemove(o);
       const bb = $('#backBtn'); if (bb) bb.onclick = () => backAtWork(o);
@@ -826,7 +828,9 @@
     return `<div class="notice removed${rel ? ' rel' : ''}"><b>${icon.remove} ${what}${pend ? ': sent for approval' : ''}</b>
       <span>Reason: <b>${esc(why)}</b>. ${pend ? 'The administrator will approve it.' : ''}${back ? ' <b>Restore sent for approval.</b>' : ''} Not counted in the division’s progress, and no details need to be filled or verified.${rel && !pend ? ' Still in the cadre: the division the officer is in can bring them in, or press Restore to bring them back here.' : ''}</span></div>`;
   }
-  function openRemove(o) {
+  /** fix: correct the reason of a released or removed officer (Others to Resigned…). Released to released is saved
+   * straight away; into or out of Removed goes to the administrator, like the removal itself. */
+  function openRemove(o, fix) {
     if (viewOnly()) return;
     const d = o.data, nm = FL.cleanName(d.Name), first = nm.split(' ')[0];
     const names = S.div.schema[o.cadre].map(f => f.name), hasSvc = names.includes(SVC_F), hasRem = names.includes('Remarks');
@@ -835,20 +839,22 @@
       Promoted: 'e.g. promoted to ' + UP, Retired: 'Superannuation or voluntary retirement', Deceased: 'Died in service', Resigned: 'Left the service',
       Transferred: 'Now posted in another division', Suspended: 'Under suspension', Absconding: 'Unauthorised absence',
       'Not known': 'Nobody in the division knows this person', 'Others (write in Remarks)': 'Dismissed, duplicate entry… write the details below' };
-    const away = FL.away(d), awayNow = away ? away.v : '';
-    const radio = r => `<label class="rm-r"><input type="radio" name="rmWhy" value="${esc(r)}" ${r === awayNow ? 'disabled' : ''}><span><b>${esc(r.replace(/\s*\(.*\)$/, ''))}</b><small>${esc(r === awayNow ? 'Already marked' : HINT[r] || '')}</small></span></label>`;
+    const away = FL.away(d), awayNow = fix ? '' : away ? away.v : '', was = fix ? String(d[SVC_F] || '').trim() : '';
+    const same = r => fix && (r === was || (/^Others/.test(r) && /^Others/.test(was)));
+    const radio = r => `<label class="rm-r"><input type="radio" name="rmWhy" value="${esc(r)}" ${r === awayNow || same(r) ? 'disabled' : ''}><span><b>${esc(r.replace(/\s*\(.*\)$/, ''))}</b><small>${esc(r === awayNow ? 'Already marked' : same(r) ? 'The present reason' : HINT[r] || '')}</small></span></label>`;
     // divisions to choose for "Transferred to", by circle
     const divOpts = ((S.meta && S.meta.circles) || []).map(c => `<optgroup label="${esc(c.circle)}">${c.divisions.filter(x => x !== d.Division).map(x => `<option>${esc(x)}</option>`).join('')}</optgroup>`).join('');
     const dlg = smallDialog('rmDlg', `
-      <div class="rm-top">${icon.remove}<span>Not working in the division</span></div>
+      <div class="rm-top">${icon.remove}<span>${fix ? 'Change the reason' : 'Not working in the division'}</span></div>
       <div class="dhead"><div class="initials ${o.cadre}">${esc(FL.initials(d.Name))}</div>
-        <div><h2>${esc(nm)} is not working in ${esc(d.Division)}?</h2>
+        <div><h2>${fix ? `Correct why ${esc(nm)} is out of ${esc(d.Division)}` : `${esc(nm)} is not working in ${esc(d.Division)}?`}</h2>
           <div class="sub"><b>${esc(d.Designation || o.cadre)}</b> · HRMS ID <b class="num">${esc(o.id)}</b> · ${esc(d.Division)}, ${esc(d.Circle)}</div></div>
         <button class="x" data-close aria-label="Close">×</button></div>
       <div class="dbody">
-        ${hasSvc ? `<fieldset class="rm-reasons away"><legend>Away for now <small>stays in the division, still counted and verified · no approval needed</small></legend>
+        ${fix ? `<div class="notice info" style="margin:0 0 12px">Now: <b>${esc(was.replace(/\s*\(.*\)$/, '') || 'not given')}</b>. A change between released reasons is saved straight away. A change to or from Removed (promoted, retired, deceased, resigned) goes to the administrator for approval.</div>` : ''}
+        ${hasSvc && !fix ? `<fieldset class="rm-reasons away"><legend>Away for now <small>stays in the division, still counted and verified · no approval needed</small></legend>
           ${FL.AWAY_REASONS.map(radio).join('')}</fieldset>` : ''}
-        <fieldset class="rm-reasons rel"><legend>Released <small>out of the division for now, still in the cadre · stays in the pool · the administrator approves</small></legend>
+        <fieldset class="rm-reasons rel"><legend>Released <small>out of the division for now, still in the cadre · stays in the pool${fix ? '' : ' · the administrator approves'}</small></legend>
           ${FL.RELEASE_REASONS.map(radio).join('')}</fieldset>
         <fieldset class="rm-reasons"><legend>Removed <small>permanently out of the WB cadre · the administrator approves</small></legend>
           ${FL.GONE_REASONS.map(radio).join('')}</fieldset>
@@ -868,19 +874,37 @@
     dlg.el.querySelector('.dialog').classList.add('rm-dialog');
     const why = () => (q('input[name="rmWhy"]:checked') || {}).value || '';
     const isAway = w => FL.AWAY_REASONS.includes(w);
+    const needOk = w => FL.GONE_REASONS.includes(w) || FL.GONE_REASONS.includes(was);   // fix: does the change need approval?
     const check = () => {
       const w = why(), other = /^Others/.test(w), note = q('#rmNote').value.trim(), aw = isAway(w), tr = w === 'Transferred';
       q('#rmToRow').hidden = w !== 'Promoted'; q('#rmDivRow').hidden = !tr; q('#rmTillRow').hidden = !aw;
-      q('#rmNoteReq').hidden = !other; q('#rmOkRow').hidden = !w || aw;
-      q('#rmGoTxt').textContent = aw ? 'Mark as on ' + w.toLowerCase() : `${FL.GONE_REASONS.includes(w) ? 'Remove' : 'Release'} ${first}, send for approval`;
-      const ok = w && (aw || q('#rmOk').checked) && (!other || note) && (!tr || q('#rmDiv').value);
+      q('#rmNoteReq').hidden = !other; q('#rmOkRow').hidden = !w || aw || fix;
+      q('#rmGoTxt').textContent = fix ? (needOk(w) ? 'Change the reason, send for approval' : 'Save the new reason')
+        : aw ? 'Mark as on ' + w.toLowerCase() : `${FL.GONE_REASONS.includes(w) ? 'Remove' : 'Release'} ${first}, send for approval`;
+      const ok = w && (aw || fix || q('#rmOk').checked) && (!other || note) && (!tr || q('#rmDiv').value);
       q('#rmGo').disabled = !ok;
-      q('#rmAsk').textContent = ok ? (aw ? 'Saved straight away, no approval needed' : 'Ready to send for approval') : !w ? 'Choose a reason'
+      q('#rmAsk').textContent = ok ? (aw || (fix && !needOk(w)) ? 'Saved straight away, no approval needed' : 'Ready to send for approval') : !w ? 'Choose a reason'
         : other && !note ? 'Write the details in remarks' : tr && !q('#rmDiv').value ? 'Choose the division (or Not known)' : 'Tick the box to confirm';
     };
     dlg.el.querySelectorAll('input, textarea, select').forEach(el => { el.addEventListener('change', check); el.addEventListener('input', check); });
     q('#rmGo').onclick = async () => {
       const w = why(), to = q('#rmTo').value.trim(), wef = fromISO(q('#rmDate').value), note = q('#rmNote').value.trim(), dv = q('#rmDiv').value;
+      if (fix) {
+        const detail = [(w === 'Promoted' && to ? 'To ' + to : '') + (w === 'Transferred' ? 'To ' + (dv === 'Not known' ? 'a division not known' : dv) : '') + (wef ? ' w.e.f. ' + wef : ''), note]
+          .map(x => x.trim()).filter(Boolean).join('. ');
+        const b = busy(needOk(w) ? 'Sending for approval…' : 'Saving…', false, 'save');
+        try {
+          const r = await guard(() => API.call('reason', { cadre: o.cadre, id: o.id, circle: d.Circle, division: d.Division, reason: w, note: detail, operator: op() }));
+          if (r.pending) { o.pending = (o.pending || []).concat((r.changes || []).map(c => ({ field: c.field, value: c.value, by: (op() || {}).name, on: 'now' }))); o.status = 'pending'; }
+          else Object.assign(o.data, r.data);
+          delete S.hist[o.cadre + '|' + o.id];
+          try { sessionStorage.removeItem('upmc_div_' + d.Circle + '|' + d.Division); } catch (e) {}
+          b.done(); dlg.close(); closeProfile(true);
+          toast(r.pending ? `New reason for ${nm} sent for approval.` : `Reason for ${nm} changed to ${w.replace(/\s*\(.*\)$/, '')}.`);
+          (S.div.after || drawDivision)(o.cadre + '|' + o.id);
+        } catch (e) { b.done(); }
+        return;
+      }
       if (isAway(w)) {
         const b = busy('Saving…', false, 'save');
         try {
