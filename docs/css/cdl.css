@@ -454,3 +454,11 @@ table.plain { width: 100%; border-collapse: collapse; font-size: 14px; }
 .people tr.term td { background: var(--bad-tint); }
 .people tr.term td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
 .banner.term { background: var(--bad-tint); border: 1.5px solid var(--bad); color: var(--bad-ink); }
+
+/* released / removed from the division (07-12-2026) */
+.out-sec { margin-top: 26px; padding: 16px 18px; border: 1.5px dashed var(--bad, #c0392b); border-radius: 14px; background: var(--bad-tint, #fff6f3); }
+.out-sec h3 { margin: 0 0 10px; font-size: 16px; } .out-sec .k { font-weight: 600; color: var(--bad-ink, #9b2c1f); margin-left: 4px; } .out-sec .faint { font-weight: 400; font-size: 12.5px; }
+.out-grp { margin-top: 12px; } .out-h { margin-bottom: 6px; } .out-grp table { background: #fff; border-radius: 10px; }
+.pill.out-rel { background: #fdf0dc; color: #8a5a0b; border: 1px solid #f0d3a2; } .pill.out-gone { background: var(--bad-soft); color: var(--bad-ink); border: 1px solid #f5c2ab; }
+.nw-key { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; font-size: 13px; }
+.nw-key > div { border: 1px solid var(--line, #e6e1d8); border-left: 4px solid #c47d12; border-radius: 8px; padding: 7px 10px; } .nw-key > .gone { border-left-color: var(--bad, #b4232a); }

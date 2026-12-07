@@ -57,7 +57,7 @@
   const monthOf = s => { const m = /(\d{2})-(\d{2})-(\d{4})/.exec(s || ''); return m ? MON[+m[2] - 1] + ' ' + m[3] : ''; };
   // verified in an earlier round, not yet in this one: "Last verified Nov 2026", in yellow
   const earlier = p => p && p.prevVer ? ` <span class="pill earlier" title="${esc('Verified in an earlier round' + (p.prevOn ? ' on ' + p.prevOn : '') + (p.prevBy ? ' by ' + p.prevBy : '') + '. Verify again for this round.')}">Last verified${monthOf(p.prevOn) ? ' ' + esc(monthOf(p.prevOn)) : ' earlier'}</span>` : '';
-  const pill = (s, p) => `<span class="pill ${s}">${STATUS[s]}</span>${p && p.term && s !== 'remove' ? ` <span class="pill term" title="${esc(p.term.reason)}">Recommended for termination</span>` : ''}${s !== 'confirmed' && s !== 'removed' ? earlier(p) : ''}${p && p.state === 'add-pending' ? ' <span class="pill added">New · awaiting approval</span>' : ''}`;
+  const pill = (s, p) => `<span class="pill ${s}">${STATUS[s]}</span>${p && p.term && s !== 'remove' ? ` <span class="pill term" title="${esc(p.term.reason)}">${esc(S.MARKS[p.term.kind] || S.RECOMMEND)}</span>` : ''}${s !== 'confirmed' && s !== 'removed' ? earlier(p) : ''}${p && p.state === 'add-pending' ? ' <span class="pill added">New · awaiting approval</span>' : ''}`;
   function bar(c) {
     const t = c.active || 1, w = n => (n / t * 100).toFixed(1) + '%';
     return `<div class="bar"><i class="c" style="width:${w(c.confirmed)}"></i><i class="r" style="width:${w(c.ready)}"></i><i class="m" style="width:${w(c.missing)}"></i><i class="p" style="width:${w(c.problem)}"></i></div>`;
@@ -196,6 +196,7 @@
         <tbody>${list.length ? list.map(p => rowHtml(p, lock)).join('') : `<tr><td colspan="12" class="empty-row">${bs && !all.length ? 'No ' + NAMES[ui.cadre][1] + ' added yet. Press “+ Add ' + NAMES[ui.cadre][3] + '”.' : 'No one here with this filter.'}</td></tr>`}</tbody></table></div>
       <div class="below"><div class="row">${addBtn}<span class="faint">${list.length} shown. Click a name to open all the details.</span></div>
         ${!lock && readyHere.length ? `<button class="btn good" data-act="confirm-ready">Verify all ${readyHere.length} ready${ui.range ? ' in ' + esc(ui.range) : ''}</button>` : ''}</div>
+      ${outSection(div, lock)}
       `;
   }
   // Range picker: the division's ranges, or (last) add a new one; a new name goes into Posting places when the person is saved
@@ -231,6 +232,20 @@
   const DATE_OK = /^(\d{2}-\d{2}-\d{4}|\d{4})$/;
   const canVerify = (p, d) => !p.flag && !S.missing(d).length && !(d._dateRaw && !DATE_OK.test(d._dateRaw));
 
+  // released / removed from the division (07-12-2026): not counted; released come back straight away, removed through the admin
+  function outSection(div, lock) {
+    const out = S.outOf(div, ui.cadre); if (!out.length) return '';
+    const row = p => { const back = p.state === 'add-pending', rel = S.outGroup(p) === 'released';
+      return `<tr><td><b>${esc(p.name)}</b>${p.hrms ? `<div class="sub">HRMS ${esc(p.hrms)}</div>` : ''}</td><td><span class="pill ${rel ? 'out-rel' : 'out-gone'}">${esc(p.removal.reason === 'Moved to another division' ? 'Transferred' : p.removal.reason)}</span>${p.removal.to ? `<div class="sub">to ${esc(p.removal.to)}</div>` : ''}</td>
+        <td>${esc(p.removal.remark || '')}</td><td class="faint">${esc(p.removal.by || '')}<br>${esc((p.removal.on || '').slice(0, 10))}</td>
+        <td>${back ? '<span class="pill added">Restore awaiting approval</span>' : lock ? '' : `<button class="btn sm" data-act="restore" data-id="${esc(p.id)}" title="${rel ? 'Back in the list straight away' : 'The admin approves it'}">↺ Restore</button>`}</td></tr>`; };
+    const grp = (g, title, note) => { const l = out.filter(p => S.outGroup(p) === g); if (!l.length) return '';
+      return `<div class="out-grp ${g}"><div class="out-h"><b>${title}</b> <span class="k">${l.length}</span> <span class="faint">${note}</span></div>
+        <div class="tbl-wrap"><table class="plain"><thead><tr><th>Name</th><th>Reason</th><th>Remark</th><th>Marked by</th><th></th></tr></thead><tbody>${l.map(row).join('')}</tbody></table></div></div>`; };
+    return `<section class="out-sec"><h3>Released / removed from the division <span class="k">${out.length}</span> <span class="faint">not counted above</span></h3>
+      ${grp('released', 'Released', 'out for now: transferred, absconding, not known… Restore brings them back straight away.')}
+      ${grp('removed', 'Removed', 'out for good: terminated, resigned, deceased, regularised, duplicate… Restore needs the admin’s approval.')}</section>`;
+  }
   function rowHtml(p, lock) {
     const ed = ui.edit && ui.edit.id === p.id ? ui.edit : null;
     if (ed) return rowEditHtml(p, ed);
@@ -467,10 +482,10 @@
         <button class="btn sm ghost" data-act="close" aria-label="Close">✕</button></div>
       <div class="dr-body">
         ${p && p.flag ? `<div class="banner bad"><b>Problem:</b> ${esc(p.flag)}<div class="row"><button class="btn sm" data-act="flag-keep">They are different people</button><button class="btn sm danger" data-act="flag-dup">This one is the duplicate — remove</button></div></div>` : ''}
-        ${p && p.state === 'remove-pending' ? `<div class="banner warn"><b>Marked as not working:</b> ${esc(p.removal.reason)}${p.removal.remark ? ' — ' + esc(p.removal.remark) : ''}. Waiting for admin approval.
+        ${p && p.state === 'remove-pending' ? `<div class="banner warn"><b>${S.outGroup(p) === 'released' ? 'Released from the division' : 'Removed'}:</b> ${esc(p.removal.reason)}${p.removal.to ? ' to ' + esc(p.removal.to) : ''}${p.removal.remark ? ' — ' + esc(p.removal.remark) : ''}. Waiting for admin approval.
           ${certified ? '' : '<div class="row"><button class="btn sm" data-act="undo-remove">Undo — still working</button></div>'}</div>` : ''}
-        ${p && p.term && p.state === 'active' ? `<div class="banner term"><b>Recommended for termination:</b> ${esc(p.term.reason)} <span class="faint">· ${esc(p.term.by)}, ${esc(p.term.on)}</span>
-          <div class="muted">Stays in the list and is still verified.</div>${lock ? '' : '<div class="row"><button class="btn sm" data-act="term-undo">Withdraw the recommendation</button></div>'}</div>` : ''}
+        ${p && p.term && p.state === 'active' ? `<div class="banner term"><b>${esc(S.MARKS[p.term.kind] || S.RECOMMEND)}:</b> ${esc(p.term.reason)} <span class="faint">· ${esc(p.term.by)}, ${esc(p.term.on)}</span>
+          <div class="muted">Stays in the list and is still verified.</div>${lock ? '' : '<div class="row"><button class="btn sm" data-act="term-undo">Take the mark off</button></div>'}</div>` : ''}
         ${p && p.state === 'add-pending' ? '<div class="banner info">Added by the division. The admin approves new people before they count.</div>' : ''}
         ${certified ? '<div class="banner good">This list is certified. Details are locked.</div>' : ''}
         <div class="banner warn" id="drMiss" ${m.length && !lock ? '' : 'hidden'}>Still to fill: ${m.map(f => S.LABEL[f]).join(', ')}.</div>
@@ -573,17 +588,32 @@
       <li><b>Certify.</b> When everyone is verified, the DFO certifies the division and the list is locked.</li></ol>
       <div class="acts"><button class="btn primary" data-act="mclose">OK</button></div>`);
   }
+  // not working in the division (07-12-2026): released (out for now) or removed (out for good), both approved by the admin; or a red mark, staying in the list
+  const NW_HINT = { Transferred: 'Now working in another division', Absconding: 'Unauthorised absence', 'Not known': 'Nobody in the division knows this person',
+    'Other (for now)': 'Write the details in the remark', Terminated: 'Services ended by the division', Resigned: 'Left the work', Deceased: 'Died',
+    Regularised: 'Now a regular employee', 'Duplicate entry': 'Listed twice', 'Other (for good)': 'Write the details in the remark' };
   function notWorking() {
-    const p = S.find(dr.id), canRec = p && p.state === 'active' && !p.term;
-    openModal(`<h2>Mark as not working</h2><p class="muted">${esc(dr.draft.name)} will be taken off the list once the admin approves.${canRec ? ' <b>Recommended for termination</b> keeps the person in the list, marked red.' : ''}</p>
+    const p = S.find(dr.id), canMark = p && p.state === 'active' && !p.term, div = dr.draft.division;
+    const opt = r => `<option value="${esc(r)}" title="${esc(NW_HINT[r] || '')}">${esc(r)}${NW_HINT[r] ? ' — ' + esc(NW_HINT[r]) : ''}</option>`;
+    const divOpts = S.divisions().filter(d => d.division !== div).sort((a, b) => a.circle.localeCompare(b.circle) || a.division.localeCompare(b.division));
+    const byCircle = [...new Set(divOpts.map(d => d.circle))].map(c => `<optgroup label="${esc(c)}">${divOpts.filter(d => d.circle === c).map(d => `<option>${esc(d.division)}</option>`).join('')}</optgroup>`).join('');
+    openModal(`<h2>Not working in ${esc(div)}?</h2>
+      <div class="nw-key"><div class="rel"><b>Released</b> out of the division for now. Press Restore to bring them back straight away.</div>
+        <div class="gone"><b>Removed</b> out for good. Bringing them back needs the admin’s approval.</div></div>
+      <p class="muted" style="margin:8px 0 0">Both are approved by the admin. ${canMark ? '<b>Recommended for termination</b> and <b>Not fit for service</b> keep the person in the list, marked red, with no approval.' : ''}</p>
       <div class="field"><label>Reason <span class="req">*</span></label><select id="nwReason"><option value="">— Choose —</option>
-        <optgroup label="Taken off the list (admin approves)">${S.REASONS.map(r => `<option>${r}</option>`).join('')}</optgroup>
-        ${canRec ? `<optgroup label="Stays in the list"><option>${S.RECOMMEND}</option></optgroup>` : ''}</select></div>
+        <optgroup label="Released: out of the division for now">${S.RELEASE.map(opt).join('')}</optgroup>
+        <optgroup label="Removed: out for good">${S.GONE.map(opt).join('')}</optgroup>
+        ${canMark ? `<optgroup label="Stays in the list, marked red">${Object.keys(S.MARKS).map(k => `<option value="mark:${k}">${esc(S.MARKS[k])}</option>`).join('')}</optgroup>` : ''}</select></div>
+      <div class="field" id="nwToRow" hidden><label>Moved to <span class="req">*</span></label><select id="nwTo"><option value="">— Choose the division —</option><option>Not known</option>${byCircle}</select>
+        <div class="faint" style="margin-top:4px">Once the admin approves, the person moves to that division with all the details, to be verified there.</div></div>
       <div class="field"><label>Remark <span class="req" id="nwReq" hidden>*</span></label><input type="text" id="nwRemark" placeholder="e.g. left in June 2026"></div>
-      <div class="acts"><button class="btn" data-act="mclose">Cancel</button><button class="btn danger" data-act="nw-ok">Mark as not working</button></div>`);
+      <div class="acts"><button class="btn" data-act="mclose">Cancel</button><button class="btn danger" data-act="nw-ok">Send to the admin</button></div>`);
     const sel = $('#nwReason'), btn = $('[data-act=nw-ok]');
-    sel.onchange = () => { const rec = sel.value === S.RECOMMEND; $('#nwReq').hidden = !rec; btn.textContent = rec ? 'Recommend for termination' : 'Mark as not working';
-      $('#nwRemark').placeholder = rec ? 'Reason, e.g. not fit for work as per the DFO' : 'e.g. left in June 2026'; };
+    sel.onchange = () => { const v = sel.value, mark = /^mark:/.test(v), k = v.slice(5);
+      $('#nwReq').hidden = !(mark || /^Other/.test(v)); $('#nwToRow').hidden = v !== 'Transferred';
+      btn.textContent = mark ? 'Mark as ' + S.MARKS[k].toLowerCase() : 'Send to the admin';
+      $('#nwRemark').placeholder = k === 'unfit' ? 'Why, e.g. not fit for duty as per the DFO' : mark ? 'Reason, e.g. not fit for work as per the DFO' : v === 'Transferred' ? 'e.g. order no. and date' : 'e.g. left in June 2026'; };
   }
   function certifyModal() {
     const c = S.counts(S.people(ui.div, ui.cadre));
@@ -669,10 +699,10 @@
     app.innerHTML = `<div class="head"><div class="grow"><h1>Approvals</h1><p class="muted">Divisions' edits save straight away. Only new people and removals wait here.</p></div>
       ${list.length > 1 ? `<button class="btn good" data-act="approve-all">Approve all ${list.length}</button>` : ''}</div>
       <div class="card">${list.length ? `<div style="overflow-x:auto"><table class="plain"><thead><tr><th>Request</th><th>Person</th><th>Division</th><th>Details</th><th>By</th><th></th></tr></thead><tbody>
-        ${list.map(p => `<tr><td>${p.state === 'add-pending' ? '<span class="pill added">Add new person</span>' : '<span class="pill remove">Not working</span>'}${p.cadre !== 'CDL' ? ' <span class="pill bs">' + NAMES[p.cadre][0] + '</span>' : ''}</td>
+        ${list.map(p => `<tr><td>${p.state === 'add-pending' ? (p.removal && p.removal.restore ? '<span class="pill added">Restore</span>' : '<span class="pill added">Add new person</span>') : `<span class="pill remove">${S.outGroup(p) === 'released' ? 'Release' : 'Remove'}</span>`}${p.cadre !== 'CDL' ? ' <span class="pill bs">' + NAMES[p.cadre][0] + '</span>' : ''}</td>
           <td><b>${esc(p.name)}</b><div class="faint">${esc(p.range)}${p.beat ? ', ' + esc(p.beat) : ''}</div></td><td>${esc(p.division)}</td>
-          <td>${p.state === 'add-pending' ? esc(p.duty || 'Duty not filled') + (p.pay != null ? ' · Rs ' + esc(p.pay) : '') : esc(p.removal.reason) + (p.removal.remark ? ' — ' + esc(p.removal.remark) : '')}</td>
-          <td class="faint">${esc(p.state === 'add-pending' ? p.updBy : p.removal.by)}<br>${esc(p.state === 'add-pending' ? p.updOn : p.removal.on)}</td>
+          <td>${p.state === 'add-pending' && p.removal && p.removal.restore ? 'Back from: ' + esc(p.removal.reason) : p.state === 'add-pending' ? esc(p.duty || 'Duty not filled') + (p.pay != null ? ' · Rs ' + esc(p.pay) : '') : esc(p.removal.reason) + (p.removal.to ? ' to <b>' + esc(p.removal.to) + '</b>' + (p.removal.to !== 'Not known' ? ' <span class="faint">(moves there on approval)</span>' : '') : '') + (p.removal.remark ? ' — ' + esc(p.removal.remark) : '')}</td>
+          <td class="faint">${esc(p.state === 'add-pending' ? (p.removal && p.removal.restore ? p.removal.restore.by : p.updBy) : p.removal.by)}<br>${esc(p.state === 'add-pending' ? (p.removal && p.removal.restore ? p.removal.restore.on : p.updOn) : p.removal.on)}</td>
           <td><div class="row" style="flex-wrap:nowrap"><button class="btn sm good" data-act="approve" data-id="${esc(p.id)}">Approve</button><button class="btn sm" data-act="reject" data-id="${esc(p.id)}">Reject</button></div></td></tr>`).join('')}
         </tbody></table></div>` : '<p class="muted" style="margin:0">Nothing waiting. Try it: as an operator, mark someone as not working or add a person.</p>'}</div>`;
   }
@@ -802,11 +832,16 @@
       case 'save-confirm': saveDrawer(true); break;
       case 'unconfirm': S.unconfirm(dr.id); toast('Verification removed'); render(); openPerson(dr.id, dr.list); break;
       case 'not-working': notWorking(); break;
-      case 'term-undo': S.recommend(dr.id, ''); toast('Recommendation withdrawn'); render(); openPerson(dr.id, dr.list); break;
-      case 'nw-ok': { const r = $('#nwReason').value; if (!r) { toast('Choose a reason'); break; }
-        if (r === S.RECOMMEND) { const why = $('#nwRemark').value.trim(); if (why.length < 5) { toast('Write the reason, e.g. not fit for work as per the DFO'); break; }
-          S.update(dr.id, changes()); S.recommend(dr.id, why); closeModal(); toast('Marked as recommended for termination'); render(); openPerson(dr.id, dr.list); break; }
-        S.update(dr.id, changes()); S.markNotWorking(dr.id, r, $('#nwRemark').value.trim()); closeModal(); toast('Sent to the admin for approval'); render(); openPerson(dr.id, dr.list); break; }
+      case 'term-undo': S.recommend(dr.id, ''); toast('Mark taken off'); render(); openPerson(dr.id, dr.list); break;
+      case 'nw-ok': { const r = $('#nwReason').value, rem = $('#nwRemark').value.trim(); if (!r) { toast('Choose a reason'); break; }
+        if (/^mark:/.test(r)) { const k = r.slice(5); if (rem.length < 5) { toast('Write the reason in the remark'); break; }
+          S.update(dr.id, changes()); S.recommend(dr.id, rem, k); closeModal(); toast('Marked as ' + S.MARKS[k].toLowerCase()); render(); openPerson(dr.id, dr.list); break; }
+        if (/^Other/.test(r) && rem.length < 3) { toast('Write the details in the remark'); break; }
+        const to = r === 'Transferred' ? $('#nwTo').value : ''; if (r === 'Transferred' && !to) { toast('Choose the division (or Not known)'); break; }
+        S.update(dr.id, changes()); S.markNotWorking(dr.id, r, rem, false, to); closeModal(); toast('Sent to the admin for approval'); render(); openPerson(dr.id, dr.list); break; }
+      case 'restore': { const q = S.find(t.dataset.id); if (!q) break; const rel = S.outGroup(q) === 'released';
+        if (!confirm(rel ? `Bring ${q.name} back to ${q.division}? They are in the list again straight away, to be verified.` : `Restore ${q.name}? The admin approves it first.`)) break;
+        S.restore(q.id); toast(rel ? q.name + ' is back in the list' : 'Restore sent to the admin'); render(); break; }
       case 'undo-remove': S.undoRemoval(dr.id); render(); openPerson(dr.id, dr.list); break;
       case 'flag-keep': S.resolveFlag(dr.id, false); toast('Marked as different people'); render(); openPerson(dr.id, dr.list); break;
       case 'flag-dup': S.resolveFlag(dr.id, true); toast('Sent to the admin for removal'); render(); openPerson(dr.id, dr.list); break;

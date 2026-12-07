@@ -20,8 +20,14 @@
   const DISTRICTS = ['Alipurduar', 'Bankura', 'Birbhum', 'Cooch Behar', 'Dakshin Dinajpur', 'Darjeeling', 'Hooghly', 'Howrah', 'Jalpaiguri', 'Jhargram',
     'Kalimpong', 'Kolkata', 'Malda', 'Murshidabad', 'Nadia', 'North 24 Parganas', 'Paschim Bardhaman', 'Paschim Medinipur', 'Purba Bardhaman',
     'Purba Medinipur', 'Purulia', 'South 24 Parganas', 'Uttar Dinajpur', 'Outside West Bengal'];
-  const REASONS = ['Left the work', 'Terminated', 'Moved to another division', 'Deceased', 'Regularised', 'Duplicate entry', 'Other'];
+  // not working in the division (07-12-2026): released = out for now, the division restores them straight away;
+  // removed = out for good, restored only with the admin's approval. Both wait for the admin first. Old words: Moved to another division, Left the work, Other.
+  const RELEASE = ['Transferred', 'Absconding', 'Not known', 'Other (for now)'];
+  const GONE = ['Terminated', 'Resigned', 'Deceased', 'Regularised', 'Duplicate entry', 'Other (for good)'];
+  const REASONS = GONE.concat(RELEASE);
+  const outGroup = p => ['Transferred', 'Moved to another division', 'Absconding', 'Not known', 'Other (for now)'].includes(String((p && p.removal && p.removal.reason) || '')) ? 'released' : 'removed';
   const RECOMMEND = 'Recommended for termination';   // stays in the list, marked red (06-12-2026)
+  const MARKS = { term: RECOMMEND, unfit: 'Not fit for service' };   // the two red marks; the person stays in the list
 
   // field key -> label (also the order of the form)
   const LABEL = { name: 'Name', hrms: 'HRMS ID', mode: 'Mode of engagement', agency: 'Agency name', date: 'Engagement date', district: 'District', range: 'Range',
@@ -65,13 +71,12 @@
     Object.keys(r).forEach(k => { if (k[0] !== '_' && typeof r[k] === 'string' && r[k] && DASHES.test(r[k])) r[k] = ''; });   // shown as blank, to be filled
     return r;
   }
-  /** Puts rows from the API in place of ours (a removed person leaves the list). */
+  /** Puts rows from the API in place of ours (released / removed people stay, shown at the bottom of the division). */
   function apply(rows) {
     (rows || []).forEach(r => {
       normal(r);
       const i = st.people.findIndex(p => p.id === r.id);
-      if (r.state === 'removed') { if (i >= 0) st.people.splice(i, 1); }
-      else if (i >= 0) st.people[i] = r;
+      if (i >= 0) st.people[i] = r;
       else if (st.loaded[r.division]) st.people.push(r);
     });
   }
@@ -199,21 +204,31 @@
     return n;
   }
 
-  function markNotWorking(id, reason, remark, quiet) {
+  function markNotWorking(id, reason, remark, quiet, to) {
     const p = find(id); if (!p || locked(p.division, p.cadre)) return;
-    if (!quiet) send('notWorking', { id, reason, remark }, p.division);
+    if (!quiet) send('notWorking', to ? { id, reason, remark, to } : { id, reason, remark }, p.division);
     if (p.state === 'add-pending') { p.state = 'removed'; log(p, 'New person withdrawn', '', '', reason); save(); return; }
-    p.state = 'remove-pending'; p.removal = { reason, remark, by: st.user.name, on: now() };
+    p.state = 'remove-pending'; p.removal = { reason, remark, by: st.user.name, on: now() }; if (to) p.removal.to = to;
     log(p, 'Marked not working', 'Reason', '', reason + (remark ? ' (' + remark + ')' : ''));
     save();
   }
-  /** Recommended for termination: stays in the list, marked red; no approval. An empty reason takes the mark off. */
-  function recommend(id, reason) {
+  /** Recommended for termination, or not fit for service (kind 'unfit'): stays in the list, marked red; no approval. An empty reason takes the mark off. */
+  function recommend(id, reason, kind) {
     const p = find(id); if (!p || locked(p.division, p.cadre)) return;
-    if (reason) { p.term = { reason, by: st.user.name, on: now() }; log(p, RECOMMEND, 'Reason', '', reason); }
-    else { p.term = null; log(p, 'Termination recommendation withdrawn', '', '', ''); }
-    send('recommend', reason ? { id, reason } : { id, withdraw: true }, p.division); save();
+    kind = kind === 'unfit' ? 'unfit' : 'term';
+    if (reason) { p.term = { reason, kind, by: st.user.name, on: now() }; log(p, MARKS[kind], 'Reason', '', reason); }
+    else { log(p, (MARKS[(p.term || {}).kind] || RECOMMEND) + ': withdrawn', '', '', ''); p.term = null; }
+    send('recommend', reason ? { id, reason, kind } : { id, withdraw: true }, p.division); save();
   }
+  /** Released: back in the division straight away. Removed: the restore waits for the admin. */
+  function restore(id) {
+    const p = find(id); if (!p || p.state !== 'removed' || !p.removal || locked(p.division, p.cadre)) return;
+    if (outGroup(p) === 'released') { log(p, 'Back in the division', 'Reason', p.removal.reason, ''); p.state = 'active'; p.ver = ''; p.removal = null; }
+    else { p.state = 'add-pending'; p.removal.restore = { by: st.user.name, on: now() }; log(p, 'Restore requested', 'Reason', p.removal.reason, ''); }
+    send('restore', { id }, p.division); save();
+  }
+  /** Released / removed people of a division (only those taken off with a reason; withdrawn or rejected additions are not shown). */
+  function outOf(div, cadre) { return st.people.filter(p => p.division === div && p.removal && (p.state === 'removed' || (p.state === 'add-pending' && p.removal.restore)) && (!cadre || (p.cadre === whole(cadre) && inPart(p, cadre)))); }
   function undoRemoval(id) { const p = find(id); if (p && p.state === 'remove-pending') { p.state = 'active'; delete p.removal; log(p, 'Removal withdrawn', '', '', ''); send('undoRemoval', { id }, p.division); save(); } }
 
   /** Double entry: either both are real people, or this one is the duplicate. */
@@ -241,7 +256,7 @@
   function decide(id, approve) {
     if (LIVE) { const r = pending().find(x => x.id === id); if (r) { r.state = approve === (r.state === 'add-pending') ? 'active' : 'removed'; send('decide', { id, approve }, r.division); st.pendingRows = st.pendingRows.filter(x => x.id !== id); if (st.meta) st.meta.pending = Math.max(0, st.meta.pending - 1); } return; }
     const p = find(id); if (!p) return;
-    if (p.state === 'add-pending') { p.state = approve ? 'active' : 'removed'; log(p, approve ? 'Addition approved' : 'Addition rejected', '', '', ''); }
+    if (p.state === 'add-pending') { const back = p.removal && p.removal.restore; p.state = approve ? 'active' : 'removed'; if (back) { if (approve) p.removal = null; else delete p.removal.restore; } log(p, back ? (approve ? 'Restore approved' : 'Restore rejected') : approve ? 'Addition approved' : 'Addition rejected', '', '', ''); }
     else if (p.state === 'remove-pending') { p.state = approve ? 'removed' : 'active'; log(p, approve ? 'Removal approved' : 'Removal rejected', '', '', ''); if (!approve) delete p.removal; }
     save();
   }
@@ -262,7 +277,7 @@
   // cadre: 'CDL' or 'BS'; null for both (range and beat suggestions)
   const whole = c => /^CDL./.test(c || '') ? 'CDL' : c;   // CDLD / CDLA → the CDL list they are part of
   const inPart = (p, c) => !/^CDL./.test(c || '') || (c === 'CDLA') === (p.mode === 'Through agency');
-  function people(div, cadre = 'CDL') { return st.people.filter(p => p.division === div && p.state !== 'removed' && (!cadre || (p.cadre === whole(cadre) && inPart(p, cadre)))); }
+  function people(div, cadre = 'CDL') { return st.people.filter(p => p.division === div && p.state !== 'removed' && !(p.removal && p.removal.restore) && (!cadre || (p.cadre === whole(cadre) && inPart(p, cadre)))); }
   // verified in an earlier round, not yet in this one
   const earlyOnly = (p, s) => !!p.prevVer && /^(ready|missing|problem)$/.test(s || status(p));
   function counts(list) {
@@ -356,6 +371,6 @@
     get pendingLoaded() { return !LIVE || !!st.pendingRows; }, get logLoaded() { return !LIVE || !!st.logAt; }, api: API, get saving() { return waiting; },
     onError: fn => { hooks.error = fn; }, onBusy: fn => { hooks.busy = fn; }, BS_PAY, CADRES, DUTIES, PLACES, HQ, DIV_PLACES, RANGE_PLACES, MODES, show: fmt, original, changed, lastEdit, DISTRICTS, REASONS, LABEL, REQUIRED, REQUIRED_BS,
     get user() { return st.user; }, get log() { return st.log; }, get all() { return st.people; }, get pendingCount() { return LIVE ? (st.meta ? st.meta.pending : 0) : pending().length; },
-    find, people, counts, earlyOnly, divisions, status, missing, update, confirm, unconfirm, bulk, markNotWorking, undoRemoval, resolveFlag, recommend, RECOMMEND,
+    find, people, counts, earlyOnly, divisions, status, missing, update, confirm, unconfirm, bulk, markNotWorking, undoRemoval, resolveFlag, recommend, RECOMMEND, MARKS, RELEASE, GONE, outGroup, outOf, restore,
     addPerson, pending, decide, similar, canCertify, certify, reopen, locked, certifiedBy: (div, cadre) => st.certified[ck(div, cadre)] || null, signIn, signOut, reset };
 })();
