@@ -138,7 +138,9 @@
   }
 
   // total staff of a division (or of the divisions in view), with how many are verified
-  const staffCell = (all, ver) => `<td class="r tp-st"><b>${n(all)}</b><small>${all ? n(ver) + ' verified · ' + pct(ver, all) + '%' : 'no staff listed'}</small></td>`;
+  const staffCell = (all, ver) => `<td class="r tp-st"><b>${n(all)}</b>${all ? '' : '<small>no staff listed</small>'}</td>`;
+  // verified of the total staff, every cadre together, with % and a bar (07-12-2026)
+  const verCell = (all, ver) => !all ? '<td class="tp-c none">·</td>' : `<td class="tp-c tp-ver"><b>${pct(ver, all)}%</b><span class="tp-bar"><i style="width:${pct(ver, all)}%"></i></span><small>${n(ver)} / ${n(all)}</small></td>`;
   // the last row: every division in view taken together
   function totalRow(list) {
     const T = list.map(tally), sum = f => list.reduce((a, r, i) => a + f(r, T[i]), 0);
@@ -146,7 +148,7 @@
     const withLists = T.filter(t => t.ks.length).length, mailOk = T.filter(t => t.mail.done).length;
     const cad = k => { const tot = sum(r => has(r, k) ? r.c[k].total : 0), dn = sum(r => has(r, k) ? r.c[k].done : 0), marked = list.filter(r => has(r, k) && doneOf(r, k, 'ver')).length, of = list.filter(r => has(r, k)).length;
       return !tot ? '<td class="tp-c none">·</td>' : `<td class="tp-c"><b>${pct(dn, tot)}%</b><span class="tp-bar"><i style="width:${pct(dn, tot)}%"></i></span><small>${n(dn)} / ${n(tot)}</small><small>${marked} / ${of} done</small></td>`; };
-    return `<tfoot><tr class="tp-tot"><td class="tn"><b class="tp-dn">Total</b><div class="faint">${list.length} division${list.length === 1 ? '' : 's'}${F.circle ? ' · ' + esc(F.circle) : ''}</div></td>${staffCell(sum(staffOf), sum(verOf))}
+    return `<tfoot><tr class="tp-tot"><td class="tn"><b class="tp-dn">Total</b><div class="faint">${list.length} division${list.length === 1 ? '' : 's'}${F.circle ? ' · ' + esc(F.circle) : ''}</div></td>${staffCell(sum(staffOf), sum(verOf))}${verCell(sum(staffOf), sum(verOf))}
       <td class="tp-p"><b>${signed} / ${list.length}</b><small>signed up</small></td><td class="tp-p"><b>${plDone} / ${withPl}</b><small>confirmed</small></td>${CADRES.map(([k]) => cad(k)).join('')}
       <td class="tp-p"><b>${mailOk} / ${withLists}</b><small>approved</small></td><td class="r num"><b>${sum((r, t) => t.done)}</b><small> / ${sum((r, t) => t.all)}</small></td>${FU().admins.map(() => '<td></td>').join('')}</tr></tfoot>`;
   }
@@ -156,6 +158,7 @@
     const MAIL = m => !m.all ? -1 : m.done ? 4 + m.approved / 100 : m.sent ? 3 : m.approved ? 2 : m.returned ? 1 : 0;
     if (k === 'div') return r => r.division;
     if (k === 'staff') return staffOf;
+    if (k === 'ver') return r => { const a = staffOf(r); return a ? verOf(r) / a + verOf(r) / 1e7 : -1; };   // % verified, then more verified first
     if (k === 'signed') return r => { const a = r.accounts || {}; return (a.active || 0) * 1000 + (a.pending || 0); };
     if (k === 'places') return r => !r.places ? -1e9 : placesDone(r) ? 1e9 : (r.places.confirmed ? 0 : -0.5) - r.places.check;   // confirmed first, then fewest left to check
     if (k === 'mail') return r => MAIL(tally(r).mail);
@@ -164,7 +167,7 @@
     if (k.indexOf('fu:') === 0) { const a = FU().admins.find(x => 'fu:' + x.slot === k); return r => a ? fuCount(r, a) : 0; }
     return null;
   }
-  const sortName = k => k === 'div' ? 'division' : k === 'staff' ? 'total staff' : k === 'signed' ? 'signed up' : k === 'places' ? 'posting places' : k === 'mail' ? 'mail' : k === 'done' ? 'done'
+  const sortName = k => k === 'div' ? 'division' : k === 'staff' ? 'total staff' : k === 'ver' ? 'staff verified' : k === 'signed' ? 'signed up' : k === 'places' ? 'posting places' : k === 'mail' ? 'mail' : k === 'done' ? 'done'
     : k.indexOf('c:') === 0 ? (CADRES.find(([c]) => 'c:' + c === k) || [, k])[1] : k.indexOf('fu:') === 0 ? 'Admin ' + k.slice(3) : k;
   // a sortable heading, with ▼ / ▲ when it is the sort, else a faint ⇅
   const sth = (k, label, cls) => { const on = F.sk === k, arrow = !on ? '⇅' : (k === 'div' ? (F.sd === 1 ? '▲' : '▼') : (F.sd === 1 ? '▼' : '▲'));
@@ -205,9 +208,9 @@
         <span class="tp-legend"><b class="tp-lg vdone">✓</b> verification done: all verified, or marked done by the division</span>
       </div>
       ${F.edit && API.user.isSuper ? fuEditor() : ''}
-      <div class="tablecard"><div class="tscroll"><table class="hr-table tp-table"><thead><tr>${sth('div', 'Division')}${sth('staff', 'Total staff', 'r')}${sth('signed', 'Signed up')}${sth('places', 'Posting places')}${CADRES.map(([k, l]) => sth('c:' + k, l)).join('')}${sth('mail', 'Mail to APCCF, PMC')}${sth('done', 'Done', 'r')}${FU().admins.map(a => sth('fu:' + a.slot, 'Admin ' + a.slot + ' · ' + a.name, 'tp-fuh')).join('')}</tr></thead><tbody>
-        ${list.map(r => { const t = tally(r); return `<tr data-div="${esc(r.division)}" tabindex="0"><td class="tn"><b class="tp-dn">${esc(r.division)}</b><div class="faint">${esc(r.circle)}</div><button type="button" class="tp-ct" data-ct title="DFO and ADFO: call, WhatsApp, e-mail">☎ Contact</button></td>${staffCell(staffOf(r), verOf(r))}${signedCell(r)}${placesCell(r)}${CADRES.map(([k]) => cell(r, k)).join('')}${mailCell(r)}
-          <td class="r num"><b class="${t.all && t.done === t.all ? 'tp-all' : ''}">${t.done}</b><small> / ${t.all}</small></td>${FU().admins.map(a => fuCell(r, a)).join('')}</tr>`; }).join('') || `<tr><td colspan="${CADRES.length + 6 + FU().admins.length}" class="faint" style="padding:22px">No division here with this filter.</td></tr>`}
+      <div class="tablecard"><div class="tscroll"><table class="hr-table tp-table"><thead><tr>${sth('div', 'Division')}${sth('staff', 'Total staff', 'r')}${sth('ver', 'Staff verified')}${sth('signed', 'Signed up')}${sth('places', 'Posting places')}${CADRES.map(([k, l]) => sth('c:' + k, l)).join('')}${sth('mail', 'Mail to APCCF, PMC')}${sth('done', 'Done', 'r')}${FU().admins.map(a => sth('fu:' + a.slot, 'Admin ' + a.slot + ' · ' + a.name, 'tp-fuh')).join('')}</tr></thead><tbody>
+        ${list.map(r => { const t = tally(r); return `<tr data-div="${esc(r.division)}" tabindex="0"><td class="tn"><b class="tp-dn">${esc(r.division)}</b><div class="faint">${esc(r.circle)}</div><button type="button" class="tp-ct" data-ct title="DFO and ADFO: call, WhatsApp, e-mail">☎ Contact</button></td>${staffCell(staffOf(r), verOf(r))}${verCell(staffOf(r), verOf(r))}${signedCell(r)}${placesCell(r)}${CADRES.map(([k]) => cell(r, k)).join('')}${mailCell(r)}
+          <td class="r num"><b class="${t.all && t.done === t.all ? 'tp-all' : ''}">${t.done}</b><small> / ${t.all}</small></td>${FU().admins.map(a => fuCell(r, a)).join('')}</tr>`; }).join('') || `<tr><td colspan="${CADRES.length + 7 + FU().admins.length}" class="faint" style="padding:22px">No division here with this filter.</td></tr>`}
       </tbody>${list.length ? totalRow(list) : ''}</table></div><div class="tfoot"><span class="faint">${list.length} division${list.length === 1 ? '' : 's'} · point at a cell for the numbers, when and by whom · click a division to open it</span></div></div>`;
     app.querySelector('#tpRefresh').onclick = () => render(app, true);
     app.querySelector('#tpCsv').onclick = () => csv(list);
@@ -228,17 +231,17 @@
 
   function csv(list) {
     const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-    const head = ['Circle', 'Division', 'Total staff', 'Total verified', 'Accounts working', 'Accounts waiting for approval', 'Posting places'].concat(...CADRES.map(([, l]) => [l + ' people', l + ' verified', l + ' verified %', l + ' verification done'])).concat(['Mail to APCCF, PMC', 'Steps done', 'Steps in all'], FU().admins.map(a => 'Admin ' + a.slot + ' (' + a.name + ')'));
+    const head = ['Circle', 'Division', 'Total staff', 'Total verified', 'Verified %', 'Accounts working', 'Accounts waiting for approval', 'Posting places'].concat(...CADRES.map(([, l]) => [l + ' people', l + ' verified', l + ' verified %', l + ' verification done'])).concat(['Mail to APCCF, PMC', 'Steps done', 'Steps in all'], FU().admins.map(a => 'Admin ' + a.slot + ' (' + a.name + ')'));
     const lines = [head.map(q).join(',')].concat(list.map(r => {
       const t = tally(r), p = r.places;
       const pl = !p ? '' : placesDone(r) ? 'Confirmed ' + String(p.confirmed.on).slice(0, 10) : p.check ? p.check + ' to check' : 'Not confirmed';
       const a = r.accounts || { active: 0, pending: 0 };
       const m = t.mail, mail = !m.all ? '' : m.done ? 'Approved' : m.sent ? 'Sent, awaiting approval' : m.returned ? 'Returned' : m.approved ? m.approved + ' of ' + m.all + ' approved' : 'Not sent';
-      return [r.circle, r.division, staffOf(r), verOf(r), a.active, a.pending, pl].concat(...CADRES.map(([k]) => { if (!has(r, k)) return ['', '', '', '']; const v = stOf(r, k, 'ver');
+      return [r.circle, r.division, staffOf(r), verOf(r), pct(verOf(r), staffOf(r)), a.active, a.pending, pl].concat(...CADRES.map(([k]) => { if (!has(r, k)) return ['', '', '', '']; const v = stOf(r, k, 'ver');
         return [r.c[k].total, r.c[k].done, pct(r.c[k].done, r.c[k].total), v ? 'Done ' + v[1] : allVer(r, k) ? 'Done (all verified)' : '']; })).concat([mail, t.done, t.all], FU().admins.map(a => fuCount(r, a) + ' of ' + a.steps.length + (a.steps.length ? ': ' + a.steps.map(st => (fuMark(r, a, st) ? '✓ ' : '✗ ') + st.label).join('; ') : ''))).map(q).join(',');
     }));
     const sum = f => list.reduce((x, r) => x + f(r), 0), cadSum = (k, f) => sum(r => has(r, k) ? r.c[k][f] : 0);
-    lines.push(['Total', list.length + ' divisions', sum(staffOf), sum(verOf), sum(r => (r.accounts || {}).active || 0), sum(r => (r.accounts || {}).pending || 0), list.filter(placesDone).length + ' confirmed']
+    lines.push(['Total', list.length + ' divisions', sum(staffOf), sum(verOf), pct(sum(verOf), sum(staffOf)), sum(r => (r.accounts || {}).active || 0), sum(r => (r.accounts || {}).pending || 0), list.filter(placesDone).length + ' confirmed']
       .concat(...CADRES.map(([k]) => [cadSum(k, 'total'), cadSum(k, 'done'), pct(cadSum(k, 'done'), cadSum(k, 'total')), list.filter(r => has(r, k) && doneOf(r, k, 'ver')).length + ' done']))
       .concat([list.filter(r => tally(r).mail.done).length + ' approved', sum(r => tally(r).done), sum(r => tally(r).all)]).map(q).join(','));
     const a = document.createElement('a');
