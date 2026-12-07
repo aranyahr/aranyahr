@@ -35,7 +35,7 @@
   const postingVerified = d => fullyVerified(d) || d.Verification === V_POSTING;
   // Removed from the WB FR / DFR / FG cadre (promoted, retired, deceased…): approved, or sent for approval
   const SVC_F = 'Deceased/Retired/Absconding etc';
-  const CADRE_WB = { FR: 'WB Forest Ranger cadre', DFR: 'WB Deputy Ranger / Forester cadre', FG: 'WB Forest Guard / HFG cadre' };
+  const CADRE_WB = { FR: 'Forest Ranger cadre', DFR: 'Deputy Ranger / Forester cadre', FG: 'Forest Guard / HFG cadre' };
   const removalPending = o => (o.pending || []).some(p => p.field === 'Verification' && p.value === FL.REMOVED);
   const outOfCadre = FL.outOfCadre;
   // "Removed from … : Transferred to X" in the Remarks (or the remarks sent for approval)
@@ -424,8 +424,8 @@
         <div class="cards">${list.map(o => card(o, i++)).join('')}</div></div>`; };
     const rhtml = rvAll.length ? `<section class="removed-sec"><div class="group-h rm-h"><h3>Released / removed from the division</h3><span>${rvAll.length}</span><small class="gone-n">not counted in the progress above</small></div>
       ${whys.length > 1 ? `<div class="chips rm-why">${['', ...whys].map(w => `<button class="chip rm-chip${(S.rmWhy || '') === w ? ' on' : ''}" data-w="${esc(w)}">${w ? esc(w) : 'All'}<span class="n">${w ? rvAll.filter(o => why(o) === w).length : rvAll.length}</span></button>`).join('')}</div>` : ''}
-      ${block('released', 'Released', 'Out of the division for now, still in the WB cadre: <b>transferred, suspended, absconding, not known</b>, or <b>others</b> (dismissed, duplicate entry…, details in Remarks). They stay in the pool, so the division they are in can bring them in. <b>Restore</b> brings them back here straight away. A wrong reason can be corrected with <b>✎ Reason</b>.')}
-      ${block('removed', 'Removed', 'Permanently out of the WB cadre: <b>promoted, retired, deceased, resigned</b>. Restoring, or changing the reason to or from one of these, goes to the administrator for approval.')}</section>` : '';
+      ${block('released', 'Released', 'Out of the division for now, still in the FR / DR/Fr / FG cadre: <b>transferred, suspended, absconding, not known</b>, or <b>others</b> (dismissed, duplicate entry…, details in Remarks). They stay in the pool, so the division they are in can bring them in. <b>Restore</b> brings them back here straight away. A wrong reason can be corrected with <b>✎ Reason</b>.')}
+      ${block('removed', 'Removed', 'Permanently out of the FR / DR/Fr / FG cadre: <b>promoted, retired, deceased, resigned</b>. Restoring, or changing the reason to or from one of these, goes to the administrator for approval.')}</section>` : '';
     $('#groups').innerHTML = (html + ahtml + rhtml) || `<div class="empty-state"><b>No officers here.</b>Try another filter.</div>`;
     app.querySelectorAll('.rm-why .chip').forEach(b => b.onclick = () => { S.rmWhy = b.dataset.w; drawCards(); });
     app.querySelectorAll('[data-rs]').forEach(b => b.onclick = e => { e.stopPropagation(); restoreOfficer(findO(b.dataset.rs)); });
@@ -856,7 +856,7 @@
           ${FL.AWAY_REASONS.map(radio).join('')}</fieldset>` : ''}
         <fieldset class="rm-reasons rel"><legend>Released <small>out of the division for now, still in the cadre · stays in the pool${fix ? '' : ' · the administrator approves'}</small></legend>
           ${FL.RELEASE_REASONS.map(radio).join('')}</fieldset>
-        <fieldset class="rm-reasons"><legend>Removed <small>permanently out of the WB cadre · the administrator approves</small></legend>
+        <fieldset class="rm-reasons"><legend>Removed <small>permanently out of the FR / DR/Fr / FG cadre · the administrator approves</small></legend>
           ${FL.GONE_REASONS.map(radio).join('')}</fieldset>
         <div class="bio">
           <div class="row" id="rmToRow" hidden><div class="k">Promoted to</div><input id="rmTo" placeholder="${esc(UP)}"></div>

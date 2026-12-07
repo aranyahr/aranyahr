@@ -212,27 +212,27 @@
   }
   function redrawLedger() { const el = app && app.querySelector('#chLedger'); if (!el || gone()) return; el.innerHTML = ledgerHtml(); bindLedger(); }
   function ledgerHtml() {
-    const s = led.state, c = led.check, n = x => Number(x || 0).toLocaleString('en-IN');
+    const s = led.state, c = led.check, n = x => Number(x || 0).toLocaleString('en-IN'), pl = (x, w) => n(x) + ' ' + w + (x === 1 ? '' : 's');
     if (!s) return `<div class="ld-strip faint"><span class="ld-ic" aria-hidden="true">🔒</span> Reading the tamper check…</div>`;
     if (s.error) return `<div class="ld-strip faint"><span class="ld-ic" aria-hidden="true">🔒</span> Tamper check: ${esc(s.error)}</div>`;
     const total = Object.values(s.sealed || {}).reduce((a, b) => a + b, 0), an = (s.anchors || [])[0];
     const strip = `<div class="ld-strip"><span class="ld-ic" aria-hidden="true">🔒</span>
-      <span><b>Tamper check.</b> ${s.blocks ? `${n(total)} changes sealed in ${n(s.blocks)} blocks · last sealed ${esc(ledShow(s.lastSealed))}` : 'Nothing sealed yet: the first seal runs within 10 minutes.'}
+      <span><b>Tamper check.</b> ${s.blocks ? `${pl(total, 'change')} sealed in ${pl(s.blocks, 'block')} · last sealed ${esc(ledShow(s.lastSealed))}` : 'Nothing sealed yet: the first seal runs within 10 minutes.'}
       ${an ? ` · sent to Bitcoin ${esc(ledShow(an.at))} <button class="ld-link" data-ots="0" title="Download the proof. Check it on opentimestamps.org with the hash file.">↓ proof</button> <button class="ld-link" data-txt="0" title="The hash file the proof is for">↓ hash file</button>` : s.blocks ? ' · first Bitcoin stamp within a day' : ''}</span>
       <span class="sp"></span><button class="btn sm soft" id="ldCheck"${led.checking || !s.blocks ? ' disabled' : ''}>${led.checking ? 'Checking every row…' : 'Check now'}</button></div>`;
     if (!c) return strip;
     if (c.error) return strip + `<div class="notice removed ld-res"><b>Could not check.</b>${esc(c.error)}</div>`;
     const clean = !c.chain.length && !c.rowsFlagged;
-    if (clean) return strip + `<div class="notice ok ld-res">✓ Checked ${esc(ledShow(c.verified))}: all ${n(c.rowsChecked)} sealed changes are exactly as they were sealed, and the chain of ${n(c.blocks)} blocks is unbroken.</div>`;
+    if (clean) return strip + `<div class="notice ok ld-res">✓ Checked ${esc(ledShow(c.verified))}: ${c.rowsChecked === 1 ? 'the 1 sealed change is' : 'all ' + n(c.rowsChecked) + ' sealed changes are'} exactly as sealed, and the chain of ${pl(c.blocks, 'block')} is unbroken.</div>`;
     return strip + `<div class="notice removed ld-res"><b>⚠ Changed outside the app.</b>
       <span>Checked ${esc(ledShow(c.verified))}. ${c.rowsFlagged ? `${n(c.rowsFlagged)} logged change${c.rowsFlagged === 1 ? ' was' : 's were'} edited or deleted in the sheet after ${c.rowsFlagged === 1 ? 'it was' : 'they were'} sealed.` : ''}
-      ${c.chain.length ? ` The ledger itself was changed (${n(c.chain.length)} block${c.chain.length === 1 ? '' : 's'}).` : ''}
+      ${c.chain.length ? ` The ledger itself was changed (${pl(c.chain.length, 'block')}).` : ''}
       What each row was before is in the sheet's version history (File › Version history). Many rows in a row usually mean rows were deleted, inserted or the log was sorted.</span></div>
       ${c.chain.length ? `<div class="tablecard"><div class="tscroll"><table class="hr-table"><thead><tr><th>Block</th><th>Sealed</th><th>Log</th><th>Problem</th></tr></thead><tbody>
         ${c.chain.map(x => `<tr><td class="num">${esc(x.no)}</td><td class="num">${esc(ledShow(x.at))}</td><td>${esc(x.log)}</td><td>${esc(x.what)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
       ${c.rows.length ? `<div class="tablecard"><div class="tscroll"><table class="hr-table ch-table"><thead><tr><th>Log</th><th>Row</th><th>Problem</th><th>Sealed</th><th>The row now</th></tr></thead><tbody>
         ${c.rows.map(x => `<tr><td>${esc(x.log)}</td><td class="num">${esc(x.row)}</td><td><span class="ck-pill rm">${esc(x.what)}</span></td><td class="num">${esc(ledShow(x.sealedAt))}<div class="faint">block ${esc(x.block)}</div></td>
-          <td>${x.now ? `${esc(show(x.now[0]))} · <b>${esc(x.now[1])}</b> ${esc(x.now[2])}<div class="faint">${esc([x.now[3], x.now[4]].filter(Boolean).join(' · '))}${x.now[5] || x.now[6] ? ': ' + esc(x.now[5]) + ' → ' + esc(x.now[6]) : ''}</div>` : '<span class="faint">gone</span>'}</td></tr>`).join('')}
+          <td>${x.now ? `${esc(show(x.now[0]))} · <b>${esc(x.now[1])}</b> ${esc(x.now[2])}<div class="faint">${esc([x.now[3], x.now[4] !== x.now[3] ? x.now[4] : ''].filter(Boolean).join(' · '))}${x.now[5] || x.now[6] ? ': ' + esc(x.now[5]) + ' → ' + esc(x.now[6]) : ''}</div>` : '<span class="faint">gone</span>'}</td></tr>`).join('')}
         </tbody></table></div>${c.rowsFlagged > c.rows.length ? `<div class="tfoot"><span class="faint">Showing the first ${n(c.rows.length)} of ${n(c.rowsFlagged)}</span></div>` : ''}</div>` : ''}`;
   }
   function bindLedger() {

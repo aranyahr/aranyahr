@@ -247,12 +247,12 @@
         <span class="faint">Neither is counted in the division’s progress or verification.</span>
         <button class="btn sm" id="rrCsv">${A().icon.down} CSV</button><button class="btn sm ghost" id="rrClose">Close</button></div>
       <div class="rr-explain">
-        <div class="rel"><b>Released</b> <small>out of the division for now · still in the WB cadre</small>
+        <div class="rel"><b>Released</b> <small>out of the division for now · still in the FR / DR/Fr / FG cadre</small>
           <ul><li><b>Transferred</b>: now posted in another division</li><li><b>Suspended</b>: under suspension</li>
             <li><b>Absconding</b>: unauthorised absence</li><li><b>Not known</b>: nobody in the division knows this person</li>
             <li><b>Others</b>: anything else (dismissed, duplicate entry…), with details in Remarks</li></ul>
           <p>They stay in the pool: the division they are in can bring them in. Their own division can restore them straight away.</p></div>
-        <div class="gone"><b>Removed</b> <small>permanently out of the WB cadre</small>
+        <div class="gone"><b>Removed</b> <small>permanently out of the FR / DR/Fr / FG cadre</small>
           <ul><li><b>Promoted</b>: e.g. FG to DR/Fr, DR/Fr to FR, FR to ACF</li><li><b>Retired</b>: superannuation or voluntary retirement</li>
             <li><b>Deceased</b>: died in service</li><li><b>Resigned</b>: left the service</li></ul>
           <p>Removing, restoring or changing to or from one of these needs the administrator’s approval.</p></div>
