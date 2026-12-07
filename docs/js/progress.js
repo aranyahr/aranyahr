@@ -194,6 +194,9 @@
         ${kpi('Verification done', `${verDone}<small> / ${lists}</small>`, 'cadre lists done: all verified, or marked done', pct(verDone, lists), 'blue')}
         ${kpi('Mail approved', `${mailOk}<small> / ${withLists}</small>`, sent ? `<a href="#/approvals">${sent} division${sent === 1 ? '' : 's'} sent, awaiting approval ›</a>` : 'none awaiting approval', pct(mailOk, withLists), 'violet')}
       </div>
+      <div class="tp-cstrip" aria-label="Staff verified, cadre by cadre">${CADRES.map(([k, l]) => { const tot = inC.reduce((a, r) => a + (has(r, k) ? r.c[k].total : 0), 0), dn = inC.reduce((a, r) => a + (has(r, k) ? r.c[k].done : 0), 0);
+          if (!tot) return ''; const p = pct(dn, tot);
+          return `<div class="tp-cs" title="${esc(l)}: ${n(dn)} of ${n(tot)} verified"><span>${esc(l)}</span><b>${p}%</b><small>${n(dn)} / ${n(tot)}</small><i class="kbar"><em style="width:${p}%"></em></i></div>`; }).join('')}</div>
       <div class="ch-filters">
         <select id="tpC" class="hr-select"><option value="">All circles</option>${circles.map(c => `<option ${c === F.circle ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
         <div class="seg hr-seg">${[['all', 'All'], ['nouser', 'Not signed up'], ['todo', 'Not finished'], ['done', 'Finished']].map(([k, l]) => `<button data-show="${k}" class="${F.show === k ? 'on' : ''}">${l}</button>`).join('')}</div>
