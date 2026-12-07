@@ -244,8 +244,20 @@
     const perRows = Object.values(per).sort((x, y) => (y.released + y.removed) - (x.released + x.removed) || x.d.localeCompare(y.d));
     list.sort((x, y) => (grpOf(x) === grpOf(y) ? 0 : grpOf(x) === 'released' ? -1 : 1) || why(x).localeCompare(why(y)) || x.data.Division.localeCompare(y.data.Division) || FL.cleanName(x.data.Name).localeCompare(FL.cleanName(y.data.Name)));
     el.innerHTML = `<div class="rr-head"><h3>Released / removed from the division</h3>
-        <span class="faint">Released: out of the division for now, still in the cadre (another division can bring them in). Removed: out of the cadre for good. Neither is counted in progress.</span>
+        <span class="faint">Neither is counted in the division’s progress or verification.</span>
         <button class="btn sm" id="rrCsv">${A().icon.down} CSV</button><button class="btn sm ghost" id="rrClose">Close</button></div>
+      <div class="rr-explain">
+        <div class="rel"><b>Released</b> <small>out of the division for now · still in the WB cadre</small>
+          <ul><li><b>Transferred</b>: now posted in another division</li><li><b>Suspended</b>: under suspension</li>
+            <li><b>Absconding</b>: unauthorised absence</li><li><b>Not known</b>: nobody in the division knows this person</li>
+            <li><b>Others</b>: anything else (dismissed, duplicate entry…), with details in Remarks</li></ul>
+          <p>They stay in the pool: the division they are in can bring them in. Their own division can restore them straight away.</p></div>
+        <div class="gone"><b>Removed</b> <small>permanently out of the WB cadre</small>
+          <ul><li><b>Promoted</b>: e.g. FG to DR/Fr, DR/Fr to FR, FR to ACF</li><li><b>Retired</b>: superannuation or voluntary retirement</li>
+            <li><b>Deceased</b>: died in service</li><li><b>Resigned</b>: left the service</li></ul>
+          <p>Removing, restoring or changing to or from one of these needs the administrator’s approval.</p></div>
+        <p class="rr-foot">Leave, training and detailment are not here: those officers stay in their division and are still counted. A wrong reason can be corrected with <b>✎ Change reason</b> on the officer.</p>
+      </div>
       <div class="rr-chips">${[['', 'All'], ['released', 'Released'], ['removed', 'Removed']].map(([k, l]) => `<button class="chip${RR.grp === k ? ' on' : ''}" data-grp="${k}">${l}<span class="n">${n(g.filter(o => !k || grpOf(o) === k).length)}</span></button>`).join('')}
         <span class="rr-sep"></span>${cats.map(c => `<button class="chip sm${RR.why === c ? ' on' : ''}" data-why="${esc(c)}"><span class="pill ${FL.GONE_REASONS.includes(c) ? 'svc-gone' : 'svc-rel'}">${esc(c.replace(/\s*\(.*\)$/, ''))}</span><span class="n">${n(w.filter(o => why(o) === c).length)}</span></button>`).join('')}</div>
       <div class="frow rr-f"><label class="fs grow"><span>Search</span><input id="rrQ" placeholder="Name, HRMS ID or remark" value="${esc(RR.q)}"></label>

@@ -623,3 +623,10 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--primary); 
 .rr-t tbody tr, .rr-per tbody tr { cursor: pointer; } .rr-note { font-size: 12.5px; color: var(--text-subtle); max-width: 360px; }
 .rr-g.released { color: #a15c07; } .rr-g.removed { color: #b42318; }
 .rr-per { max-height: 520px; overflow: auto; }
+
+.rr-explain { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 12px; }
+.rr-explain > div { border: 1px solid var(--border); border-left-width: 4px; border-radius: 10px; padding: 10px 14px; font-size: 13px; background: var(--surface); }
+.rr-explain > .rel { border-left-color: #c47d12; } .rr-explain > .gone { border-left-color: #b4232a; }
+.rr-explain small { color: var(--text-subtle); margin-left: 4px; } .rr-explain ul { margin: 6px 0; padding-left: 18px; } .rr-explain li { margin: 2px 0; }
+.rr-explain p { margin: 4px 0 0; color: var(--text-subtle); } .rr-explain .rr-foot { grid-column: 1 / -1; margin: 0; font-size: 12.5px; }
+@media (max-width: 640px) { .rr-explain { grid-template-columns: 1fr; } }

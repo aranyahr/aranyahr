@@ -1,6 +1,7 @@
 // AranyaHR — the admins' "Changes" page (#/changes): every change in every cadre's log, and in the posting places, newest first.
 // Filters: when (today / 7 days / 30 days / all, or from–to), cadre, circle, division, kind of change, who made it, and any words. CSV of what matches.
 // #/changes/by/<email>/<name> (the Users page's "Changes" link) opens one account's changes, all dates.
+// Top: the tamper check (the "ledger" action, Ledger.gs).
 // Data: the "changes" action, filtered on the server; rows are
 // [when "yyyy-mm-dd hh:mm", cadre, circle, division, id, person, kind, action, field, old, new, by, status].
 (function () {
@@ -66,6 +67,7 @@
         <p class="page-sub">Every change in every cadre, and in the posting places: edits, verifications, additions, removals and approvals, newest first.
         ${data.oldest ? `The logs go back to ${esc(show(data.oldest).slice(0, 10))}.` : ''}</p></div>
         <span class="sp"></span><button class="btn soft" id="chCsv">↓ CSV of these ${n(data.total)}</button><button class="btn soft" id="chPdf"${data.total ? '' : ' disabled'}>↓ PDF</button></div>
+      <div id="chLedger">${ledgerHtml()}</div>
       <div class="ch-filters">
         <div class="seg hr-seg">${span.map(([k, l]) => `<button data-span="${k}" class="${F.span === k ? 'on' : ''}">${l}</button>`).join('')}</div>
         <label class="ch-date">From <input type="date" id="chFrom" value="${esc(F.from)}"></label><label class="ch-date">To <input type="date" id="chTo" value="${esc(F.to)}"></label>
@@ -101,6 +103,8 @@
     const q = app.querySelector('#chQ'); let t;
     q.oninput = () => { clearTimeout(t); t = setTimeout(() => { typing = true; set({ q: q.value.trim() }, true); }, 450); };
     if (typing) { const i = typing === 'by' && by ? by : q; typing = false; i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+    bindLedger();
+    if (!led.state && !led.loading) loadLedger();
     app.querySelector('#chCsv').onclick = csv;
     app.querySelector('#chPdf').onclick = pdf;
     drawTable();
@@ -194,6 +198,65 @@
       await new Promise(res => window.pdfMake.createPdf(doc).download(name, res));
     } catch (e) { SH().toast(e.message || 'Could not make the PDF.', true); }
     b.disabled = false; b.textContent = was;
+  }
+
+  // ---------------------------------------------------------------- tamper check (Ledger.gs)
+  // Every change-log row is sealed in a hash chain every 10 minutes, and once a day the newest block's hash goes into the Bitcoin
+  // blockchain (OpenTimestamps). "Check now" compares every sealed row with the logs as they are now.
+  const led = { state: null, loading: false, check: null, checking: false };
+  const ledShow = s => String(s || '').slice(0, 16);
+  async function loadLedger() {
+    led.loading = true;
+    try { led.state = await API.call('ledger', {}); } catch (e) { led.state = { error: e.message }; }
+    led.loading = false; redrawLedger();
+  }
+  function redrawLedger() { const el = app && app.querySelector('#chLedger'); if (!el || gone()) return; el.innerHTML = ledgerHtml(); bindLedger(); }
+  function ledgerHtml() {
+    const s = led.state, c = led.check, n = x => Number(x || 0).toLocaleString('en-IN');
+    if (!s) return `<div class="ld-strip faint"><span class="ld-ic" aria-hidden="true">🔒</span> Reading the tamper check…</div>`;
+    if (s.error) return `<div class="ld-strip faint"><span class="ld-ic" aria-hidden="true">🔒</span> Tamper check: ${esc(s.error)}</div>`;
+    const total = Object.values(s.sealed || {}).reduce((a, b) => a + b, 0), an = (s.anchors || [])[0];
+    const strip = `<div class="ld-strip"><span class="ld-ic" aria-hidden="true">🔒</span>
+      <span><b>Tamper check.</b> ${s.blocks ? `${n(total)} changes sealed in ${n(s.blocks)} blocks · last sealed ${esc(ledShow(s.lastSealed))}` : 'Nothing sealed yet: the first seal runs within 10 minutes.'}
+      ${an ? ` · sent to Bitcoin ${esc(ledShow(an.at))} <button class="ld-link" data-ots="0" title="Download the proof. Check it on opentimestamps.org with the hash file.">↓ proof</button> <button class="ld-link" data-txt="0" title="The hash file the proof is for">↓ hash file</button>` : s.blocks ? ' · first Bitcoin stamp within a day' : ''}</span>
+      <span class="sp"></span><button class="btn sm soft" id="ldCheck"${led.checking || !s.blocks ? ' disabled' : ''}>${led.checking ? 'Checking every row…' : 'Check now'}</button></div>`;
+    if (!c) return strip;
+    if (c.error) return strip + `<div class="notice removed ld-res"><b>Could not check.</b>${esc(c.error)}</div>`;
+    const clean = !c.chain.length && !c.rowsFlagged;
+    if (clean) return strip + `<div class="notice ok ld-res">✓ Checked ${esc(ledShow(c.verified))}: all ${n(c.rowsChecked)} sealed changes are exactly as they were sealed, and the chain of ${n(c.blocks)} blocks is unbroken.</div>`;
+    return strip + `<div class="notice removed ld-res"><b>⚠ Changed outside the app.</b>
+      <span>Checked ${esc(ledShow(c.verified))}. ${c.rowsFlagged ? `${n(c.rowsFlagged)} logged change${c.rowsFlagged === 1 ? ' was' : 's were'} edited or deleted in the sheet after ${c.rowsFlagged === 1 ? 'it was' : 'they were'} sealed.` : ''}
+      ${c.chain.length ? ` The ledger itself was changed (${n(c.chain.length)} block${c.chain.length === 1 ? '' : 's'}).` : ''}
+      What each row was before is in the sheet's version history (File › Version history). Many rows in a row usually mean rows were deleted, inserted or the log was sorted.</span></div>
+      ${c.chain.length ? `<div class="tablecard"><div class="tscroll"><table class="hr-table"><thead><tr><th>Block</th><th>Sealed</th><th>Log</th><th>Problem</th></tr></thead><tbody>
+        ${c.chain.map(x => `<tr><td class="num">${esc(x.no)}</td><td class="num">${esc(ledShow(x.at))}</td><td>${esc(x.log)}</td><td>${esc(x.what)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+      ${c.rows.length ? `<div class="tablecard"><div class="tscroll"><table class="hr-table ch-table"><thead><tr><th>Log</th><th>Row</th><th>Problem</th><th>Sealed</th><th>The row now</th></tr></thead><tbody>
+        ${c.rows.map(x => `<tr><td>${esc(x.log)}</td><td class="num">${esc(x.row)}</td><td><span class="ck-pill rm">${esc(x.what)}</span></td><td class="num">${esc(ledShow(x.sealedAt))}<div class="faint">block ${esc(x.block)}</div></td>
+          <td>${x.now ? `${esc(show(x.now[0]))} · <b>${esc(x.now[1])}</b> ${esc(x.now[2])}<div class="faint">${esc([x.now[3], x.now[4]].filter(Boolean).join(' · '))}${x.now[5] || x.now[6] ? ': ' + esc(x.now[5]) + ' → ' + esc(x.now[6]) : ''}</div>` : '<span class="faint">gone</span>'}</td></tr>`).join('')}
+        </tbody></table></div>${c.rowsFlagged > c.rows.length ? `<div class="tfoot"><span class="faint">Showing the first ${n(c.rows.length)} of ${n(c.rowsFlagged)}</span></div>` : ''}</div>` : ''}`;
+  }
+  function bindLedger() {
+    const b = app.querySelector('#ldCheck');
+    if (b) b.onclick = async () => {
+      led.checking = true; redrawLedger();
+      try { led.check = await API.call('ledger', { verify: true }); led.state = Object.assign({}, led.state, led.check); } catch (e) { led.check = { error: e.message }; }
+      led.checking = false; redrawLedger();
+    };
+    app.querySelectorAll('[data-ots],[data-txt]').forEach(x => x.onclick = () => proof(led.state.anchors[+(x.dataset.ots || x.dataset.txt)], 'ots' in x.dataset));
+  }
+  // The OpenTimestamps proof file: header, SHA-256 of the hash file, then the calendar's answer (opentimestamps.org upgrades it to Bitcoin).
+  async function proof(a, ots) {
+    const name = 'aranyahr-ledger-block-' + a.no + '.txt', text = new TextEncoder().encode(a.hash);
+    let blob;
+    if (!ots) blob = new Blob([text], { type: 'text/plain' });
+    else {
+      const magic = [0x00, ...new TextEncoder().encode('OpenTimestamps'), 0x00, 0x00, ...new TextEncoder().encode('Proof'), 0x00, 0xbf, 0x89, 0xe2, 0xe8, 0x84, 0xe8, 0x92, 0x94];
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', text)), body = Uint8Array.from(atob(a.ots), ch => ch.charCodeAt(0));
+      blob = new Blob([new Uint8Array(magic), new Uint8Array([0x01, 0x08]), digest, body], { type: 'application/octet-stream' });
+    }
+    const el = document.createElement('a'); el.href = URL.createObjectURL(blob); el.download = name + (ots ? '.ots' : ''); el.click();
+    setTimeout(() => URL.revokeObjectURL(el.href), 1000);
+    if (ots) SH().toast('To check: open opentimestamps.org and drop both the proof and the hash file.');
   }
 
   window.HR_CHANGES = { render };

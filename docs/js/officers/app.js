@@ -424,8 +424,8 @@
         <div class="cards">${list.map(o => card(o, i++)).join('')}</div></div>`; };
     const rhtml = rvAll.length ? `<section class="removed-sec"><div class="group-h rm-h"><h3>Released / removed from the division</h3><span>${rvAll.length}</span><small class="gone-n">not counted in the progress above</small></div>
       ${whys.length > 1 ? `<div class="chips rm-why">${['', ...whys].map(w => `<button class="chip rm-chip${(S.rmWhy || '') === w ? ' on' : ''}" data-w="${esc(w)}">${w ? esc(w) : 'All'}<span class="n">${w ? rvAll.filter(o => why(o) === w).length : rvAll.length}</span></button>`).join('')}</div>` : ''}
-      ${block('released', 'Released', 'Out of the division for now, still in the cadre: transferred, suspended, absconding, not known… They stay in the pool, so the division they are in can bring them in. Restore brings them back here straight away.')}
-      ${block('removed', 'Removed', 'Permanently out of the WB cadre: promoted, retired, deceased, resigned. Restore goes to the administrator for approval.')}</section>` : '';
+      ${block('released', 'Released', 'Out of the division for now, still in the WB cadre: <b>transferred, suspended, absconding, not known</b>, or <b>others</b> (dismissed, duplicate entry…, details in Remarks). They stay in the pool, so the division they are in can bring them in. <b>Restore</b> brings them back here straight away. A wrong reason can be corrected with <b>✎ Reason</b>.')}
+      ${block('removed', 'Removed', 'Permanently out of the WB cadre: <b>promoted, retired, deceased, resigned</b>. Restoring, or changing the reason to or from one of these, goes to the administrator for approval.')}</section>` : '';
     $('#groups').innerHTML = (html + ahtml + rhtml) || `<div class="empty-state"><b>No officers here.</b>Try another filter.</div>`;
     app.querySelectorAll('.rm-why .chip').forEach(b => b.onclick = () => { S.rmWhy = b.dataset.w; drawCards(); });
     app.querySelectorAll('[data-rs]').forEach(b => b.onclick = e => { e.stopPropagation(); restoreOfficer(findO(b.dataset.rs)); });

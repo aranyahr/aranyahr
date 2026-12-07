@@ -926,3 +926,9 @@ main.hr-wide { max-width: none; padding-left: 28px; padding-right: 28px; }
 .ch-more { align-self: center; font-size: 12.5px; }
 .u-chg { display: inline-block; margin-top: 4px; font-size: 13px; font-weight: 700; color: var(--link); text-decoration: none; white-space: nowrap; }
 .u-chg:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Changes page: tamper check (ledger) */
+.ld-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--line, #dddbd5); border-radius: var(--radius-12, 12px); background: #fff; font-size: 13.5px; }
+.ld-strip .sp { flex: 1; } .ld-ic { font-size: 16px; }
+.ld-link { border: 0; background: none; padding: 0; color: var(--link); font: inherit; cursor: pointer; text-decoration: underline; }
+.ld-res { margin: 0 0 12px; } .ld-res + .tablecard { margin-bottom: 12px; }
