@@ -227,6 +227,16 @@
     else { p.state = 'add-pending'; p.removal.restore = { by: st.user.name, on: now() }; log(p, 'Restore requested', 'Reason', p.removal.reason, ''); }
     send('restore', { id }, p.division); save();
   }
+  /** A new reason for a released / removed person: released to released straight away; to or from removed, or a transfer to a named division, waits for the admin. */
+  const needsOk = (was, reason, to) => outGroup({ removal: { reason: was } }) === 'removed' || outGroup({ removal: { reason } }) === 'removed' || (!!to && to !== 'Not known');
+  function changeReason(id, reason, remark, to) {
+    const p = find(id); if (!p || p.state !== 'removed' || !p.removal || locked(p.division, p.cadre)) return '';
+    const was = p.removal.reason === 'Moved to another division' ? 'Transferred' : p.removal.reason, ok = needsOk(was, reason, to);
+    send('reason', to ? { id, reason, remark, to } : { id, reason, remark }, p.division);
+    if (ok) { p.removal.change = { reason, remark, by: st.user.name, on: now() }; if (to) p.removal.change.to = to; log(p, 'Reason change requested', 'Reason', was, reason); }
+    else { p.removal = { reason, remark, by: st.user.name, on: now() }; if (to) p.removal.to = to; log(p, 'Reason changed', 'Reason', was, reason); }
+    save(); return ok ? 'approval' : 'saved';
+  }
   /** Released / removed people of a division (only those taken off with a reason; withdrawn or rejected additions are not shown). */
   function outOf(div, cadre) { return st.people.filter(p => p.division === div && p.removal && (p.state === 'removed' || (p.state === 'add-pending' && p.removal.restore)) && (!cadre || (p.cadre === whole(cadre) && inPart(p, cadre)))); }
   function undoRemoval(id) { const p = find(id); if (p && p.state === 'remove-pending') { p.state = 'active'; delete p.removal; log(p, 'Removal withdrawn', '', '', ''); send('undoRemoval', { id }, p.division); save(); } }
@@ -252,10 +262,11 @@
   }
 
   // Admin approvals: additions and removals only
-  const pending = () => LIVE ? (st.pendingRows || []) : st.people.filter(p => p.state === 'add-pending' || p.state === 'remove-pending');
+  const pending = () => LIVE ? (st.pendingRows || []) : st.people.filter(p => p.state === 'add-pending' || p.state === 'remove-pending' || (p.state === 'removed' && p.removal && p.removal.change));
   function decide(id, approve) {
     if (LIVE) { const r = pending().find(x => x.id === id); if (r) { r.state = approve === (r.state === 'add-pending') ? 'active' : 'removed'; send('decide', { id, approve }, r.division); st.pendingRows = st.pendingRows.filter(x => x.id !== id); if (st.meta) st.meta.pending = Math.max(0, st.meta.pending - 1); } return; }
     const p = find(id); if (!p) return;
+    if (p.state === 'removed' && p.removal && p.removal.change) { const c = p.removal.change; if (approve) { p.removal = Object.assign({}, c); log(p, 'Reason change approved', 'Reason', '', c.reason); } else { delete p.removal.change; log(p, 'Reason change rejected', '', '', ''); } save(); return; }
     if (p.state === 'add-pending') { const back = p.removal && p.removal.restore; p.state = approve ? 'active' : 'removed'; if (back) { if (approve) p.removal = null; else delete p.removal.restore; } log(p, back ? (approve ? 'Restore approved' : 'Restore rejected') : approve ? 'Addition approved' : 'Addition rejected', '', '', ''); }
     else if (p.state === 'remove-pending') { p.state = approve ? 'removed' : 'active'; log(p, approve ? 'Removal approved' : 'Removal rejected', '', '', ''); if (!approve) delete p.removal; }
     save();
@@ -371,6 +382,6 @@
     get pendingLoaded() { return !LIVE || !!st.pendingRows; }, get logLoaded() { return !LIVE || !!st.logAt; }, api: API, get saving() { return waiting; },
     onError: fn => { hooks.error = fn; }, onBusy: fn => { hooks.busy = fn; }, BS_PAY, CADRES, DUTIES, PLACES, HQ, DIV_PLACES, RANGE_PLACES, MODES, show: fmt, original, changed, lastEdit, DISTRICTS, REASONS, LABEL, REQUIRED, REQUIRED_BS,
     get user() { return st.user; }, get log() { return st.log; }, get all() { return st.people; }, get pendingCount() { return LIVE ? (st.meta ? st.meta.pending : 0) : pending().length; },
-    find, people, counts, earlyOnly, divisions, status, missing, update, confirm, unconfirm, bulk, markNotWorking, undoRemoval, resolveFlag, recommend, RECOMMEND, MARKS, RELEASE, GONE, outGroup, outOf, restore,
+    find, people, counts, earlyOnly, divisions, status, missing, update, confirm, unconfirm, bulk, markNotWorking, undoRemoval, resolveFlag, recommend, RECOMMEND, MARKS, RELEASE, GONE, outGroup, outOf, restore, changeReason, needsOk,
     addPerson, pending, decide, similar, canCertify, certify, reopen, locked, certifiedBy: (div, cadre) => st.certified[ck(div, cadre)] || null, signIn, signOut, reset };
 })();

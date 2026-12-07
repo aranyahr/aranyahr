@@ -238,7 +238,8 @@
     const row = p => { const back = p.state === 'add-pending', rel = S.outGroup(p) === 'released';
       return `<tr><td><b>${esc(p.name)}</b>${p.hrms ? `<div class="sub">HRMS ${esc(p.hrms)}</div>` : ''}</td><td><span class="pill ${rel ? 'out-rel' : 'out-gone'}">${esc(p.removal.reason === 'Moved to another division' ? 'Transferred' : p.removal.reason)}</span>${p.removal.to ? `<div class="sub">to ${esc(p.removal.to)}</div>` : ''}</td>
         <td>${esc(p.removal.remark || '')}</td><td class="faint">${esc(p.removal.by || '')}<br>${esc((p.removal.on || '').slice(0, 10))}</td>
-        <td>${back ? '<span class="pill added">Restore awaiting approval</span>' : lock ? '' : `<button class="btn sm" data-act="restore" data-id="${esc(p.id)}" title="${rel ? 'Back in the list straight away' : 'The admin approves it'}">↺ Restore</button>`}</td></tr>`; };
+        <td>${back ? '<span class="pill added">Restore awaiting approval</span>' : p.removal.change ? `<span class="pill added" title="${esc('Asked by ' + p.removal.change.by + ' on ' + p.removal.change.on)}">New reason awaiting approval: ${esc(p.removal.change.reason)}${p.removal.change.to ? ' to ' + esc(p.removal.change.to) : ''}</span>` : lock ? ''
+          : `<div class="row" style="flex-wrap:nowrap;gap:6px"><button class="btn sm" data-act="restore" data-id="${esc(p.id)}" title="${rel ? 'Back in the list straight away' : 'The admin approves it'}">↺ Restore</button><button class="btn sm ghost" data-act="reason" data-id="${esc(p.id)}" title="Correct the reason">✎ Reason</button></div>`}</td></tr>`; };
     const grp = (g, title, note) => { const l = out.filter(p => S.outGroup(p) === g); if (!l.length) return '';
       return `<div class="out-grp ${g}"><div class="out-h"><b>${title}</b> <span class="k">${l.length}</span> <span class="faint">${note}</span></div>
         <div class="tbl-wrap"><table class="plain"><thead><tr><th>Name</th><th>Reason</th><th>Remark</th><th>Marked by</th><th></th></tr></thead><tbody>${l.map(row).join('')}</tbody></table></div></div>`; };
@@ -615,6 +616,28 @@
       btn.textContent = mark ? 'Mark as ' + S.MARKS[k].toLowerCase() : 'Send to the admin';
       $('#nwRemark').placeholder = k === 'unfit' ? 'Why, e.g. not fit for duty as per the DFO' : mark ? 'Reason, e.g. not fit for work as per the DFO' : v === 'Transferred' ? 'e.g. order no. and date' : 'e.g. left in June 2026'; };
   }
+  // correct the reason of a released / removed person (07-12-2026)
+  function reasonModal(id) {
+    const p = S.find(id); if (!p || !p.removal) return;
+    const was = p.removal.reason === 'Moved to another division' ? 'Transferred' : p.removal.reason;
+    const opt = r => `<option value="${esc(r)}" ${r === was ? 'selected' : ''}>${esc(r)}${r === was ? ' (now)' : NW_HINT[r] ? ' — ' + esc(NW_HINT[r]) : ''}</option>`;
+    const divOpts = S.divisions().filter(d => d.division !== p.division).sort((a, b) => a.circle.localeCompare(b.circle) || a.division.localeCompare(b.division));
+    const byCircle = [...new Set(divOpts.map(d => d.circle))].map(c => `<optgroup label="${esc(c)}">${divOpts.filter(d => d.circle === c).map(d => `<option ${d.division === p.removal.to ? 'selected' : ''}>${esc(d.division)}</option>`).join('')}</optgroup>`).join('');
+    openModal(`<h2>Change the reason: ${esc(p.name)}</h2>
+      <p class="muted">Now: <b>${esc(was)}</b>${p.removal.to ? ' to ' + esc(p.removal.to) : ''}${p.removal.remark ? ' — ' + esc(p.removal.remark) : ''}. A change between released reasons is saved straight away. A change to or from Removed, or a transfer to a named division (the person then moves there), goes to the admin.</p>
+      <div class="field"><label>New reason <span class="req">*</span></label><select id="rcReason">
+        <optgroup label="Released: out of the division for now">${S.RELEASE.map(opt).join('')}</optgroup>
+        <optgroup label="Removed: out for good">${S.GONE.map(opt).join('')}</optgroup></select></div>
+      <div class="field" id="rcToRow" ${was === 'Transferred' ? '' : 'hidden'}><label>Moved to <span class="req">*</span></label><select id="rcTo"><option value="">— Choose the division —</option><option ${p.removal.to === 'Not known' ? 'selected' : ''}>Not known</option>${byCircle}</select></div>
+      <div class="field"><label>Remark <span class="req" id="rcReq" hidden>*</span></label><input type="text" id="rcRemark" value="${esc(p.removal.remark || '')}" placeholder="e.g. order no. and date"></div>
+      <div class="acts"><span class="faint" id="rcAsk" style="margin-right:auto"></span><button class="btn" data-act="mclose">Cancel</button><button class="btn primary" data-act="rc-ok" data-id="${esc(p.id)}">Save</button></div>`);
+    const sel = $('#rcReason'), to = $('#rcTo');
+    const upd = () => { const v = sel.value, t = v === 'Transferred' ? to.value : '';
+      $('#rcToRow').hidden = v !== 'Transferred'; $('#rcReq').hidden = !/^Other/.test(v);
+      const ok = S.needsOk(was, v, t); $('#rcAsk').textContent = ok ? 'Goes to the admin for approval' : 'Saved straight away';
+      $('[data-act=rc-ok]').textContent = ok ? 'Send to the admin' : 'Save'; };
+    sel.onchange = upd; to.onchange = upd; upd();
+  }
   function certifyModal() {
     const c = S.counts(S.people(ui.div, ui.cadre));
     openModal(`<h2>Certify ${esc(ui.div)} — ${direct() ? NAMES[ui.cadre][1] : 'DLs / CDLs'}</h2><p class="muted">${c.confirmed} ${people(c.confirmed)} verified. After this the list is locked; only the admin can reopen it.</p>
@@ -699,10 +722,11 @@
     app.innerHTML = `<div class="head"><div class="grow"><h1>Approvals</h1><p class="muted">Divisions' edits save straight away. Only new people and removals wait here.</p></div>
       ${list.length > 1 ? `<button class="btn good" data-act="approve-all">Approve all ${list.length}</button>` : ''}</div>
       <div class="card">${list.length ? `<div style="overflow-x:auto"><table class="plain"><thead><tr><th>Request</th><th>Person</th><th>Division</th><th>Details</th><th>By</th><th></th></tr></thead><tbody>
-        ${list.map(p => `<tr><td>${p.state === 'add-pending' ? (p.removal && p.removal.restore ? '<span class="pill added">Restore</span>' : '<span class="pill added">Add new person</span>') : `<span class="pill remove">${S.outGroup(p) === 'released' ? 'Release' : 'Remove'}</span>`}${p.cadre !== 'CDL' ? ' <span class="pill bs">' + NAMES[p.cadre][0] + '</span>' : ''}</td>
+        ${list.map(p => `<tr><td>${p.state === 'removed' && p.removal && p.removal.change ? '<span class="pill remove">Change reason</span>' : p.state === 'add-pending' ? (p.removal && p.removal.restore ? '<span class="pill added">Restore</span>' : '<span class="pill added">Add new person</span>') : `<span class="pill remove">${S.outGroup(p) === 'released' ? 'Release' : 'Remove'}</span>`}${p.cadre !== 'CDL' ? ' <span class="pill bs">' + NAMES[p.cadre][0] + '</span>' : ''}</td>
           <td><b>${esc(p.name)}</b><div class="faint">${esc(p.range)}${p.beat ? ', ' + esc(p.beat) : ''}</div></td><td>${esc(p.division)}</td>
-          <td>${p.state === 'add-pending' && p.removal && p.removal.restore ? 'Back from: ' + esc(p.removal.reason) : p.state === 'add-pending' ? esc(p.duty || 'Duty not filled') + (p.pay != null ? ' · Rs ' + esc(p.pay) : '') : esc(p.removal.reason) + (p.removal.to ? ' to <b>' + esc(p.removal.to) + '</b>' + (p.removal.to !== 'Not known' ? ' <span class="faint">(moves there on approval)</span>' : '') : '') + (p.removal.remark ? ' — ' + esc(p.removal.remark) : '')}</td>
-          <td class="faint">${esc(p.state === 'add-pending' ? (p.removal && p.removal.restore ? p.removal.restore.by : p.updBy) : p.removal.by)}<br>${esc(p.state === 'add-pending' ? (p.removal && p.removal.restore ? p.removal.restore.on : p.updOn) : p.removal.on)}</td>
+          <td>${p.state === 'removed' && p.removal && p.removal.change ? esc(p.removal.reason) + ' → <b>' + esc(p.removal.change.reason) + '</b>' + (p.removal.change.to ? ' to <b>' + esc(p.removal.change.to) + '</b>' + (p.removal.change.to !== 'Not known' ? ' <span class="faint">(moves there on approval)</span>' : '') : '') + (p.removal.change.remark ? ' — ' + esc(p.removal.change.remark) : '')
+            : p.state === 'add-pending' && p.removal && p.removal.restore ? 'Back from: ' + esc(p.removal.reason) : p.state === 'add-pending' ? esc(p.duty || 'Duty not filled') + (p.pay != null ? ' · Rs ' + esc(p.pay) : '') : esc(p.removal.reason) + (p.removal.to ? ' to <b>' + esc(p.removal.to) + '</b>' + (p.removal.to !== 'Not known' ? ' <span class="faint">(moves there on approval)</span>' : '') : '') + (p.removal.remark ? ' — ' + esc(p.removal.remark) : '')}</td>
+          <td class="faint">${esc(p.removal && p.removal.change ? p.removal.change.by : p.state === 'add-pending' ? (p.removal && p.removal.restore ? p.removal.restore.by : p.updBy) : p.removal.by)}<br>${esc(p.removal && p.removal.change ? p.removal.change.on : p.state === 'add-pending' ? (p.removal && p.removal.restore ? p.removal.restore.on : p.updOn) : p.removal.on)}</td>
           <td><div class="row" style="flex-wrap:nowrap"><button class="btn sm good" data-act="approve" data-id="${esc(p.id)}">Approve</button><button class="btn sm" data-act="reject" data-id="${esc(p.id)}">Reject</button></div></td></tr>`).join('')}
         </tbody></table></div>` : '<p class="muted" style="margin:0">Nothing waiting. Try it: as an operator, mark someone as not working or add a person.</p>'}</div>`;
   }
@@ -839,6 +863,13 @@
         if (/^Other/.test(r) && rem.length < 3) { toast('Write the details in the remark'); break; }
         const to = r === 'Transferred' ? $('#nwTo').value : ''; if (r === 'Transferred' && !to) { toast('Choose the division (or Not known)'); break; }
         S.update(dr.id, changes()); S.markNotWorking(dr.id, r, rem, false, to); closeModal(); toast('Sent to the admin for approval'); render(); openPerson(dr.id, dr.list); break; }
+      case 'reason': reasonModal(t.dataset.id); break;
+      case 'rc-ok': { const v = $('#rcReason').value, rem = $('#rcRemark').value.trim(), to = v === 'Transferred' ? $('#rcTo').value : '';
+        if (v === 'Transferred' && !to) { toast('Choose the division (or Not known)'); break; }
+        if (/^Other/.test(v) && rem.length < 3) { toast('Write the details in the remark'); break; }
+        const q = S.find(t.dataset.id); if (!q) break;
+        if (v === (q.removal.reason === 'Moved to another division' ? 'Transferred' : q.removal.reason) && to === (q.removal.to || '') && rem === (q.removal.remark || '')) { toast('Nothing was changed'); break; }
+        const r = S.changeReason(q.id, v, rem, to); closeModal(); toast(r === 'approval' ? 'New reason sent to the admin' : 'Reason changed'); render(); break; }
       case 'restore': { const q = S.find(t.dataset.id); if (!q) break; const rel = S.outGroup(q) === 'released';
         if (!confirm(rel ? `Bring ${q.name} back to ${q.division}? They are in the list again straight away, to be verified.` : `Restore ${q.name}? The admin approves it first.`)) break;
         S.restore(q.id); toast(rel ? q.name + ' is back in the list' : 'Restore sent to the admin'); render(); break; }

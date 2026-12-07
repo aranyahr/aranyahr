@@ -475,3 +475,4 @@ table.plain { width: 100%; border-collapse: collapse; font-size: 14px; }
 .rr-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(220px, 1fr); gap: 16px; align-items: start; }
 .rr-per td.num, .rr-per th.num { text-align: right; }
 @media (max-width: 900px) { .rr-grid, .rr-explain { grid-template-columns: 1fr; } .rr-chips .rr-q { margin-left: 0; flex: 1 1 100%; } }
+.modal [hidden] { display: none !important; }   /* .field sets display, which would show a hidden row */
