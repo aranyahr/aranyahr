@@ -5,6 +5,8 @@
   const app = $('#app'), drawer = $('#drawer'), scrim = $('#scrim'), modal = $('#modal');
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const enc = encodeURIComponent;
+  // on a Circle HQ's page its own office reads "Circle HQ" (the saved value stays S.HQ, "Division HQ")
+  const hqShow = r => r === 'Division HQ' && /Circle HQ$/i.test(ui.div || '') ? 'Circle HQ' : r;
   const STATUS = { missing: 'Missing info', ready: 'Ready to verify', problem: 'Problem', confirmed: 'Verified', remove: 'Removal pending', removed: 'Removed' };
   const SHORT = { 'Cleaning/Sweeping/Maintenance': 'Cleaning / Maint.', 'Forest Protection and Patrolling': 'Protection & Patrolling',
     'Human-Animal Conflict Management': 'Human-Animal Conflict', 'Night Guard/Security': 'Night Guard / Security' };
@@ -183,7 +185,7 @@
         <div class="step"><b><span class="n">3</span>Verify</b>Press Verify on the row. It works once everything is filled.</div>
         <div class="step"><b><span class="n">4</span>Certify</b>When everyone is verified, the DFO certifies the division. <a href="#" data-act="hide-steps">Hide tips</a></div></div>` : ''}
       <div class="tools">
-        <select data-act="range" aria-label="Range"><option value="">All ranges (${c.all})</option>${ranges.map(r => `<option ${r === ui.range ? 'selected' : ''} value="${esc(r)}">${esc(r)} (${all.filter(p => p.range === r).length})</option>`).join('')}</select>
+        <select data-act="range" aria-label="Range"><option value="">All ranges (${c.all})</option>${ranges.map(r => `<option ${r === ui.range ? 'selected' : ''} value="${esc(r)}">${esc(hqShow(r))} (${all.filter(p => p.range === r).length})</option>`).join('')}</select>
         ${modeSel}
         <input type="search" data-act="q" placeholder="Search name or beat" value="${esc(ui.q)}">
         ${bs ? '' : `<label class="switch"><input type="checkbox" data-act="track" ${ui.track ? 'checked' : ''}><span class="sl"></span>Track changes</label>`}
@@ -267,7 +269,7 @@
     return `<tr data-id="${id}" class="${gone ? 'gone' : p.term ? 'term' : ''}">
       ${td(['name'], `<button class="nm linkish" data-act="open" data-id="${id}">${esc(p.name)}</button>${pill(s, p)}`)}${acts}
       ${bs ? '' : td(['mode', 'agency'], `${p.mode ? esc(p.mode) : fill('mode')}${p.agency ? `<div class="sub">${esc(p.agency)}</div>` : ''}`)}${td(['date'], date, 'num')}${td(['district'], p.district ? esc(p.district) : fill('district'))}
-      ${td(['range', 'beat'], `${p.range ? esc(p.range) : fill('range')}<div class="sub">${esc(p.beat)}</div>`)}
+      ${td(['range', 'beat'], `${p.range ? esc(hqShow(p.range)) : fill('range')}<div class="sub">${esc(p.beat)}</div>`)}
       ${td(['place', 'placeName'], `${p.place ? esc(placeLabel(p.place)) : fill('place')}${p.placeName ? `<div class="sub">${esc(p.placeName)}</div>` : m.includes('placeName') ? ' ' + fill('placeName') : ''}`)}
       ${td(['duty', 'details'], `${p.duty ? esc(short(p.duty)) : fill('duty')}${p.duty === 'Others' ? (m.includes('details') ? '<div class="sub" style="color:var(--warn-ink)">Write the duty details</div>' : `<div class="sub">${esc(p.details)}</div>`) : ''}`)}
       ${td(['other'], (p.other || []).map(x => `<span class="tag">${esc(short(x))}</span>`).join(''))}
@@ -292,7 +294,7 @@
       ${p.cadre === 'BS' ? '' : `<td>${sel('mode', S.MODES)}${d.mode === 'Through agency' ? inp('agency', 'Agency name') : ''}</td>`}
       <td><input type="text" data-r="date" value="${esc(d._dateRaw != null ? d._dateRaw : d.date)}" placeholder="dd-mm-yyyy or yyyy" class="${mc('date')}" size="11"></td>
       <td>${sel('district', S.DISTRICTS)}</td>
-      <td><select data-r="at" class="${mc('range')}"><option value="">— Posted at —</option>${['Division HQ', 'Range'].map(o => `<option ${o === at ? 'selected' : ''}>${o}</option>`).join('')}</select>
+      <td><select data-r="at" class="${mc('range')}"><option value="">— Posted at —</option>${['Division HQ', 'Range'].map(o => `<option value="${o}" ${o === at ? 'selected' : ''}>${esc(hqShow(o))}</option>`).join('')}</select>
         ${at === 'Range' ? `${rangeCtl(`data-r="range" class="${mc('range')}"`, ranges, d.range, ed.newRange)}${inp('beat', 'Beat (if any)', 'list="dl-rbeat"')}<datalist id="dl-rbeat">${beats.map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : ''}</td>
       <td>${L && d.range ? placePicker(L, d, ed, 'data-r') : ''}${sel('place', placesOf(d.range, at))}${!L && d.place && d.place !== 'Beat' ? inp('placeName', 'Name of the place', 'list="dl-rplace"') + opts('dl-rplace', placeNames(L, d)) : ''}</td>
       <td>${sel('duty', S.DUTIES, '— Main duty —')}${d.duty === 'Others' ? inp('details', 'Write the actual work') : ''}</td>

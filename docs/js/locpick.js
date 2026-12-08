@@ -75,7 +75,7 @@
     const inList = v.range && L.ranges.some(r => lc(r) === lc(L.canon(v.range)));
     const crumb = (label, to, cur) => `<button type="button" class="lp-crumb ${cur ? 'cur' : ''}" data-lp="goto" data-v="${to}" ${dis}>${esc(label)}</button>`;
     const trail = [crumb(L.division, 'range', step === 'range')]
-      .concat(v.at === 'hq' ? [crumb('Division HQ', 'range', false)] : v.range ? [crumb(L.canon(v.range), 'beat', step === 'beat')] : [])
+      .concat(v.at === 'hq' ? [crumb(L.hqName, 'range', false)] : v.range ? [crumb(L.canon(v.range), 'beat', step === 'beat')] : [])
       .concat(v.range && v.at !== 'hq' && (v.beat || step === 'place') ? [crumb(v.beat || '…', 'place', step === 'place')] : [])
       .join('<span class="lp-sep">›</span>');
     const tile = (act, val, title, meta, extra = '', cls = '') => `<button type="button" class="lp-tile ${cls}" data-lp="${act}" data-v="${esc(val)}" ${extra} ${dis}>
@@ -85,7 +85,7 @@
     let body = '';
     if (q) body = searchHtml(L, X, q, tile);
     else if (step === 'range') body = `<div class="lp-ask">Posted at</div><div class="lp-grid">
-        ${tile('hq', '', 'Division HQ', 'Division office')}
+        ${tile('hq', '', L.hqName, L.hqName === 'Circle HQ' ? 'Circle office' : 'Division office')}
         ${X.ranges.map(r => { const b = X.beatsOf(r.range).length, p = X.placesIn(r.range).length; return tile('range', r.range, r.range, `${plural(b, 'beat', 'beats')} · ${plural(p, 'place', 'places')}`); }).join('')}
         ${addTile('Range', 'Add a range')}</div>`;
     else if (step === 'beat') {
@@ -112,7 +112,7 @@
   }
   function summary(cfg, v, inList) {
     const L = cfg.L;
-    const title = v.at === 'hq' ? 'Division HQ' : v.at === 'rangehq' ? 'Range Office' : v.at === 'beatoffice' ? 'Beat office' : v.name;
+    const title = v.at === 'hq' ? L.hqName : v.at === 'rangehq' ? 'Range Office' : v.at === 'beatoffice' ? 'Beat office' : v.name;
     const where = v.at === 'hq' ? L.division : [v.beat, L.canon(v.range)].filter(Boolean).join(', ') + (v.at === 'place' && !v.beat ? ' (Range Office)' : '');
     return `<div class="lp-done"><span class="lp-ok" aria-hidden="true">✓</span><div class="lp-dt"><b>${esc(title)}</b>${v.type ? ` <span class="lp-type">${esc(v.type)}</span>` : ''}
         <small>${esc(where)}</small>${cfg.kind ? `<small class="lp-kind">Place of work: <b>${esc(cfg.kind)}</b></small>` : ''}</div>
@@ -121,10 +121,10 @@
   function searchHtml(L, X, q, tile) {
     const hits = [];
     const push = (act, o, title, meta, extra, text) => { const s = Math.max(lc(text).includes(lc(q)) ? 1 : 0, score(q, text)); if (s >= 0.7) hits.push({ s, h: tile(act, o, title, meta, extra) }); };
-    push('hq', '', 'Division HQ', L.division, '', 'Division HQ ' + L.division);
+    push('hq', '', L.hqName, L.division, '', 'Division HQ Circle HQ ' + L.division);
     X.ranges.forEach(r => push('range', r.range, r.range, 'Range', '', r.range + ' ' + (r.aliases || '')));
     L.rows.filter(r => r.level === 'Beat').forEach(b => push('beat', b.beat, b.beat, 'Beat · ' + b.range, `data-r="${esc(b.range)}"`, b.beat));
-    L.rows.filter(r => r.level === 'Place').forEach(p => push('place', p.name, p.name, `${p.type} · ${[p.beat, p.range || 'Division HQ'].filter(Boolean).join(', ')}`, `data-r="${esc(p.range)}" data-b="${esc(p.beat)}"`, p.name));
+    L.rows.filter(r => r.level === 'Place').forEach(p => push('place', p.name, p.name, `${p.type} · ${[p.beat, p.range || L.hqName].filter(Boolean).join(', ')}`, `data-r="${esc(p.range)}" data-b="${esc(p.beat)}"`, p.name));
     hits.sort((a, b) => b.s - a.s);
     return hits.length ? `<div class="lp-ask">Found</div><div class="lp-grid lp-found">${hits.slice(0, 18).map(x => x.h).join('')}</div>`
       : `<p class="lp-none">Nothing like “${esc(q)}” in ${esc(L.division)}. Clear the search and add it where it belongs.</p>`;
@@ -167,7 +167,7 @@
     const types = COMMON.concat(L.types.filter(t => !COMMON.includes(t)));
     const pool = () => level === 'Range' ? X.ranges.map(r => ({ name: r.range, where: 'Range', r })) :
       level === 'Beat' ? L.rows.filter(r => r.level === 'Beat').map(r => ({ name: r.beat, where: 'Beat · ' + r.range, r })) :
-      L.rows.filter(r => r.level === 'Place').map(r => ({ name: r.name, where: `${r.type} · ${[r.beat || (r.range ? 'Range Office' : ''), r.range || 'Division HQ'].filter(Boolean).join(', ')}`, r }));
+      L.rows.filter(r => r.level === 'Place').map(r => ({ name: r.name, where: `${r.type} · ${[r.beat || (r.range ? 'Range Office' : ''), r.range || L.hqName].filter(Boolean).join(', ')}`, r }));
     function draw(focus) {
       const sim = similar(f.name, pool()), exact = sim.some(x => x.s >= 0.99);
       el.innerHTML = `<div class="dialog hr-dl" role="dialog" aria-modal="true" aria-label="Add a ${what}">
@@ -218,7 +218,7 @@
   }
 
   /* ================= compact variants (same value, same "＋ Add" pop-up, same similar-name check) ================= */
-  const TITLE = v => v.at === 'hq' ? (v.name || 'Division HQ') : v.at === 'rangehq' ? 'Range Office' : v.at === 'beatoffice' ? 'Beat office' : v.name;
+  const TITLE = (v, L) => v.at === 'hq' ? (v.name || L.hqName) : v.at === 'rangehq' ? 'Range Office' : v.at === 'beatoffice' ? 'Beat office' : v.name;
   const pickFns = (cfg) => {
     const L = cfg.L, v = cfg.value, rg = () => L.canon(v.range);
     return {
@@ -233,7 +233,7 @@
   const doneLine = cfg => {
     const v = cfg.value; if (!done(v)) return '';
     const where = v.at === 'hq' ? cfg.L.division : [v.beat || (v.at === 'place' ? 'Range Office' : ''), cfg.L.canon(v.range)].filter(Boolean).join(', ');
-    return `<div class="lpc-done"><span class="lp-ok" aria-hidden="true">✓</span><b>${esc(TITLE(v))}</b>${v.type ? `<span class="lp-type">${esc(v.type)}</span>` : ''}<span class="lpc-where">${esc(where)}</span>${cfg.kind ? `<span class="lpc-kind">Place of work: <b>${esc(cfg.kind)}</b></span>` : ''}</div>`;
+    return `<div class="lpc-done"><span class="lp-ok" aria-hidden="true">✓</span><b>${esc(TITLE(v, cfg.L))}</b>${v.type ? `<span class="lp-type">${esc(v.type)}</span>` : ''}<span class="lpc-where">${esc(where)}</span>${cfg.kind ? `<span class="lpc-kind">Place of work: <b>${esc(cfg.kind)}</b></span>` : ''}</div>`;
   };
 
   /* ---- A · Dropdowns: Posted at → Beat → Place, in one line ---- */
@@ -251,7 +251,7 @@
     const placeOwn = v.at === 'place' && v.name && !(v.beat ? places : hqp).some(p => lc(p.name) === lc(v.name)) ? own(false, v.name, 'p:') : '';
     el.innerHTML = `<div class="lpc lpa ${cfg.missing ? 'lp-miss' : ''}">
       <div class="lpa-row">
-        <label><span>Posted at</span><select data-a="1" ${dis}><option value="">— Choose —</option><option value="__hq" ${s1 === '__hq' ? 'selected' : ''}>🏢 Division HQ</option>
+        <label><span>Posted at</span><select data-a="1" ${dis}><option value="">— Choose —</option><option value="__hq" ${s1 === '__hq' ? 'selected' : ''}>🏢 ${esc(L.hqName)}</option>
           <optgroup label="Ranges">${X.ranges.map(r => `<option value="r:${esc(r.range)}" ${s1 === 'r:' + r.range ? 'selected' : ''}>${esc(r.range)}</option>`).join('')}${rangeOwn}</optgroup>${add('Range', 'Add a range')}</select></label>
         ${v.range && v.at !== 'hq' ? `<label><span>Beat</span><select data-a="2" ${dis}><option value="">— Choose —</option><option value="__rhq" ${s2 === '__rhq' ? 'selected' : ''}>🏠 Range Office</option>
           ${hqp.length ? `<optgroup label="At the Range Office">${hqp.map(p => `<option value="p:${esc(p.name)}" ${s2 === 'p:' + p.name ? 'selected' : ''}>${esc(p.name)} — ${esc(p.type)}</option>`).join('')}</optgroup>` : ''}
@@ -273,13 +273,13 @@
     const L = cfg.L, v = cfg.value, st = cfg.st, X = index(L), P = pickFns(cfg), rg = L.canon(v.range), dis = cfg.dis || '';
     const level = done(v) && !st.reopen ? '' : v.at !== 'hq' && v.range && v.beat ? 'place' : v.at !== 'hq' && v.range ? 'beat' : 'range';
     const chips = [];
-    if (v.at === 'hq') chips.push(['range', '🏢 Division HQ']);
+    if (v.at === 'hq') chips.push(['range', '🏢 ' + L.hqName]);
     else if (v.range) chips.push(['range', '🌳 ' + rg]);
     if (v.at === 'rangehq') chips.push(['beat', '🏠 Range Office']);
     else if (v.beat) chips.push(['beat', '🧭 ' + v.beat]);
     if (v.at === 'beatoffice') chips.push(['place', '🏠 Beat office']);
     else if (v.at === 'place' || (v.at === 'hq' && v.name)) chips.push(['place', '📍 ' + v.name]);
-    const ph = { range: 'Type a range, or “Division HQ”…', beat: 'Type a beat, or “Range Office”…', place: 'Type a place, or “Beat office”…' }[level] || '';
+    const ph = { range: 'Type a range, or “' + L.hqName + '”…', beat: 'Type a beat, or “Range Office”…', place: 'Type a place, or “Beat office”…' }[level] || '';
     el.innerHTML = `<div class="lpc lpb ${cfg.missing ? 'lp-miss' : ''}"><div class="lpb-field" data-b="field">
         ${chips.map(([lv, t]) => `<span class="lpb-chip"><span>${esc(t)}</span><button type="button" data-chip="${lv}" aria-label="Change" ${dis}>×</button></span>`).join('')}
         ${level ? `<input data-b="q" placeholder="${ph}" value="${esc(st.q || '')}" autocomplete="off" ${dis}>` : `<button type="button" class="lpb-edit" data-b="reopen" ${dis}>Change</button>`}</div>
@@ -287,7 +287,7 @@
     const menu = el.querySelector('.lpb-menu'), inp = el.querySelector('[data-b=q]');
     let items = [], at = 0;
     function options(q) {
-      const here = level === 'range' ? [{ t: '🏢 Division HQ', go: P.hq, k: 'Division HQ' }].concat(X.ranges.map(r => ({ t: '🌳 ' + r.range, sub: plural(X.beatsOf(r.range).length, 'beat', 'beats'), go: () => P.range(r.range), k: r.range + ' ' + (r.aliases || '') })))
+      const here = level === 'range' ? [{ t: '🏢 ' + L.hqName, go: P.hq, k: 'Division HQ Circle HQ' }].concat(X.ranges.map(r => ({ t: '🌳 ' + r.range, sub: plural(X.beatsOf(r.range).length, 'beat', 'beats'), go: () => P.range(r.range), k: r.range + ' ' + (r.aliases || '') })))
         : level === 'beat' ? [{ t: '🏠 Range Office', sub: rg, go: P.rangehq, k: 'Range Office' }].concat(X.placesAt(rg, '').map(p => ({ t: '📍 ' + p.name, sub: p.type + ' · at the Range Office', go: () => P.place(p), k: p.name })), X.beatsOf(rg).map(b => ({ t: '🧭 ' + b.beat, sub: plural(X.placesAt(rg, b.beat).length, 'place', 'places'), go: () => P.beat(b.beat), k: b.beat })))
         : [{ t: '🏠 Beat office', sub: v.beat, go: P.beatoffice, k: 'Beat office' }].concat(X.placesAt(rg, v.beat).map(p => ({ t: '📍 ' + p.name, sub: p.type, go: () => P.place(p), k: p.name })));
       const rank = o => !q ? 1 : Math.max(lc(o.k).includes(lc(q)) ? 1 : 0, score(q, o.k));
@@ -295,7 +295,7 @@
       // the same text anywhere else in the division (jumps straight there)
       let far = [];
       if (q && q.length > 1) far = L.rows.filter(r => r.level === 'Place' && !(L.inRange(r, rg) && X_k(r.beat) === X_k(v.beat)) && Math.max(lc(r.name).includes(lc(q)) ? 1 : 0, score(q, r.name)) >= 0.75)
-        .slice(0, 5).map(p => ({ t: '📍 ' + p.name, sub: `${p.type} · ${[p.beat, p.range || 'Division HQ'].filter(Boolean).join(', ')}`, go: () => P.place(p), far: 1 }));
+        .slice(0, 5).map(p => ({ t: '📍 ' + p.name, sub: `${p.type} · ${[p.beat, p.range || L.hqName].filter(Boolean).join(', ')}`, go: () => P.place(p), far: 1 }));
       const lvName = level === 'range' ? 'range' : level === 'beat' ? 'beat' : 'place';
       const addIt = L.canEdit ? [{ t: `＋ Add ${q ? '“' + q + '” as a new ' + lvName : 'a new ' + lvName}`, go: () => addDialog(cfg, lvName === 'range' ? 'Range' : lvName === 'beat' ? 'Beat' : 'Place', q), add: 1 }] : [];
       return list.concat(far, addIt);
@@ -336,7 +336,7 @@
     const hit = t => !q || lc(t).includes(lc(q)) || score(q, t) >= 0.72;
     const item = (on, ic, t, sub, attrs) => `<button type="button" class="lpcl-it ${on ? 'on' : ''}" ${attrs} ${dis}><span aria-hidden="true">${ic}</span><span><b>${esc(t)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></button>`;
     const addBtn = (lv, t) => L.canEdit ? `<button type="button" class="lpcl-add" data-add="${lv}" ${dis}>＋ ${t}</button>` : '';
-    const col1 = [item(v.at === 'hq' && !v.name, '🏢', 'Division HQ', '', 'data-c="hq"')].concat(X.ranges.filter(r => hit(r.range) || L.rows.some(x => x.range === r.range && hit(x.beat || x.name || ''))).map(r =>
+    const col1 = [item(v.at === 'hq' && !v.name, '🏢', L.hqName, '', 'data-c="hq"')].concat(X.ranges.filter(r => hit(r.range) || L.rows.some(x => x.range === r.range && hit(x.beat || x.name || ''))).map(r =>
       item(v.range && lc(rg) === lc(r.range), '🌳', r.range, plural(X.beatsOf(r.range).length, 'beat', 'beats'), `data-c="range" data-v="${esc(r.range)}"`))).join('') + addBtn('Range', 'Add a range');
     const col2 = v.range && v.at !== 'hq' ? [item(v.at === 'rangehq', '🏠', 'Range Office', '', 'data-c="rangehq"')]
       .concat(X.placesAt(rg, '').filter(p => hit(p.name)).map(p => item(v.at === 'place' && !v.beat && v.name === p.name, '📍', p.name, p.type + ' · Range Office', `data-c="hqplace" data-v="${esc(p.name)}"`)),

@@ -139,14 +139,16 @@
     const keys = rows.filter(r => r.level === 'Range').map(r => ({ range: r.range, keys: [r.range].concat(String(r.aliases || '').split(';')).map(normR).filter(Boolean) }));
     const canon = x => { const k = normR(x), hit = k && keys.find(r => r.keys.includes(k)); return hit ? hit.range : x; };
     const inRange = (r, range) => same(r.range, canon(range));
-    const FIND = [{ kind: 'hq', label: 'Division HQ', range: '', beat: '' }]
+    // a Circle HQ's own office is its "Circle HQ" on screen (the saved value stays "Division HQ")
+    const hqName = /Circle HQ$/i.test(d.division || '') ? 'Circle HQ' : 'Division HQ';
+    const FIND = [{ kind: 'hq', label: hqName, range: '', beat: '' }]
       .concat(rows.filter(r => r.level === 'Range').map(r => ({ kind: 'range', label: r.range + ' — Range HQ', range: r.range, beat: '' })))
       .concat(rows.filter(r => r.level === 'Beat').map(r => ({ kind: 'beat', label: r.beat + ' — beat, ' + r.range, range: r.range, beat: r.beat })))
-      .concat(rows.filter(r => r.level === 'Place').map(r => ({ kind: 'place', label: r.name + ' — ' + (r.beat ? r.beat + ', ' : '') + (r.range || 'Division HQ'),
+      .concat(rows.filter(r => r.level === 'Place').map(r => ({ kind: 'place', label: r.name + ' — ' + (r.beat ? r.beat + ', ' : '') + (r.range || hqName),
         range: r.range, beat: r.beat, name: r.name, type: r.type })))
       .sort((a, b) => a.kind === 'hq' ? -1 : b.kind === 'hq' ? 1 : a.label.localeCompare(b.label));
     return {
-      canEdit, canon, rows, division: d.division, circle: d.circle, types: d.types || [], inRange,
+      canEdit, canon, rows, hqName, division: d.division, circle: d.circle, types: d.types || [], inRange,
       ranges: uniq(rows.filter(r => r.level === 'Range').map(r => r.range)),
       beats: range => uniq(rows.filter(r => r.level === 'Beat' && inRange(r, range)).map(r => r.beat)),
       // places in a range (at its HQ and in its beats; one beat when given), or at the Division HQ when range is ''
