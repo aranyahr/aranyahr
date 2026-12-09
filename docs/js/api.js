@@ -13,7 +13,7 @@
   }
 
   // Reads are retried when Google's servers hiccup; a save is sent once, so a slow reply can never apply it twice.
-  const SAFE = /^(login|logout|lists|divisionUsers|home|overview|users|settings|ranges|locations|explore|profile|beats|off\.(meta|division|search|history|admin(Summary|Changes|Queue|Data))|fv\.(meta|load|admin)|cdl\.(meta|load|pending|log))$/;
+  const SAFE = /^(login|logout|lists|divisionUsers|home|overview|users|settings|ranges|locations|explore|profile|beats|off\.(meta|division|search|history|admin(Summary|Changes|Queue|Data))|fv\.(meta|load|admin)|cdl\.(meta|load|pending|log|outList|everyone))$/;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   async function post(payload) {
     const tries = SAFE.test(payload.action) ? 3 : 1;

@@ -741,6 +741,21 @@
         : '<p class="muted" style="margin:0">No changes yet.</p>'}</div>`;
   }
 
+  // from the dashboard's search: go to the person's division and tab, with the filters cleared, and open them there
+  let waiting = null;
+  window.CDL_OPEN = r => {
+    if (TABS.includes(r.cadre)) { setTab(r.cadre); remember(CKEY, r.cadre); }
+    ui.div = ''; waiting = { id: String(r.id), division: r.division };
+    const to = '#/d/' + enc(r.division);
+    if (location.hash === to) render(); else location.hash = to;
+  };
+  function openWaiting(div) {
+    if (!waiting || waiting.division !== div) return;
+    const p = S.all.find(x => String(x.id) === waiting.id);
+    if (!p && !S.isLoaded(div)) return;   // still loading: tried again on the next render
+    waiting = null; if (p) openPerson(p.id); else toast('Not found in ' + div + ' any more');
+  }
+
   /* ------------------------------------------------------------ router */
   const route = () => decodeURIComponent(location.hash.slice(1) || '/');
   // live: shows the loading animation until what the page needs has come from the API (once); later visits refresh in the background
@@ -768,7 +783,7 @@
       if (h === '/log' && need(S.logLoaded, S.loadLog, 'Reading the change log…', 'admin')) return;
       refresh();
     }
-    if (h.startsWith('/d/')) division(h.slice(3));
+    if (h.startsWith('/d/')) { division(h.slice(3)); openWaiting(h.slice(3)); }
     else if (h.startsWith('/c/')) circlePage(h.slice(3));
     else if (S.user.role === 'admin' && h === '/divisions') picker();
     else if (S.user.role === 'admin' && h === '/approvals') approvals();

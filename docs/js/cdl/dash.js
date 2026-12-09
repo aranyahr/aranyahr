@@ -85,6 +85,58 @@
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = 'released-removed.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
 
+  /* ---------------------------------------------------------------- search everyone (09-12-2026) */
+  // like the FR / DR/Fr dashboard's search: the whole list (every division, released / removed too) is fetched once, on the first
+  // letters typed, then searched on this device. Follows the cadre, circle and division filters. A result opens the person.
+  const FD = { q: '', rows: null, loading: false, err: '', shown: 50 };
+  const FD_ST = { confirmed: ['Verified', 'confirmed'], ready: ['Ready to verify', 'ready'], missing: ['Missing info', 'missing'], problem: ['Problem', 'problem'],
+    remove: ['Removal pending', 'remove'], added: ['New, awaiting approval', 'added'], released: ['Released', 'out-rel'], removed: ['Removed', 'out-gone'] };
+  const fdRow = a => ({ id: a[0], cadre: a[1], circle: a[2], division: a[3], name: a[4], hrms: a[5], range: a[6], beat: a[7], place: a[8], duty: a[9], st: a[10], why: a[11], remarks: a[12], agency: a[13],
+    s: [a[4], a[5], a[0], a[6], a[7], a[8], a[9], a[12], a[13], a[3]].join(' ').toLowerCase() });
+  async function fdLoad() {
+    if (FD.loading || FD.rows) return;
+    if (!S.LIVE) {   // demo: from the people on this device
+      FD.rows = S.all.map(p => { const out = !!p.removal && (p.state === 'removed' || (p.state === 'add-pending' && !!p.removal.restore));
+        return fdRow([p.id, splitKey(p), p.circle, p.division, p.name, p.hrms || '', p.range || '', p.beat || '', p.placeName || '', p.duty || '',
+          out ? S.outGroup(p) : p.state === 'add-pending' ? 'added' : S.status(p), out ? (p.removal.reason === 'Moved to another division' ? 'Transferred' : p.removal.reason) : '', p.remarks || '', p.agency || '']); });
+      return;
+    }
+    FD.loading = true; FD.err = ''; drawFind();
+    try { FD.rows = (await S.api.call('everyone', { cadres: [...new Set(SET.map(certOf))] })).rows.map(fdRow); }
+    catch (e) { FD.err = e.message || 'Could not load the list.'; }
+    FD.loading = false; drawFind();
+  }
+  function fdList() {
+    const words = FD.q.trim().toLowerCase().split(/\s+/).filter(Boolean), q = words.join(' '), cs = cadres();
+    const rank = r => { const n = r.name.toLowerCase(); return r.hrms.toLowerCase() === q || String(r.id).toLowerCase() === q ? 0 : n === q ? 1 : n.startsWith(q) ? 2 : n.includes(q) ? 3 : 4; };
+    return (FD.rows || []).filter(r => cs.includes(r.cadre) && inScope(r) && words.every(w => r.s.includes(w)))
+      .map(r => [rank(r), r]).sort((a, b) => a[0] - b[0] || a[1].name.localeCompare(b[1].name)).map(x => x[1]);
+  }
+  function findPanel() {
+    if (FD.q.trim().length < 2) return '';
+    const where = f.division || f.circle || 'every division';
+    if (FD.err) return card('Search', '', `<div class="banner bad">${esc(FD.err)} <button type="button" class="btn sm" data-d="fd-reload">Try again</button></div>`, 'wide fd');
+    if (!FD.rows) return card('Search', '', '<p class="muted">Collecting everyone from every division… the first search takes a few seconds.</p>', 'wide fd');
+    const list = fdList(), rows = list.slice(0, FD.shown);
+    // the remark is shown only when it is what matched
+    const remHit = r => { const rest = [r.name, r.hrms, r.id, r.range, r.beat, r.place, r.duty, r.agency, r.division].join(' ').toLowerCase(), rem = r.remarks.toLowerCase();
+      return FD.q.trim().toLowerCase().split(/\s+/).some(w => rem.includes(w) && !rest.includes(w)); };
+    const hl = s => { let h = esc(s); FD.q.trim().split(/\s+/).filter(w => w.length > 1).forEach(w => { h = h.replace(new RegExp('(' + esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig'), '<mark>$1</mark>'); }); return h; };
+    const body = list.length ? `<div style="overflow-x:auto"><table class="plain fd-t"><thead><tr><th>Name</th><th>Cadre</th><th>Division</th><th>Range / beat / place</th><th>Main duty</th><th>Status</th></tr></thead><tbody>
+      ${rows.map(r => { const st = FD_ST[r.st] || [r.st, ''];
+        return `<tr data-d="fd-open" data-v="${esc(r.id)}" tabindex="0" title="Open ${esc(r.name)}">
+        <td><b>${hl(r.name)}</b><div class="faint">${r.hrms ? 'HRMS ' + hl(r.hrms) : hl(r.id)}</div></td>
+        <td>${esc(SHORTN[r.cadre] || r.cadre)}${r.agency ? `<div class="faint">${hl(r.agency)}</div>` : ''}</td>
+        <td>${hl(r.division)}<div class="faint">${esc(r.circle)}</div></td>
+        <td>${hl(r.range) || '<span class="faint">—</span>'}${r.beat || r.place ? `<div class="faint">${hl([r.beat, r.place].filter(Boolean).join(' · '))}</div>` : ''}</td>
+        <td>${hl(r.duty) || '<span class="faint">—</span>'}</td>
+        <td><span class="pill ${st[1]}">${esc(st[0])}</span>${r.why ? `<div class="faint">${esc(r.why)}</div>` : ''}${remHit(r) ? `<div class="faint fd-rem">${hl(r.remarks)}</div>` : ''}</td></tr>`; }).join('')}
+      </tbody></table></div>${list.length > rows.length ? `<div class="fd-more"><span class="faint">Showing ${fmt(rows.length)} of ${fmt(list.length)}</span><button type="button" class="btn sm" data-d="fd-more">Show ${fmt(Math.min(100, list.length - rows.length))} more</button></div>` : ''}`
+      : empty(`No one matches “${FD.q.trim()}” in ${where}${f.cadre !== 'both' ? ' (' + NAME[f.cadre] + ' only)' : ''}.`);
+    return card(`Search results <span class="k">${fmt(list.length)}</span>`, `In ${esc(where)}${f.cadre !== 'both' ? ', ' + NAME[f.cadre] + ' only' : ''}, released and removed people included. Click a person to open them in their division.`, body, 'wide fd');
+  }
+  function drawFind() { const box = root && root.querySelector('#dfind'); if (box) box.innerHTML = findPanel(); }
+
   /* ---------------------------------------------------------------- adding up */
   const cadres = () => f.cadre === 'both' ? SET.slice() : [f.cadre];
   const inScope = d => (!f.circle || d.circle === f.circle) && (!f.division || d.division === f.division);
@@ -239,6 +291,7 @@
     root.innerHTML = `
       <div class="head"><div class="grow"><h1>Dashboard</h1><p class="muted">${SET.map(k => NAME[k]).join(', ').replace(/, ([^,]*)$/, ' and $1')}${S.LIVE ? '' : ' · demo'}</p></div></div>
       <div class="dfilters" role="toolbar" aria-label="Filters">
+        <label class="fd-q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" data-d="fq" placeholder="Search anyone: name, HRMS ID, range, beat, place, duty or remark" value="${esc(FD.q)}" autocomplete="off" aria-label="Search everyone"></label>
         <div class="seg">${[['both', 'All']].concat(SET.map(k => [k, NAME[k]])).map(([k, t]) => `<button type="button" data-d="cadre" data-v="${k}" class="${f.cadre === k ? 'on' : ''}">${t}</button>`).join('')}</div>
         <select data-d="circle" aria-label="Circle"><option value="">All circles</option>${circles.map(ci => `<option ${ci === f.circle ? 'selected' : ''}>${esc(ci)}</option>`).join('')}</select>
         <select data-d="division" aria-label="Division"><option value="">${f.circle ? 'All divisions of ' + esc(f.circle) : 'All divisions'}</option>${divsOfCircle.map(d => `<option ${d === f.division ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
@@ -247,6 +300,7 @@
         <span class="sp"></span>${f.division ? `<a class="btn sm" href="#/d/${enc(f.division)}">Open ${esc(f.division)} ›</a>` : ''}
       </div>
       ${noX ? '<div class="banner warn">Some charts are not available yet. Please try again later.</div>' : ''}
+      <div id="dfind">${findPanel()}</div>
       ${rrPanel()}
 
       <div class="dtop">
@@ -327,6 +381,9 @@
     else if (a === 'rr-grp') RR.grp = v;
     else if (a === 'rr-why') RR.why = RR.why === v ? '' : v;
     else if (a === 'rr-csv') { rrCsv(); return; }
+    else if (a === 'fd-more') { FD.shown += 100; drawFind(); return; }
+    else if (a === 'fd-reload') { FD.err = ''; FD.rows = null; fdLoad(); return; }
+    else if (a === 'fd-open') { const r = (FD.rows || []).find(x => String(x.id) === v); if (r && window.CDL_OPEN) window.CDL_OPEN(r); return; }
     else return;
     render();
   }
@@ -340,7 +397,11 @@
     const t = e.target.closest && e.target.closest('[data-d][tabindex]'); if (!t || !root || !root.contains(t)) return;
     e.preventDefault(); onAct(t);
   });
-  document.addEventListener('change', e => { const t = e.target; if (root && root.contains(t) && t.dataset.d && t.dataset.d !== 'rr-q') { t.dataset.v = t.value; onAct(t); } });
+  document.addEventListener('change', e => { const t = e.target; if (root && root.contains(t) && t.dataset.d && t.dataset.d !== 'rr-q' && t.dataset.d !== 'fq') { t.dataset.v = t.value; onAct(t); } });
+  let fdT = 0;
+  document.addEventListener('input', e => { const t = e.target; if (!root || !root.contains(t) || t.dataset.d !== 'fq') return;
+    FD.q = t.value; FD.shown = 50; if (FD.q.trim().length >= 2) fdLoad();
+    clearTimeout(fdT); fdT = setTimeout(drawFind, FD.rows ? 120 : 0); });
   document.addEventListener('input', e => { const t = e.target; if (!root || !root.contains(t) || t.dataset.d !== 'rr-q') return;
     RR.q = t.value; const at = t.selectionStart; render(); const n = root.querySelector('.rr-q'); if (n) { n.focus(); n.setSelectionRange(at, at); } });
   // one tooltip for every mark: value first, then what it is

@@ -476,3 +476,12 @@ table.plain { width: 100%; border-collapse: collapse; font-size: 14px; }
 .rr-per td.num, .rr-per th.num { text-align: right; }
 @media (max-width: 900px) { .rr-grid, .rr-explain { grid-template-columns: 1fr; } .rr-chips .rr-q { margin-left: 0; flex: 1 1 100%; } }
 .modal [hidden] { display: none !important; }   /* .field sets display, which would show a hidden row */
+/* dashboard: search everyone (09-12-2026) */
+.dfilters .fd-q { position: relative; flex: 1 1 100%; display: block; }
+.dfilters .fd-q input { width: 100%; min-height: 44px; padding: 0 14px 0 40px; border: 1px solid var(--border); border-radius: var(--radius-pill, 999px); background: var(--surface); font-size: 15px; }
+.dfilters .fd-q svg { position: absolute; left: 14px; top: 13px; width: 18px; height: 18px; stroke: var(--text-subtle); fill: none; stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+.dcard.fd h2 .k { margin-left: 6px; font-weight: 700; color: var(--link); }
+.fd-t tbody tr { cursor: pointer; } .fd-t tbody tr:hover, .fd-t tbody tr:focus { background: var(--primary-soft); outline: none; }
+.fd-t mark { background: #fff0a8; color: inherit; border-radius: 2px; padding: 0 1px; }
+.fd-t .fd-rem { max-width: 260px; white-space: normal; }
+.fd-more { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
