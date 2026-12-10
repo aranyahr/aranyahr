@@ -33,6 +33,12 @@
   const LABEL = { name: 'Name', hrms: 'HRMS ID', mode: 'Mode of engagement', agency: 'Agency name', date: 'Engagement date', district: 'District', range: 'Range',
     beat: 'Beat', place: 'Place of work', placeName: 'Name of the place', duty: 'Main duty', other: 'Other duties', details: 'Duty details',
     pay: 'Monthly pay, July 2026 (Rs)', remarks: 'Remarks' };
+  // DEOs' additional details (10-12-2026), from the DEO list as on 22.04.2026: optional, never needed to verify (XTRA_ in Cdlbs.gs: keep the two the same)
+  const XTRA = [['xSl', 'Sl. no. in the DEO list (22.04.2026)'], ['xDesig', 'Designation / category'], ['xPrevSl', 'Serial no. in the previous list'],
+    ['xOrg', 'Name of organisation'], ['xSanct', 'Engaged against a sanctioned post'], ['xNewPost', 'Newly created post'], ['xInProj', 'Engaged in a project'],
+    ['xProj', 'Name of the project'], ['xFund', 'Central / State'], ['xProjTenure', 'Project tenure'], ['xOrder', 'Copy of engagement order enclosed'],
+    ['xTenure', 'Contractual tenure'], ['xFees', 'Fees / remuneration structure'], ['xRecruit', 'Recruitment procedure followed'], ['xPay2020', 'Remuneration as on 31-10-2020 (Rs)']];
+  XTRA.forEach(([k, h]) => { LABEL[k] = h; });
   const REQUIRED = ['name', 'mode', 'date', 'district', 'range', 'place', 'duty', 'pay'];
   // Ban Sahayaks: no return to start from, engaged directly, pay fixed
   const BS_PAY = 12000;
@@ -380,7 +386,7 @@
     isLoaded: div => !LIVE || !!st.loaded[div], loadedAt: div => st.loaded && st.loaded[div] || 0, get meta() { return LIVE ? st.meta : true; },
     get metaAt() { return LIVE ? st.metaAt : Date.now(); },
     get pendingLoaded() { return !LIVE || !!st.pendingRows; }, get logLoaded() { return !LIVE || !!st.logAt; }, api: API, get saving() { return waiting; },
-    onError: fn => { hooks.error = fn; }, onBusy: fn => { hooks.busy = fn; }, BS_PAY, CADRES, DUTIES, PLACES, HQ, DIV_PLACES, RANGE_PLACES, MODES, show: fmt, original, changed, lastEdit, DISTRICTS, REASONS, LABEL, REQUIRED, REQUIRED_BS,
+    onError: fn => { hooks.error = fn; }, onBusy: fn => { hooks.busy = fn; }, BS_PAY, CADRES, DUTIES, PLACES, XTRA, HQ, DIV_PLACES, RANGE_PLACES, MODES, show: fmt, original, changed, lastEdit, DISTRICTS, REASONS, LABEL, REQUIRED, REQUIRED_BS,
     get user() { return st.user; }, get log() { return st.log; }, get all() { return st.people; }, get pendingCount() { return LIVE ? (st.meta ? st.meta.pending : 0) : pending().length; },
     find, people, counts, earlyOnly, divisions, status, missing, update, confirm, unconfirm, bulk, markNotWorking, undoRemoval, resolveFlag, recommend, RECOMMEND, MARKS, RELEASE, GONE, outGroup, outOf, restore, changeReason, needsOk,
     addPerson, pending, decide, similar, canCertify, certify, reopen, locked, certifiedBy: (div, cadre) => st.certified[ck(div, cadre)] || null, signIn, signOut, reset };

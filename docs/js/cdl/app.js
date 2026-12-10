@@ -536,6 +536,9 @@
         <div class="sec"><h3>Remarks</h3>
           <div class="field"><label>Remarks <span class="opt">optional</span></label>
             <textarea data-f="remarks" class="optional" rows="2" placeholder="${REMARK_HINT}" ${dis}>${esc(d.remarks)}</textarea>${was('remarks')}</div></div>
+        ${d.cadre === 'DEO' ? `<details class="sec xtra" open><summary><h3>Additional details</h3><span class="faint">${S.XTRA.filter(([k]) => d[k]).length} of ${S.XTRA.length} filled · from the DEO list as on 22.04.2026 · optional, not needed to verify</span></summary>
+          <div class="xtra-grid">${S.XTRA.map(([k, l]) => `<div class="field"><label>${esc(l)} <span class="opt">optional</span></label>${(d[k] || '').length > 60
+            ? `<textarea data-f="${k}" class="optional" rows="3" ${dis}>${esc(d[k] || '')}</textarea>` : `<input type="text" data-f="${k}" class="optional" value="${esc(d[k] || '')}" ${dis}>`}</div>`).join('')}</div></details>` : ''}
       </div>
       <div class="dr-foot">
         ${lock ? '<button class="btn" data-act="close">Close</button>' : p ? `
@@ -559,6 +562,7 @@
   function changes() {
     const p = S.find(dr.id), d = dr.draft, ch = {};
     FIELDS.forEach(f => { ch[f] = d[f]; });
+    if (p.cadre === 'DEO') S.XTRA.forEach(([k]) => { if ((d[k] || '') !== (p[k] || '')) ch[k] = (d[k] || '').trim(); });   // additional details: only what was changed
     if (p.cadre === 'BS') Object.assign(ch, { mode: 'Direct', pay: S.BS_PAY });
     if (ch.mode !== 'Through agency') ch.agency = p.agency && ch.mode === p.mode ? p.agency : '';
     if (ch.place === 'Beat' || !ch.place) ch.placeName = '';

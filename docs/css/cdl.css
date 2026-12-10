@@ -485,3 +485,11 @@ table.plain { width: 100%; border-collapse: collapse; font-size: 14px; }
 .fd-t mark { background: #fff0a8; color: inherit; border-radius: 2px; padding: 0 1px; }
 .fd-t .fd-rem { max-width: 260px; white-space: normal; }
 .fd-more { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+/* DEO panel: additional details from the DEO list (10-12-2026) */
+.xtra summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.xtra summary::-webkit-details-marker { display: none; }
+.xtra summary h3::before { content: '▸ '; color: var(--text-subtle); } .xtra[open] summary h3::before { content: '▾ '; }
+.xtra summary .faint { font-size: 12px; }
+.xtra-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; margin-top: 8px; }
+.xtra-grid .field:has(textarea) { grid-column: 1 / -1; }
+@media (max-width: 600px) { .xtra-grid { grid-template-columns: 1fr; } }
