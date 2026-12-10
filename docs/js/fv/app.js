@@ -50,7 +50,37 @@
   // place of posting: Div HQ, or a Range and, inside it, the Range HQ, a Beat or a Camp
   const PLACES = ['Div HQ', 'Range'];
   const SUBS = ['Range HQ', 'Beat', 'Camp'];
-  const QUALS = ['Below Class VIII', 'Class VIII', 'Madhyamik (Class X)', 'Higher Secondary (Class XII)', 'ITI / Diploma', 'Graduate', 'Post Graduate'];
+  // educational qualification (10-12-2026): the highest class passed, as in Volunteers.gs (QUALS, qualOf_, bandOf_; keep the two the same).
+  // Spellings of the same class are evened out; different classes are never put together. "Below Class VIII" (the earlier button) stays until the class is picked.
+  const QUALS = ['No formal education', 'Class I passed', 'Class II passed', 'Class III passed', 'Class IV passed', 'Class V passed', 'Class VI passed',
+    'Class VII passed', 'Class VIII passed', 'Class IX passed', 'Madhyamik (Class X)', 'Class XI passed', 'Higher Secondary (Class XII)',
+    'ITI / Diploma', 'Graduate', 'Post Graduate'];
+  const QUAL_OLD = ['Below Class VIII'];
+  const X_UP = ['Madhyamik (Class X)', 'Class XI passed', 'Higher Secondary (Class XII)', 'Graduate', 'Post Graduate'];
+  const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+  const WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+  /** The standard value: '' when blank, null when it cannot be told. */
+  function qualOf(s) {
+    const raw = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+    if (!raw || /^[\s\-\u2013\u2014_.,\/\\*#~=+:;|`'"?]+$/.test(raw)) return '';
+    if (QUALS.includes(raw) || QUAL_OLD.includes(raw)) return raw;
+    const t = raw.toLowerCase().replace(/claas/g, 'class').replace(/[.\-_,()\/]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (/^(nil|none|illi?t+erate|illterate|no formal education|no education|can only sign|only sign|signature only)$/.test(t)) return QUALS[0];
+    if (/madhyamik.*appear|appear.*madhyamik|^m ?p appear/.test(t)) return 'Class IX passed';
+    if (/^(post ?graduat|m ?a\b|m ?sc\b|m ?com\b|mca\b|mba\b|m ?phil\b)/.test(t)) return 'Post Graduate';
+    if (/^(graduat|b ?a\b|b ?sc\b|b ?com\b|bca\b|b ?tech\b|b ?ed\b)/.test(t)) return 'Graduate';
+    if (/\biti\b|diploma/.test(t)) return 'ITI / Diploma';
+    if (/^(h ?s|higher secondary)\b/.test(t)) return 'Higher Secondary (Class XII)';
+    if (/^(m ?p|madhyamik)\b/.test(t)) return 'Madhyamik (Class X)';
+    const m = /^(?:class ?)?(xii|xi|x|ix|viii|vii|vi|v|iv|iii|ii|i|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2})(?:st|nd|rd|th)?(?: (?:class|std|standard))?(?: pass(?:ed)?)?$/.exec(t);
+    if (!m) return null;
+    const n = /^\d+$/.test(m[1]) ? +m[1] : WORDS.indexOf(m[1]) > 0 ? WORDS.indexOf(m[1]) : ROMAN.indexOf(m[1].toUpperCase());
+    if (!(n >= 1 && n <= 12)) return null;
+    return n === 10 ? 'Madhyamik (Class X)' : n === 12 ? 'Higher Secondary (Class XII)' : 'Class ' + ROMAN[n] + ' passed';
+  }
+  /** "X and above", "Below X", or "Unclear" (ITI / Diploma, and anything not in the list); '' when blank. */
+  function qualBand(s) { const q = qualOf(s); return q === '' ? '' : q === null || q === 'ITI / Diploma' ? 'Unclear' : X_UP.includes(q) ? 'X and above' : 'Below X'; }
+  const BANDS = ['X and above', 'Below X', 'Unclear'];
   // the main duties used for DLs / CDLs; anything else is "Others" with the work written out
   const DUTIES = ['Cleaning/Sweeping/Maintenance', 'Nursery Operations', 'Timber Depot', 'Driver', 'Mali/Gardener',
     'Forest Protection and Patrolling', 'Human-Animal Conflict Management', 'Night Guard/Security',
@@ -761,8 +791,10 @@
           ${field('name', 'Name of Forest Volunteer <span class="req">*</span>', '', ' autocapitalize="words"')}
           ${field('hrms', 'HRMS ID <span class="faint">(optional)</span>', '', ' placeholder="e.g. W2024001678" autocomplete="off"')}
           ${dateField('dob', 'Date of birth', r)}
-          <div class="pf"><label>Educational qualification</label>${pick('qual', QUALS)}
-            <input id="pf_qual" data-f="qual" class="mt" value="${esc(QUALS.includes(r.qual) ? '' : r.qual || '')}" placeholder="or type another, e.g. B.Sc. Forestry" autocomplete="off"></div>
+          <div class="pf"><label>Educational qualification <span class="faint">— the highest class passed</span></label>${pick('qual', QUALS)}
+            ${r.qual && !QUALS.includes(r.qual) ? `<div class="pf-was">Entered as <b>${esc(r.qual)}</b>. Pick the class passed above.</div>` : ''}
+            ${r.qual ? `<div class="faint pf-band">Band: <b>${esc(qualBand(r.qual))}</b></div>` : ''}</div>
+          ${r.remarks ? `<div class="pf"><label>Remarks <span class="faint">(kept by the PMC)</span></label><div class="pf-rem">${esc(r.remarks)}</div></div>` : ''}
         </section>
         <section class="pn-sec"><h3>Orders and references</h3>
           ${field('deptRef', 'Forest Dept.’s approval ref', chips('deptRef', used('deptRef', r.deptRef)), ' placeholder="e.g. No. 1123/FD/2025 dt 12-06-2025"')}
@@ -878,7 +910,7 @@
   window.addEventListener('beforeunload', e => { if (G && $('#grid') && dirty()) { e.preventDefault(); e.returnValue = ''; } });
 
   /* ---------------- admin dashboard and reports (js/dashboard.js) ---------------- */
-  window.FV_APP = { esc, enc, icon, toast, go, guard, loading, download, shortWhen, missingOfSaved, fromServer, DUTIES, QUALS, meta, divCount, divSaved, fromList };
+  window.FV_APP = { esc, enc, icon, toast, go, guard, loading, download, shortWhen, missingOfSaved, fromServer, DUTIES, QUALS, QUAL_OLD, BANDS, qualOf, qualBand, meta, divCount, divSaved, fromList };
   async function renderAdmin() {
     if (!API.user || !API.user.isAdmin) { go('#/circles'); return; }
     await window.FV_DASH.render(app);

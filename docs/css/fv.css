@@ -303,3 +303,8 @@ button.kpi { font: inherit; color: inherit; }
 .pill.vpill { background: var(--primary-soft); color: var(--primary); } .pill.nv { background: var(--surface-sunken); color: var(--text-subtle); }
 .act-tag.Verified { background: var(--primary-soft); color: var(--primary); }
 @media (max-width: 720px) { .tally:has(.tl.ver) { grid-template-columns: 1fr 1fr; } .ver-list { columns: 1; } }
+/* qualification (10-12-2026): an earlier entry still to be picked, the band, the PMC's remarks */
+.pf-was { margin-top: 8px; padding: 8px 10px; border-radius: var(--radius-9, 9px); background: #fdf3d8; color: #7a5300; font-size: 13px; }
+.pf-band { margin-top: 6px; font-size: 13px; }
+.pf-rem { padding: 8px 10px; border-radius: var(--radius-9, 9px); background: var(--surface-sunken, #f3f3ef); font-size: 13px; white-space: pre-wrap; }
+.chart .sub-h { margin-top: 18px; }

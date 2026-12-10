@@ -42,8 +42,8 @@
     'Forest Protection and Patrolling': 'Protection & patrolling', 'Human-Animal Conflict Management': 'Man-animal conflict', 'Night Guard/Security': 'Night guard / security',
     'Madhyamik (Class X)': 'Madhyamik (X)', 'Higher Secondary (Class XII)': 'Higher Sec. (XII)' };
   const TABS = [['overview', 'Overview'], ['volunteers', 'Volunteers'], ['divisions', 'Divisions'], ['log', 'Change log'], ['reports', 'Reports']];
-  const SELS = [['circle', 'Circle'], ['division', 'Division'], ['status', 'Details'], ['ver', 'Verification'], ['place', 'Place of posting'], ['duty', 'Nature of works'], ['qual', 'Qualification'], ['age', 'Age'], ['miss', 'Missing detail']];
-  const EMPTY = { q: '', circle: '', division: '', status: '', ver: '', place: '', duty: '', qual: '', age: '', joined: '', miss: '' };
+  const SELS = [['circle', 'Circle'], ['division', 'Division'], ['status', 'Details'], ['ver', 'Verification'], ['place', 'Place of posting'], ['duty', 'Nature of works'], ['qual', 'Qualification'], ['band', 'Qualification band'], ['age', 'Age'], ['miss', 'Missing detail']];
+  const EMPTY = { q: '', circle: '', division: '', status: '', ver: '', place: '', duty: '', qual: '', band: '', age: '', joined: '', miss: '' };
   const D = {
     once: false, f: Object.assign({}, EMPTY), tab: 'overview', at: 0, rows: [], log: [], logTotal: 0, sheetUrl: '', meta: null,
     by: 'circle', dsort: 'low', sort: { k: 'circle', dir: 1 }, shown: 100,
@@ -57,7 +57,9 @@
     const place = v.placeType === 'Div HQ' ? 'Div HQ' : v.placeType === 'Range' ? (SUBS.includes(v.subType) ? v.subType : 'Range (not specified)') : 'Not given';
     // early: verified in an earlier round only; "Now or earlier" (D.once) counts it as verified
     return { r, v, miss, done: !miss.length, ver0: !!r.ver, early: !r.ver && !!r.verPrev, get ver() { return this.ver0 || (D.once && this.early); }, list: A().fromList(r), age, ageBand: age == null ? 'Not given' : (AGES.find(b => age >= b[1] && age < b[2]) || AGES[0])[0],
-      doj, jk: doj ? doj.getFullYear() + '-' + p2(doj.getMonth() + 1) : '', place, duty: v.duty || 'Not given', qual: r.qual || 'Not given',
+      doj, jk: doj ? doj.getFullYear() + '-' + p2(doj.getMonth() + 1) : '', place, duty: v.duty || 'Not given',
+      // qualification in its standard spelling (as the server saves it), and its band: X and above, Below X, Unclear
+      qual: (q => q === '' ? 'Not given' : q == null ? r.qual : q)(A().qualOf(r.qual)), band: A().qualBand(r.qual) || 'Not given',
       text: [r.name, r.circle, r.division, r.qual, r.deptRef, r.dirRef, r.apptRef, r.placeName, r.placeSub, r.works, r.id, r.updBy].join(' ').toLowerCase() };
   }
   const order = () => { const c = {}, d = {}; D.meta.circles.forEach((x, i) => { c[x.circle] = i; x.divisions.forEach((y, j) => d[x.circle + '|' + y] = j); }); return { c, d }; };
@@ -66,7 +68,7 @@
     const f = D.f, q = f.q.trim().toLowerCase(), sk = k => skip === k || (skip === 'circle' && k === 'division');
     return D.rows.filter(x => (sk('circle') || !f.circle || x.r.circle === f.circle) && (sk('division') || !f.division || x.r.division === f.division)
       && (sk('status') || !f.status || (f.status === 'done') === x.done) && (sk('ver') || !f.ver || (f.ver === 'early' ? x.early && !x.ver0 : (f.ver === 'yes') === x.ver)) && (sk('place') || !f.place || x.place === f.place)
-      && (sk('duty') || !f.duty || x.duty === f.duty) && (sk('qual') || !f.qual || x.qual === f.qual) && (sk('age') || !f.age || x.ageBand === f.age)
+      && (sk('duty') || !f.duty || x.duty === f.duty) && (sk('qual') || !f.qual || x.qual === f.qual) && (sk('band') || !f.band || x.band === f.band) && (sk('age') || !f.age || x.ageBand === f.age)
       && (sk('joined') || !f.joined || x.jk.startsWith(f.joined)) && (sk('miss') || !f.miss || x.miss.includes(f.miss)) && (sk('q') || !q || x.text.includes(q)));
   }
   /** the divisions in the circle / division chosen (all when none) */
@@ -78,7 +80,7 @@
   // the values of a filter in their natural order, then anything else that turns up
   const withRest = (base, c) => base.concat(Object.keys(c).filter(k => !base.includes(k) && k !== 'Not given').sort(), c['Not given'] && !base.includes('Not given') ? ['Not given'] : []);
   const LISTS = {
-    place: c => withRest(PLACES, c), duty: c => withRest(A().DUTIES, c), qual: c => withRest(A().QUALS, c),
+    place: c => withRest(PLACES, c), duty: c => withRest(A().DUTIES, c), qual: c => withRest(A().QUALS.concat(A().QUAL_OLD), c), band: c => withRest(A().BANDS, c),
     age: c => withRest(AGES.map(a => a[0]), c), miss: c => withRest(MISS, c),
   };
   const joinedLabel = k => k.length === 7 ? `${MON[+k.slice(5) - 1]} ${k.slice(0, 4)}` : k;
@@ -92,6 +94,7 @@
     if (f.place) out.push(['place', `Posted at: ${f.place}`]);
     if (f.duty) out.push(['duty', `Works: ${f.duty}`]);
     if (f.qual) out.push(['qual', `Qualification: ${f.qual}`]);
+    if (f.band) out.push(['band', `Band: ${f.band}`]);
     if (f.age) out.push(['age', `Age: ${f.age}`]);
     if (f.joined) out.push(['joined', `Joined: ${joinedLabel(f.joined)}`]);
     if (f.miss) out.push(['miss', `Missing: ${f.miss}`]);
@@ -317,6 +320,7 @@
     // 3. nature of works, 4. qualification
     const dc = tally(view('duty'), x => x.duty), duty = LISTS.duty(dc).filter(k => dc[k] || f.duty === k).map(k => ({ k, label: CHART[k], n: dc[k] || 0 }));
     const qc = tally(view('qual'), x => x.qual), qual = LISTS.qual(qc).filter(k => qc[k] || f.qual === k).map(k => ({ k, label: CHART[k], n: qc[k] || 0 }));
+    const bc = tally(view('band'), x => x.band), band = LISTS.band(bc).filter(k => bc[k] || f.band === k).map(k => ({ k, n: bc[k] || 0 }));
     // 5. age bands
     const ac = tally(view('age'), x => x.ageBand), age = LISTS.age(ac).filter(k => k !== 'Not given' || ac[k]).map(k => ({ k, label: k === '50 and above' ? '50 +' : k, n: ac[k] || 0 }));
     // 6. date of joining: month by month, or year by year over a long span
@@ -350,7 +354,8 @@
         <div class="legend-s"><span class="lv">Added (all details)</span><span class="lm">Details missing</span></div>${prog}</div>
       <div class="chart" id="chPlace"><h3>Place of posting</h3>${donut}</div>
       <div class="chart"><h3>Nature of works</h3>${hbars(duty, 'duty')}</div>
-      <div class="chart"><h3>Educational qualification</h3>${hbars(qual, 'qual', 'sq')}</div>
+      <div class="chart"><h3>Educational qualification</h3>${hbars(band, 'band', 'sq')}<p class="foot">Class X (Madhyamik) and above, or below it. ITI / Diploma is unclear: it may follow Class VIII or Class X.</p>
+        <h3 class="sub-h">Highest class passed</h3>${hbars(qual, 'qual', 'sq')}</div>
       <div class="chart" id="chAge"><h3>Age</h3>${colsChart(age, 'age')}<p class="foot ctr">Age today, from the date of birth</p></div>
       <div class="chart wide"><h3>Date of joining</h3>${join.length ? colsChart(join, 'joined', join.length > 12) : '<p class="faint">No dates of joining in this view.</p>'}
         <p class="foot ctr">${join.length && join[0].k.length === 4 ? 'Volunteers joining each year' : 'Volunteers joining each month'}${noDate ? ` · ${noDate} without a date` : ''} · click a bar to filter</p></div>
@@ -391,7 +396,7 @@
         <td><div class="tn">${esc(r.name) || '<span class="faint">No name</span>'}</div><div class="faint num">${r.dob ? 'Born ' + esc(r.dob) : 'No date of birth'}</div></td>
         <td>${esc(r.division)}<div class="faint">${esc(r.circle)}</div></td>
         <td class="r num">${x.age == null ? '<span class="faint">—</span>' : x.age}</td>
-        <td>${esc(r.qual) || '<span class="faint">—</span>'}</td>
+        <td>${x.qual !== 'Not given' ? esc(x.qual) + (x.band !== 'Not given' ? `<div class="faint">${esc(x.band)}</div>` : '') : '<span class="faint">—</span>'}</td>
         <td class="num" style="white-space:nowrap">${esc(r.doj) || '<span class="faint">—</span>'}</td>
         <td>${place}</td>
         <td>${v.duty ? esc(v.duty) : '<span class="faint">—</span>'}${v.wdet ? `<div class="faint">${esc(v.wdet)}</div>` : ''}</td>
@@ -545,15 +550,15 @@
     list.forEach(x => {
       const r = x.r, kk = r.circle + '|' + r.division;
       if (kk !== k) { k = kk; i = 0; const c = list.filter(y => y.r.circle === r.circle && y.r.division === r.division).length; rows.push({ _h: `${r.division} division, ${r.circle} circle · ${c} volunteer${c === 1 ? '' : 's'}` }); }
-      rows.push([++i, r.name, r.dob, r.qual, r.deptRef, r.dirRef, r.apptRef, r.doj, r.placeType, r.placeName, r.placeSub, r.works, x.done ? 'Complete' : 'Missing: ' + x.miss.join(', '), x.ver ? (x.list ? 'Verified (Directorate list)' : 'Verified') : 'Not verified']);
+      rows.push([++i, r.name, r.dob, x.qual === 'Not given' ? '' : x.qual, x.band === 'Not given' ? '' : x.band, r.deptRef, r.dirRef, r.apptRef, r.doj, r.placeType, r.placeName, r.placeSub, r.works, x.done ? 'Complete' : 'Missing: ' + x.miss.join(', '), x.ver ? (x.list ? 'Verified (Directorate list)' : 'Verified') : 'Not verified']);
     });
     const done = list.filter(x => x.done).length, vd = list.filter(x => x.ver).length;
     return { title: 'List of Forest Volunteers', file: 'List_of_Forest_Volunteers', landscape: true, small: true,
       kpis: [['Volunteers', list.length], ['Added (all details)', done, 'green'], ['Details missing', list.length - done, 'orange'], ['Verified', vd, 'blue'], ['Divisions', new Set(list.map(x => x.r.circle + x.r.division)).size]],
-      blocks: [{ columns: [col('Sl', { w: 14 }), col('Name of Forest Volunteer Engaged', { w: 70 }), col('Date of Birth', { w: 40 }), col('Educational Qualification', { w: 48 }),
+      blocks: [{ columns: [col('Sl', { w: 14 }), col('Name of Forest Volunteer Engaged', { w: 70 }), col('Date of Birth', { w: 40 }), col('Educational Qualification', { w: 44 }), col('Qualification band', { w: 26 }),
         col('Forest Dept.’s approval ref', { w: 58 }), col('Forest Directorate’s Ref no sent to the Circle in Charge', { w: 58 }), col('Appointment Order issued by / reference', { w: 62 }),
         col('Date of Joining', { w: 40 }), col('Posted at', { w: 30 }), col('Range name', { w: 48 }), col('Within the range', { w: 50 }), col('Nature of Works assigned', { w: '*' }),
-        col('Details', { w: 56, warn: r => r[12] !== 'Complete' }), col('Verification', { w: 44, warn: r => r[13] === 'Not verified' })], rows }] };
+        col('Details', { w: 56, warn: r => r[13] !== 'Complete' }), col('Verification', { w: 44, warn: r => r[14] === 'Not verified' })], rows }] };
   }
   function specAbstract() {
     const v = view(), byDiv = !!D.f.circle, unit = x => byDiv ? x.r.division : x.r.circle;
@@ -578,11 +583,12 @@
     const place = table('Place of posting', PLACES, x => x.place, k => k === 'Range (not specified)' ? 'Range (no beat / camp)' : k);
     const duty = table('Nature of works', LISTS.duty(tally(v, x => x.duty)), x => x.duty, k => SHORT[k] || k);
     const qual = table('Educational qualification', LISTS.qual(tally(v, x => x.qual)), x => x.qual, k => SHORT[k] || k);
+    const band = table('Qualification band', LISTS.band(tally(v, x => x.band)), x => x.band);
     const age = table('Age', LISTS.age(tally(v, x => x.ageBand)), x => x.ageBand);
     const done = v.filter(x => x.done).length;
     return { title: 'Abstract of Forest Volunteers', file: 'Abstract', landscape: true,
       kpis: [['Volunteers', v.length], ['Added', done, 'green'], ['Details missing', v.length - done, 'orange'], ['In beats & camps', v.filter(x => x.place === 'Beat' || x.place === 'Camp').length], ['At Div HQ', v.filter(x => x.place === 'Div HQ').length]],
-      blocks: [status, place, duty, qual, age] };
+      blocks: [status, place, duty, band, qual, age] };
   }
   function specChanges() {
     const from = D.rp.days ? day0(Date.now() - (+D.rp.days - 1) * DAY) : 0;
