@@ -334,9 +334,10 @@
   /* Place: after the range and beat, every place right there (in the beat, else at the Range HQ, else at the Division HQ), "at the beat
      itself", or a new place. Picking one fills the place of work from its kind; a new place asks for its kind. */
   const atKind = d => d.range === S.HQ ? 'Division office' : d.beat ? 'Beat' : 'Range office';
-  const atLabel = d => d.range === S.HQ ? 'Division office' : d.beat ? 'Beat office' : 'Range office';
+  const atLabel = d => d.range === S.HQ ? placeLabel('Division office') : d.beat ? 'Beat office' : 'Range office';
   // "Beat" as a place of work is the beat office (kept as "Beat" in the sheet)
-  const placeLabel = k => k === 'Beat' ? 'Beat office' : k;
+  // the stored value stays "Division office"; in a Circle HQ it reads "Circle HQ Office" (as hqShow does for the range)
+  const placeLabel = k => k === 'Beat' ? 'Beat office' : k === 'Division office' && /Circle HQ$/i.test(ui.div || '') ? 'Circle HQ Office' : k;
   const whereLabel = d => d.range === S.HQ ? 'at the Division HQ' : d.beat ? 'in ' + d.beat : 'at the Range HQ of ' + d.range;
   const choices = (L, d) => L ? L.at(d.range === S.HQ ? '' : d.range, d.range === S.HQ ? '' : d.beat) : [];
   function placePicker(L, d, h, attr, dis = '') {
@@ -660,7 +661,7 @@
       table{border-collapse:collapse;width:100%;margin-top:12px}th,td{border:1px solid #999;padding:4px 6px;text-align:left;vertical-align:top}th{background:#eee}.sig{margin-top:40px;text-align:right}</style></head><body>
       <h1>${what} of ${esc(ui.div)} division (${esc(list[0] ? list[0].circle : '')} circle)</h1><div>Directorate of Forests, West Bengal · ${list.length} people</div>
       <table><tr><th>#</th><th>Name</th><th>Mode</th><th>Engaged</th><th>District</th><th>Range</th><th>Beat</th><th>Place of work</th><th>Main duty</th><th>Other duties</th><th>Pay (Rs)</th><th>Remarks</th></tr>
-      ${list.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.name)}</td><td>${esc(p.mode)}</td><td>${esc(p.date)}</td><td>${esc(p.district)}</td><td>${esc(p.range)}</td><td>${esc(p.beat)}</td><td>${esc(p.place)}${p.placeName ? ' (' + esc(p.placeName) + ')' : ''}</td><td>${esc(p.duty)}${p.details ? ': ' + esc(p.details) : ''}</td><td>${esc((p.other || []).join(', '))}</td><td>${p.pay != null ? p.pay : ''}</td><td>${esc(p.remarks)}</td></tr>`).join('')}</table>
+      ${list.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.name)}</td><td>${esc(p.mode)}</td><td>${esc(p.date)}</td><td>${esc(p.district)}</td><td>${esc(p.range)}</td><td>${esc(p.beat)}</td><td>${esc(placeLabel(p.place))}${p.placeName ? ' (' + esc(p.placeName) + ')' : ''}</td><td>${esc(p.duty)}${p.details ? ': ' + esc(p.details) : ''}</td><td>${esc((p.other || []).join(', '))}</td><td>${p.pay != null ? p.pay : ''}</td><td>${esc(p.remarks)}</td></tr>`).join('')}</table>
       <div class="sig">Certified on ${esc(cert ? cert.on : '')}<br><br><b>${esc(cert ? cert.name : '')}</b><br>${esc(cert ? cert.desig : '')}</div><script>print()<\/script></body></html>`);
     w.document.close();
   }

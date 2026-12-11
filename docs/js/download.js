@@ -129,7 +129,7 @@
 
   /* ---------------- the other cadres: tables ---------------- */
   const placeOf = p => {
-    const pl = val(p.place), nm = val(p.placeName), bt = val(p.beat);
+    const pl = val(p.place) === 'Division office' && /Circle HQ$/i.test(p.division || '') ? 'Circle HQ Office' : val(p.place), nm = val(p.placeName), bt = val(p.beat);
     const where = (pl === 'Beat' || !pl) && bt ? bt + ' beat' : (pl + (nm ? ': ' + nm : '')) + (bt ? ' · ' + bt + ' beat' : '');
     return { stack: [{ text: where || '—', bold: !!where, color: where ? C.ink : C.blank }, { text: val(p.district), fontSize: 6.6, color: C.faint }], fontSize: 7.5 };
   };
