@@ -1,5 +1,5 @@
 // AranyaHR — a division's staff list as one PDF, for the cadres the person picks:
-//   page 1: summary, range-wise abstract, posting places, and three blocks to sign: data entered by, verified by (ADFO), approved by (DFO; CCF for a Circle HQ);
+//   page 1: summary, range-wise abstract, posting places, and three blocks to sign: data entered by, verified by (ADFO; ADFO / Head Clerk in a Circle HQ), approved by (DFO; CF / CCF in a Circle HQ);
 //   every page: lines for the three initials (entered by, verified by, approved by) at the foot;
 //   FR, DR/Fr, FG/HFG: an information sheet per officer, three to a page (portrait);
 //   FV, DL/CDL (direct and through an agency), Ban Sahayak, Aranya Sathi, DEO: a table each with every detail, grouped by range (landscape).
@@ -72,8 +72,8 @@
     const field = (l, v) => ({ table: { widths: [54, '*'], heights: [24], body: [[{ text: l, fontSize: 8, color: C.sub, margin: [0, 12, 0, 0], border: [false, false, false, false] },
       { text: v || ' ', bold: !!v, fontSize: 9, margin: [0, 11, 0, 0], border: [false, false, false, true] }]] },
       layout: { hLineWidth: () => 0.7, vLineWidth: () => 0.7, hLineColor: () => C.ink, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 2 } });
-    // three blocks side by side: who entered the data, who verified it (the ADFO), who approved it (the DFO; the CCF for a Circle HQ)
-    const boss = /Circle HQ$/i.test(D.division) ? 'CCF' : 'DFO';
+    // three blocks side by side: who entered the data, who verified it (the ADFO; in a Circle HQ the ADFO or Head Clerk), who approved it (the DFO; in a Circle HQ the CF or CCF)
+    const chq = /Circle HQ$/i.test(D.division), checker = chq ? 'ADFO / Head Clerk' : 'ADFO', boss = chq ? 'CF / CCF' : 'DFO';
     const signer = (t, desig) => ({ width: '*', stack: [{ text: t, bold: true, fontSize: 9, color: C.ink, margin: [0, 0, 0, 0] }, field('Name'), field('Designation', desig), field('Signature'), field('Date')] });
     let n = 0;
     return [
@@ -84,7 +84,7 @@
       p && (p.ranges + p.beats + p.places) ? [sec(++n, 'Posting places'), { text: `${p.ranges} ranges, ${p.beats} beats and ${p.places} other places (camps, check posts, towers, offices) are listed for the division.`, fontSize: 8.5, margin: [0, 0, 0, 10] }] : '',
       { unbreakable: true, stack: [sec(++n, 'Entered, verified and approved by'),
         { text: [`The details of all ${tot} persons of `, { text: D.division, bold: true }, ` division in this document${p ? ', and the list of its posting places,' : ''} are correct as on ${today()}.`], fontSize: 8.8, margin: [0, 0, 0, 6] },
-        { columns: [signer('Data entered by'), signer('Data verified by', 'ADFO'), signer('Data approved by', boss)], columnGap: 18 }] },
+        { columns: [signer('Data entered by'), signer('Data verified by', checker), signer('Data approved by', boss)], columnGap: 18 }] },
     ];
   }
 
@@ -208,7 +208,7 @@
       <div class="dbody">
         <div class="hr-dlh"><b>Cadres to include</b><span><button type="button" class="linkish" data-all="1">All</button> · <button type="button" class="linkish" data-all="0">None</button></span></div>
         <div class="hr-dlcads">${have.map(([k, name, kind]) => `<label class="hr-dlcad"><input type="checkbox" value="${k}" checked><span><b>${esc(name)}</b><small>${count(k)} · ${kind === 'sheet' ? 'information sheets' : 'table'}</small></span></label>`).join('') || '<p class="faint">No one is listed in this division yet.</p>'}</div>
-        <p class="faint hr-dlnote">Page 1 has the summary, a range-wise abstract${D.places ? ', the posting places' : ''} and blocks for the data to be signed as entered, verified (ADFO) and approved (${/Circle HQ$/i.test(D.division) ? 'CCF' : 'DFO'}). Every page has lines for the three initials. Officers come as information sheets, three to a page; the other cadres as tables with every detail, grouped by range.</p>
+        <p class="faint hr-dlnote">Page 1 has the summary, a range-wise abstract${D.places ? ', the posting places' : ''} and blocks for the data to be signed as entered, verified (${/Circle HQ$/i.test(D.division) ? 'ADFO / Head Clerk' : 'ADFO'}) and approved (${/Circle HQ$/i.test(D.division) ? 'CF / CCF' : 'DFO'}). Every page has lines for the three initials. Officers come as information sheets, three to a page; the other cadres as tables with every detail, grouped by range.</p>
         <button class="btn primary" id="dlGo">↓ Download PDF</button>
         <div class="hr-dlbar" hidden><div class="ibar"><i></i></div><p class="faint" id="dlMsg"></p></div>
       </div></div>`;
