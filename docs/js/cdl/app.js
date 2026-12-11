@@ -194,7 +194,7 @@
       </div>
       <div class="chips">${chips}${ui.track && !bs ? `<span class="chg-key"><i></i>${rc.changed ? 'Changed from the return — point at it to see the old value' : 'Nothing changed from the return yet'}</span>` : ''}</div>
       <div class="tbl-wrap"><table class="people"><thead><tr>
-        <th>Name</th>${lock ? '' : '<th class="acts-col"></th>'}${bs ? '' : '<th>Mode</th>'}<th>Engaged</th><th>District</th><th>Range / Beat</th><th>Place of work</th><th>Main duty</th><th>Other duties</th><th style="text-align:right">Pay (Rs)</th><th>Remarks</th></tr></thead>
+        <th>Name</th>${lock ? '' : '<th class="acts-col"></th>'}${ui.cadre === 'BS' ? '' : '<th>Mode</th>'}<th>Engaged</th><th>District</th><th>Range / Beat</th><th>Place of work</th><th>Main duty</th><th>Other duties</th><th style="text-align:right">Pay (Rs)</th><th>Remarks</th></tr></thead>
         <tbody>${list.length ? list.map(p => rowHtml(p, lock)).join('') : `<tr><td colspan="12" class="empty-row">${bs && !all.length ? 'No ' + NAMES[ui.cadre][1] + ' added yet. Press “+ Add ' + NAMES[ui.cadre][3] + '”.' : 'No one here with this filter.'}</td></tr>`}</tbody></table></div>
       <div class="below"><div class="row">${addBtn}<span class="faint">${list.length} shown. Click a name to open all the details.</span></div>
         ${!lock && readyHere.length ? `<button class="btn good" data-act="confirm-ready">Verify all ${readyHere.length} ready${ui.range ? ' in ' + esc(ui.range) : ''}</button>` : ''}</div>
