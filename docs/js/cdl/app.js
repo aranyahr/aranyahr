@@ -220,7 +220,7 @@
   function learnFrom(d) {
     if (!H.learn || !d || !d.range) return;
     const hq = d.range === S.HQ;
-    H.learn('cdl', '', d.division || ui.div, { hq, range: hq ? '' : d.range, beat: hq ? '' : d.beat, kind: d.place, name: d.place && d.place !== 'Beat' ? d.placeName : '' })
+    H.learn('cdl', '', d.division || ui.div, { hq, range: hq ? '' : d.range, beat: hq ? '' : d.beat, kind: d.place, name: d.place && d.place !== 'Beat' && d.place !== 'Office' ? d.placeName : '' })
       .then(n => { if (n) { toast(n === 1 ? 'Also added to Posting places' : `Also added ${n} names to Posting places`); if (dr) drawRerender(); else render(); } })
       .catch(e => toast('Posting places: ' + e.message));
   }
@@ -325,7 +325,7 @@
     const fit = (k, list) => list.includes(k) ? k : 'Other';
     if (o.kind === 'hq') Object.assign(d, { range: S.HQ, beat: '', place: 'Division office', placeName: '' });
     else if (!o.range) Object.assign(d, { range: S.HQ, beat: '', place: o.type === 'Office' ? 'Division office' : fit(L.placeOf(o.type), S.DIV_PLACES), placeName: o.name });
-    else if (o.kind === 'range') Object.assign(d, { range: o.range, beat: '', place: L.isOffice && L.isOffice(o.range) ? 'Office' : 'Range office', placeName: '' });
+    else if (o.kind === 'range') Object.assign(d, { range: o.range, beat: '', place: L.isOffice && L.isOffice(o.range) ? 'Office' : 'Range office', placeName: L.isOffice && L.isOffice(o.range) ? L.canon(o.range) : '' });
     else if (o.kind === 'beat') Object.assign(d, { range: o.range, beat: o.beat, place: 'Beat', placeName: '' });
     else Object.assign(d, { range: o.range, beat: o.beat, place: o.type === 'Office' ? 'Range office' : fit(L.placeOf(o.type), S.RANGE_PLACES), placeName: o.name });
     if (d.place === 'Range office' || d.place === 'Division office') d.placeName = d.placeName && o.type !== 'Office' ? d.placeName : o.kind === 'place' ? o.name : '';
@@ -349,13 +349,13 @@
       <button type="button" class="linkish pl-back" data-pickback="1">← back to the list</button>`;
     const list = choices(L, d), same = x => String(x).toLowerCase() === String(d.placeName || '').toLowerCase();
     const cur = d.placeName && !list.some(x => same(x.name)) ? [{ name: d.placeName, type: '', own: true }] : [];
-    const v = d.placeName ? 'p:' + d.placeName : d.place === atKind(d) ? '__at' : '';
+    const v = d.place === 'Office' && isOff(d.range) ? '__at' : d.placeName ? 'p:' + d.placeName : d.place === atKind(d) ? '__at' : '';
     return `<select ${attr}="pick" ${dis}><option value="">— Choose the place —</option><option value="__at" ${v === '__at' ? 'selected' : ''}>${atLabel(d)}</option>
       ${list.concat(cur).map(x => `<option value="p:${esc(x.name)}" ${v === 'p:' + x.name || (x.own && d.placeName) && v === 'p:' + x.name ? 'selected' : ''}>${esc(x.name)}${x.type ? ' — ' + esc(x.type) : x.own ? ' — as written now' : ''}</option>`).join('')}
       <option value="__new">＋ Add a new place ${esc(whereLabel(d))}…</option></select>`;
   }
   function applyPick(d, h, v) {
-    if (v === '__at') Object.assign(d, { place: atKind(d), placeName: '' });
+    if (v === '__at') Object.assign(d, { place: atKind(d), placeName: isOff(d.range) ? d.range : '' });
     else if (v === '__new') { h.newPlace = true; d.placeName = ''; if (['Beat', 'Range office', 'Division office', 'Office'].includes(d.place)) d.place = ''; return; }
     else if (v.indexOf('p:') === 0) { d.placeName = v.slice(2); d.place = ''; kindFromList(d); if (!d.place) d.place = 'Other'; }
     else Object.assign(d, { place: '', placeName: '' });
@@ -381,7 +381,7 @@
   function lpApply(d, h, v, L) {
     const kind = (type, hq) => type === 'Office' ? (hq ? 'Division office' : 'Range office') : ((k, ok) => ok.includes(k) ? k : 'Other')(L.placeOf(type), hq ? S.DIV_PLACES : S.RANGE_PLACES);
     if (v.at === 'hq') Object.assign(d, { range: S.HQ, beat: '', place: v.name ? kind(v.type, true) : 'Division office', placeName: v.name || '' });
-    else if (v.at === 'rangehq') Object.assign(d, { range: v.range, beat: '', place: L.isOffice && L.isOffice(v.range) ? 'Office' : 'Range office', placeName: '' });
+    else if (v.at === 'rangehq') Object.assign(d, { range: v.range, beat: '', place: L.isOffice && L.isOffice(v.range) ? 'Office' : 'Range office', placeName: L.isOffice && L.isOffice(v.range) ? L.canon(v.range) : '' });
     else if (v.at === 'beatoffice') Object.assign(d, { range: v.range, beat: v.beat, place: 'Beat', placeName: '' });
     else if (v.at === 'place') Object.assign(d, { range: v.range, beat: v.beat, place: v.type ? kind(v.type, false) : d.place || 'Other', placeName: v.name });
     else Object.assign(d, { range: v.range, beat: v.beat, place: '', placeName: '' });
@@ -402,6 +402,7 @@
     const L = locs(d.division || ui.div);
     if (rangeChanged && d.beat && (!L || !H.inList(L.beats(d.range), d.beat))) d.beat = '';   // a beat of another range goes
     h.newPlace = false; h.newBeat = h.newBeat && !rangeChanged; d.placeName = ''; d.place = d.range && d.range !== S.HQ ? atKind(d) : d.place;
+    if (d.place === 'Office' && isOff(d.range)) d.placeName = L ? L.canon(d.range) : d.range;   // "Office: WBSFDA"
   }
   /** A place picked from the list sets its kind ("Dobanki Watch Tower" → Watch tower). */
   function kindFromList(d) {

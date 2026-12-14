@@ -81,11 +81,19 @@
       { text: 'Staff list', alignment: 'center', fontSize: 16, bold: true, color: C.ink, margin: [0, 2, 0, 2] },
       { text: [{ text: D.division, bold: true }, ` division · ${D.circle} circle · as on ${today()}`], alignment: 'center', fontSize: 9.5, color: C.sub, margin: [0, 0, 0, 10] },
       sec(++n, 'Summary'), sum, sec(++n, 'Range-wise abstract'), abstract,
-      p && (p.ranges + p.beats + p.places) ? [sec(++n, 'Posting places'), { text: `${p.ranges} ranges, ${p.beats} beats and ${p.places} other places (camps, check posts, towers, offices) are listed for the division.`, fontSize: 8.5, margin: [0, 0, 0, 10] }] : '',
+      p && (p.ranges + p.beats + p.places) ? [sec(++n, 'Posting places'), { text: placesLine(p), fontSize: 8.5, margin: [0, 0, 0, 10] }] : '',
       { unbreakable: true, stack: [sec(++n, 'Entered, verified and approved by'),
         { text: [`The details of all ${tot} persons of `, { text: D.division, bold: true }, ` division in this document${p ? ', and the list of its posting places,' : ''} are correct as on ${today()}.`], fontSize: 8.8, margin: [0, 0, 0, 6] },
         { columns: [signer('Data entered by'), signer('Data verified by', checker), signer('Data approved by', boss)], columnGap: 18 }] },
     ];
+  }
+
+  // "12 ranges, 40 beats and 30 other places …"; a division of offices (APM / GDD) counts its offices apart and has no beats
+  function placesLine(p) {
+    const plural = (k, a, b) => k + ' ' + (k === 1 ? a : b), of = p.offices || 0, rg = p.ranges - of;
+    const parts = (of ? [plural(of, 'office', 'offices')] : []).concat(rg || !of ? [plural(rg, 'range', 'ranges')] : [], of && !p.beats ? [] : [plural(p.beats, 'beat', 'beats')]);
+    const other = of ? 'rest houses, camps and the like' : 'camps, check posts, towers, offices';
+    return parts.join(', ') + ' and ' + plural(p.places, 'other place', 'other places') + ' (' + other + ') are listed for the division.';
   }
 
   /* ---------------- FR, DR/Fr, FG/HFG: information sheets ---------------- */
@@ -131,7 +139,7 @@
   const placeOf = p => {
     const pl = val(p.place) === 'Division office' && /Circle HQ$/i.test(p.division || '') ? 'Circle HQ Office' : val(p.place), nm = val(p.placeName), bt = val(p.beat);
     const where = (pl === 'Beat' || !pl) && bt ? bt + ' beat' : (pl + (nm ? ': ' + nm : '')) + (bt ? ' · ' + bt + ' beat' : '');
-    return { stack: [{ text: where || '—', bold: !!where, color: where ? C.ink : C.blank }, { text: val(p.district), fontSize: 6.6, color: C.faint }], fontSize: 7.5 };
+    return { stack: [{ text: where || '—', bold: !!where, color: where ? C.ink : C.blank }, val(p.district) ? { text: 'District: ' + val(p.district), fontSize: 6.6, color: C.faint } : ''].filter(Boolean), fontSize: 7.5 };
   };
   const TABLES = {
     FV: { head: ['Sl', 'Volunteer', 'Approval and appointment', 'Posted at', 'Work assigned'], w: [8, 52, 92, 56, 66],

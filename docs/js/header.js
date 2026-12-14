@@ -73,7 +73,9 @@
   function placesStrip(p, u, division, base) {
     if (!p || !(p.ranges + p.beats + p.places)) return '';
     const href = (base || '') + 'index.html#/places' + (u.level === 'Division' && !u.isAdmin ? '' : '/' + encodeURIComponent(division)), mine = u.isAdmin || u.level === 'Division';
-    const what = `${p.ranges} range${p.ranges === 1 ? '' : 's'}, ${p.beats} beat${p.beats === 1 ? '' : 's'}, ${p.places} place${p.places === 1 ? '' : 's'}`;
+    const pl = (k, w) => k + ' ' + w + (k === 1 ? '' : 's'), of = p.offices || 0;   // a division of offices (APM / GDD): offices apart, no beats
+    const what = of ? [pl(of, 'office'), p.ranges - of ? pl(p.ranges - of, 'range') : '', p.beats ? pl(p.beats, 'beat') : '', pl(p.places, 'place')].filter(Boolean).join(', ')
+      : `${pl(p.ranges, 'range')}, ${pl(p.beats, 'beat')}, ${pl(p.places, 'place')}`;
     if (p.confirmed && !p.check) return `<a class="hr-pstrip ok" href="${href}"><span class="ic" aria-hidden="true">✓</span><span class="tx"><b>Posting places confirmed</b> by ${esc(String(p.confirmed.by).split(' (')[0])} on ${esc(String(p.confirmed.on).slice(0, 10))} · ${what}</span><span class="go">Open ›</span></a>`;
     const head = p.check ? `verify ${p.check} posting place${p.check === 1 ? '' : 's'}` : 'confirm the posting places';
     return `<a class="hr-pstrip" href="${href}"><span class="ic" aria-hidden="true">!</span><span class="tx">${mine ? '<b>Action required:</b> ' + head : head.replace(/^./, c => c.toUpperCase())} · ${what}${p.check ? '' : ', none left to check'}</span><span class="go btn sm">${mine ? 'Verify places' : 'View places'} ›</span></a>`;
