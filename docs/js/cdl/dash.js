@@ -313,7 +313,7 @@
           <div class="dtile"><span class="lab">Missing info</span><span class="v warn">${fmt(c.missing)}</span><span class="faint">${pct(c.missing, c.active)}% still to fill</span></div>
           <div class="dtile"><span class="lab">Problems</span><span class="v bad">${fmt(c.problem)}</span><span class="faint">possible double entries</span></div>
           <div class="dtile"><span class="lab">Waiting for approval</span><span class="v">${fmt(pending)}</span><span class="faint"><a href="#/approvals">new people and removals</a></span></div>
-          <div class="dtile"><span class="lab">Lists certified</span><span class="v">${fmt(certified)} <small>/ ${fmt(listsWith)}</small></span><span class="faint">by the DFOs</span></div>
+          <div class="dtile"><span class="lab">Lists certified</span><span class="v">${fmt(certified)} <small>/ ${fmt(listsWith)}</small></span><span class="faint">by the approving officers</span></div>
           <div class="dtile"><span class="lab">Monthly pay bill</span><span class="v">${bill >= 1e7 ? 'Rs ' + (bill / 1e7).toLocaleString('en-IN', { maximumFractionDigits: 2 }) + ' cr' : 'Rs ' + (bill / 1e5).toLocaleString('en-IN', { maximumFractionDigits: 1 }) + ' lakh'}</span><span class="faint">${cs.includes('BS') ? 'Ban Sahayaks at Rs 12,000' : cs.some(isDL) ? 'as in the July 2026 returns' : 'as filled in'}</span></div>
           ${changed != null ? `<div class="dtile"><span class="lab">Changed from the return</span><span class="v">${fmt(changed)}</span><span class="faint">DL / CDL edited by divisions</span></div>` : ''}
         </div>
