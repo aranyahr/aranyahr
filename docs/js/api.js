@@ -141,14 +141,21 @@
     const inRange = (r, range) => same(r.range, canon(range));
     // a Circle HQ's own office is its "Circle HQ" on screen (the saved value stays "Division HQ")
     const hqName = /Circle HQ$/i.test(d.division || '') ? 'Circle HQ' : 'Division HQ';
-    const FIND = [{ kind: 'hq', label: hqName, range: '', beat: '' }]
-      .concat(rows.filter(r => r.level === 'Range').map(r => ({ kind: 'range', label: r.range + ' — Range HQ', range: r.range, beat: '' })))
+    const isOfficeRow = r => r.level === 'Range' && r.type === 'Office', anyOffice = rows.some(isOfficeRow);
+    const FIND = (anyOffice ? [] : [{ kind: 'hq', label: hqName, range: '', beat: '' }])
+      .concat(rows.filter(r => r.level === 'Range').map(r => ({ kind: 'range', label: r.range + (isOfficeRow(r) ? ' — Office' : ' — Range HQ'), range: r.range, beat: '' })))
       .concat(rows.filter(r => r.level === 'Beat').map(r => ({ kind: 'beat', label: r.beat + ' — beat, ' + r.range, range: r.range, beat: r.beat })))
       .concat(rows.filter(r => r.level === 'Place').map(r => ({ kind: 'place', label: r.name + ' — ' + (r.beat ? r.beat + ', ' : '') + (r.range || hqName),
         range: r.range, beat: r.beat, name: r.name, type: r.type })))
       .sort((a, b) => a.kind === 'hq' ? -1 : b.kind === 'hq' ? 1 : a.label.localeCompare(b.label));
+    // offices as units of their own (APM / GDD): a Range row of kind "Office" is shown as an Office, never as a range. A division that
+    // has them has no Division HQ and no beats: each person is at an office, or at a range office or a place of a range.
+    const officeSet = rows.filter(r => r.level === 'Range' && r.type === 'Office').map(r => r.range);
+    const isOffice = x => !!x && officeSet.some(o => same(o, canon(x)));
+    const flat = officeSet.length > 0;
     return {
-      canEdit, canon, rows, hqName, division: d.division, circle: d.circle, types: d.types || [], inRange,
+      canEdit, canon, rows, hqName, division: d.division, circle: d.circle, types: d.types || [], inRange, isOffice, flat,
+      unitWord: x => isOffice(x) ? 'Office' : 'Range',
       ranges: uniq(rows.filter(r => r.level === 'Range').map(r => r.range)),
       beats: range => uniq(rows.filter(r => r.level === 'Beat' && inRange(r, range)).map(r => r.beat)),
       // places in a range (at its HQ and in its beats; one beat when given), or at the Division HQ when range is ''
@@ -165,7 +172,7 @@
   }
   // a place of work on the DL / BS / AS / DEO pages -> the kind of place in the list
   const KIND_TYPE = { 'Watch tower': 'Protection tower', Camp: 'Protection camp', 'Check post': 'Forest check post (IFA)', 'Rest house': 'Forest rest house',
-    Nursery: 'Nursery', 'Timber depot': 'Timber depot', 'Range office': 'Office', 'Division office': 'Office', Other: 'Other' };
+    Nursery: 'Nursery', 'Timber depot': 'Timber depot', 'Range office': 'Office', 'Division office': 'Office', Office: 'Office', Other: 'Other' };
   const key = x => String(x || '').toLowerCase().replace(/\b(beat|range)\b/g, '').replace(/[^a-z0-9]/g, '');   // "Duttar" is "Duttar Beat"
   const has = (list, x) => list.some(y => key(y) === key(x));
   /**

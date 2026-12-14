@@ -194,7 +194,7 @@
       </div>
       <div class="chips">${chips}${ui.track && !bs ? `<span class="chg-key"><i></i>${rc.changed ? 'Changed from the return — point at it to see the old value' : 'Nothing changed from the return yet'}</span>` : ''}</div>
       <div class="tbl-wrap"><table class="people"><thead><tr>
-        <th>Name</th>${lock ? '' : '<th class="acts-col"></th>'}${ui.cadre === 'BS' ? '' : '<th>Mode</th>'}<th>Engaged</th><th>District</th><th>Range / Beat</th><th>Place of work</th><th>Main duty</th><th>Other duties</th><th style="text-align:right">Pay (Rs)</th><th>Remarks</th></tr></thead>
+        <th>Name</th>${lock ? '' : '<th class="acts-col"></th>'}${ui.cadre === 'BS' ? '' : '<th>Mode</th>'}<th>Engaged</th><th>District</th><th>${flatL() ? 'Range / Office' : 'Range / Beat'}</th><th>Place of work</th><th>Main duty</th><th>Other duties</th><th style="text-align:right">Pay (Rs)</th><th>Remarks</th></tr></thead>
         <tbody>${list.length ? list.map(p => rowHtml(p, lock)).join('') : `<tr><td colspan="12" class="empty-row">${bs && !all.length ? 'No ' + NAMES[ui.cadre][1] + ' added yet. Press “+ Add ' + NAMES[ui.cadre][3] + '”.' : 'No one here with this filter.'}</td></tr>`}</tbody></table></div>
       <div class="below"><div class="row">${addBtn}<span class="faint">${list.length} shown. Click a name to open all the details.</span></div>
         ${!lock && readyHere.length ? `<button class="btn good" data-act="confirm-ready">Verify all ${readyHere.length} ready${ui.range ? ' in ' + esc(ui.range) : ''}</button>` : ''}</div>
@@ -269,7 +269,7 @@
     return `<tr data-id="${id}" class="${gone ? 'gone' : p.term ? 'term' : ''}">
       ${td(['name'], `<button class="nm linkish" data-act="open" data-id="${id}">${esc(p.name)}</button>${pill(s, p)}`)}${acts}
       ${bs ? '' : td(['mode', 'agency'], `${p.mode ? esc(p.mode) : fill('mode')}${p.agency ? `<div class="sub">${esc(p.agency)}</div>` : ''}`)}${td(['date'], date, 'num')}${td(['district'], p.district ? esc(p.district) : fill('district'))}
-      ${td(['range', 'beat'], `${p.range ? esc(hqShow(p.range)) : fill('range')}<div class="sub">${esc(p.beat)}</div>`)}
+      ${td(['range', 'beat'], `${p.range ? esc(hqShow(p.range)) : fill('range')}${flatL() ? '' : `<div class="sub">${esc(p.beat)}</div>`}`)}
       ${td(['place', 'placeName'], `${p.place ? esc(placeLabel(p.place)) : fill('place')}${p.placeName ? `<div class="sub">${esc(p.placeName)}</div>` : m.includes('placeName') ? ' ' + fill('placeName') : ''}`)}
       ${td(['duty', 'details'], `${p.duty ? esc(short(p.duty)) : fill('duty')}${p.duty === 'Others' ? (m.includes('details') ? '<div class="sub" style="color:var(--warn-ink)">Write the duty details</div>' : `<div class="sub">${esc(p.details)}</div>`) : ''}`)}
       ${td(['other'], (p.other || []).map(x => `<span class="tag">${esc(short(x))}</span>`).join(''))}
@@ -294,8 +294,8 @@
       ${p.cadre === 'BS' ? '' : `<td>${sel('mode', S.MODES)}${d.mode === 'Through agency' ? inp('agency', 'Agency name') : ''}</td>`}
       <td><input type="text" data-r="date" value="${esc(d._dateRaw != null ? d._dateRaw : d.date)}" placeholder="dd-mm-yyyy or yyyy" class="${mc('date')}" size="11"></td>
       <td>${sel('district', S.DISTRICTS)}</td>
-      <td><select data-r="at" class="${mc('range')}"><option value="">— Posted at —</option>${['Division HQ', 'Range'].map(o => `<option value="${o}" ${o === at ? 'selected' : ''}>${esc(hqShow(o))}</option>`).join('')}</select>
-        ${at === 'Range' ? `${rangeCtl(`data-r="range" class="${mc('range')}"`, ranges, d.range, ed.newRange)}${inp('beat', 'Beat (if any)', 'list="dl-rbeat"')}<datalist id="dl-rbeat">${beats.map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : ''}</td>
+      ${flatL() ? `<td>${flatSel(d, mc('range'))}</td>` : `<td><select data-r="at" class="${mc('range')}"><option value="">— Posted at —</option>${['Division HQ', 'Range'].map(o => `<option value="${o}" ${o === at ? 'selected' : ''}>${esc(hqShow(o))}</option>`).join('')}</select>
+        ${at === 'Range' ? `${rangeCtl(`data-r="range" class="${mc('range')}"`, ranges, d.range, ed.newRange)}${inp('beat', 'Beat (if any)', 'list="dl-rbeat"')}<datalist id="dl-rbeat">${beats.map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : ''}</td>`}
       <td>${L && d.range ? placePicker(L, d, ed, 'data-r') : ''}${sel('place', placesOf(d.range, at))}${!L && d.place && d.place !== 'Beat' ? inp('placeName', 'Name of the place', 'list="dl-rplace"') + opts('dl-rplace', placeNames(L, d)) : ''}</td>
       <td>${sel('duty', S.DUTIES, '— Main duty —')}${d.duty === 'Others' ? inp('details', 'Write the actual work') : ''}</td>
       <td>${(d.other || []).map(o => `<span class="tag">${esc(short(o))}</span>`).join('')}<div class="sub">Change in the full details</div></td>
@@ -304,7 +304,11 @@
   }
   // Posted at: Division HQ is kept as the range value; "Range" waits for a range to be picked
   const atOf = (d, h) => d.range === S.HQ ? 'Division HQ' : d.range || h.at === 'Range' ? 'Range' : '';
-  const placesOf = (range, at) => range === S.HQ ? S.DIV_PLACES : at === 'Range' ? S.RANGE_PLACES : S.PLACES;
+  // APM / GDD: offices and ranges side by side, no Division HQ and no beats. An office's own staff have "Office" as place of work.
+  const flatL = () => { const L = locs(ui.div); return L && L.flat ? L : null; };
+  const isOff = r => { const L = flatL(); return !!(L && r && r !== S.HQ && L.isOffice(r)); };
+  const FLAT_PLACES = S.RANGE_PLACES.filter(x => x !== 'Beat');
+  const placesOf = (range, at) => isOff(range) ? ['Office'] : flatL() && range && range !== S.HQ ? FLAT_PLACES : range === S.HQ ? S.DIV_PLACES : at === 'Range' ? S.RANGE_PLACES : S.PLACES;
   // the division's posting places offered in the range, beat and place fields; typing a new name still works
   const H = window.HR_API, locs = div => H && H.places ? H.places('cdl', '', div, () => { if (dr) drawRerender(); else render(); }) : null;
   const opts = (id, list) => `<datalist id="${id}">${list.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
@@ -321,7 +325,7 @@
     const fit = (k, list) => list.includes(k) ? k : 'Other';
     if (o.kind === 'hq') Object.assign(d, { range: S.HQ, beat: '', place: 'Division office', placeName: '' });
     else if (!o.range) Object.assign(d, { range: S.HQ, beat: '', place: o.type === 'Office' ? 'Division office' : fit(L.placeOf(o.type), S.DIV_PLACES), placeName: o.name });
-    else if (o.kind === 'range') Object.assign(d, { range: o.range, beat: '', place: 'Range office', placeName: '' });
+    else if (o.kind === 'range') Object.assign(d, { range: o.range, beat: '', place: L.isOffice && L.isOffice(o.range) ? 'Office' : 'Range office', placeName: '' });
     else if (o.kind === 'beat') Object.assign(d, { range: o.range, beat: o.beat, place: 'Beat', placeName: '' });
     else Object.assign(d, { range: o.range, beat: o.beat, place: o.type === 'Office' ? 'Range office' : fit(L.placeOf(o.type), S.RANGE_PLACES), placeName: o.name });
     if (d.place === 'Range office' || d.place === 'Division office') d.placeName = d.placeName && o.type !== 'Office' ? d.placeName : o.kind === 'place' ? o.name : '';
@@ -333,12 +337,12 @@
     <div class="faint find-hint">Fills Posted at, range, beat and place below. A place not in the list can still be written in by hand.</div></div>` : '';
   /* Place: after the range and beat, every place right there (in the beat, else at the Range HQ, else at the Division HQ), "at the beat
      itself", or a new place. Picking one fills the place of work from its kind; a new place asks for its kind. */
-  const atKind = d => d.range === S.HQ ? 'Division office' : d.beat ? 'Beat' : 'Range office';
-  const atLabel = d => d.range === S.HQ ? placeLabel('Division office') : d.beat ? 'Beat office' : 'Range office';
+  const atKind = d => d.range === S.HQ ? 'Division office' : d.beat ? 'Beat' : isOff(d.range) ? 'Office' : 'Range office';
+  const atLabel = d => d.range === S.HQ ? placeLabel('Division office') : d.beat ? 'Beat office' : isOff(d.range) ? d.range + ' (the office itself)' : 'Range office';
   // "Beat" as a place of work is the beat office (kept as "Beat" in the sheet)
   // the stored value stays "Division office"; in a Circle HQ it reads "Circle HQ Office" (as hqShow does for the range)
   const placeLabel = k => k === 'Beat' ? 'Beat office' : k === 'Division office' && /Circle HQ$/i.test(ui.div || '') ? 'Circle HQ Office' : k;
-  const whereLabel = d => d.range === S.HQ ? 'at the Division HQ' : d.beat ? 'in ' + d.beat : 'at the Range HQ of ' + d.range;
+  const whereLabel = d => d.range === S.HQ ? 'at the Division HQ' : d.beat ? 'in ' + d.beat : isOff(d.range) ? 'at ' + d.range : 'at the Range HQ of ' + d.range;
   const choices = (L, d) => L ? L.at(d.range === S.HQ ? '' : d.range, d.range === S.HQ ? '' : d.beat) : [];
   function placePicker(L, d, h, attr, dis = '') {
     if (h.newPlace) return `<input type="text" ${attr}="placeName" value="${esc(d.placeName)}" placeholder="Name of the new place" autocomplete="off" ${dis}>
@@ -352,10 +356,16 @@
   }
   function applyPick(d, h, v) {
     if (v === '__at') Object.assign(d, { place: atKind(d), placeName: '' });
-    else if (v === '__new') { h.newPlace = true; d.placeName = ''; if (['Beat', 'Range office', 'Division office'].includes(d.place)) d.place = ''; return; }
+    else if (v === '__new') { h.newPlace = true; d.placeName = ''; if (['Beat', 'Range office', 'Division office', 'Office'].includes(d.place)) d.place = ''; return; }
     else if (v.indexOf('p:') === 0) { d.placeName = v.slice(2); d.place = ''; kindFromList(d); if (!d.place) d.place = 'Other'; }
     else Object.assign(d, { place: '', placeName: '' });
     h.newPlace = false;
+  }
+  // the row editor's "Posted at" in a division of offices and ranges: one list, no Division HQ, no beat
+  function flatSel(d, cls) {
+    const L = flatL(), og = (t, l) => l.length ? `<optgroup label="${t}">${l.map(r => `<option value="${esc(r)}" ${r === L.canon(d.range) ? 'selected' : ''}>${esc(r)}</option>`).join('')}</optgroup>` : '';
+    const own = d.range && d.range !== S.HQ && !L.ranges.includes(L.canon(d.range)) ? `<option value="${esc(d.range)}" selected>${esc(d.range)} — as written now</option>` : '';
+    return `<select data-r="range" class="${cls}"><option value="">— Posted at —</option>${og('Offices', L.ranges.filter(L.isOffice))}${og('Ranges', L.ranges.filter(r => !L.isOffice(r)))}${own}</select>`;
   }
   /* ---- "Posted at" (locpick.js, the dropdowns): Posted at → Beat → Place, each with "＋ Add …"; Place of work follows ---- */
   /** The person's range, beat, place of work and place name → the picker's value. */
@@ -364,14 +374,14 @@
     if (d.range === S.HQ) return { at: 'hq', range: '', beat: '', name: ['Division office', ''].includes(d.place) ? '' : d.placeName, type };
     if (!d.range) return { at: '', range: '', beat: '', name: '', type: '' };
     if (d.beat) return d.placeName && d.place !== 'Beat' ? { at: 'place', range: d.range, beat: d.beat, name: d.placeName, type } : d.place === 'Beat' ? { at: 'beatoffice', range: d.range, beat: d.beat, name: '', type: '' } : { at: '', range: d.range, beat: d.beat, name: '', type: '' };
-    if (d.placeName && d.place !== 'Range office') return { at: 'place', range: d.range, beat: '', name: d.placeName, type };
-    return d.place === 'Range office' ? { at: 'rangehq', range: d.range, beat: '', name: '', type: '' } : { at: '', range: d.range, beat: '', name: '', type: '' };
+    if (d.placeName && d.place !== 'Range office' && d.place !== 'Office') return { at: 'place', range: d.range, beat: '', name: d.placeName, type };
+    return d.place === 'Range office' || d.place === 'Office' ? { at: 'rangehq', range: d.range, beat: '', name: '', type: '' } : { at: '', range: d.range, beat: '', name: '', type: '' };
   }
   /** A pick → the person's fields: Place of work from the kind of place (a tower is a Watch tower; an office is the Range or Division office). */
   function lpApply(d, h, v, L) {
     const kind = (type, hq) => type === 'Office' ? (hq ? 'Division office' : 'Range office') : ((k, ok) => ok.includes(k) ? k : 'Other')(L.placeOf(type), hq ? S.DIV_PLACES : S.RANGE_PLACES);
     if (v.at === 'hq') Object.assign(d, { range: S.HQ, beat: '', place: v.name ? kind(v.type, true) : 'Division office', placeName: v.name || '' });
-    else if (v.at === 'rangehq') Object.assign(d, { range: v.range, beat: '', place: 'Range office', placeName: '' });
+    else if (v.at === 'rangehq') Object.assign(d, { range: v.range, beat: '', place: L.isOffice && L.isOffice(v.range) ? 'Office' : 'Range office', placeName: '' });
     else if (v.at === 'beatoffice') Object.assign(d, { range: v.range, beat: v.beat, place: 'Beat', placeName: '' });
     else if (v.at === 'place') Object.assign(d, { range: v.range, beat: v.beat, place: v.type ? kind(v.type, false) : d.place || 'Other', placeName: v.name });
     else Object.assign(d, { range: v.range, beat: v.beat, place: '', placeName: '' });
@@ -397,7 +407,7 @@
   function kindFromList(d) {
     const L = locs(d.division || ui.div), x = L && d.placeName && L.place(d.range === S.HQ ? '' : d.range, d.placeName);
     if (x) {
-      const k = x.type === 'Office' ? (d.range === S.HQ ? 'Division office' : 'Range office') : L.placeOf(x.type);
+      const k = x.type === 'Office' ? (d.range === S.HQ ? 'Division office' : isOff(d.range) ? 'Office' : 'Range office') : L.placeOf(x.type);
       if (placesOf(d.range, d.range === S.HQ ? 'Division HQ' : 'Range').includes(k)) d.place = k;
     }
   }
@@ -507,7 +517,7 @@
 
         <div class="sec"><h3>Place of work</h3>
           ${field('district', sel('district', S.DISTRICTS))}
-          ${L ? `<div class="field lp-field ${miss('range') || miss('place')}"><span class="lab">Posted at${req('range')} <span class="faint">— range, beat and place</span></span>
+          ${L ? `<div class="field lp-field ${miss('range') || miss('place')}"><span class="lab">Posted at${req('range')} <span class="faint">— ${L.flat ? 'office or range, and place' : 'range, beat and place'}</span></span>
             <div id="lpBox"></div>${was('range')}${was('beat')}${was('placeName')}</div>` : `          ${findBox(L, dis, 'dr')}
           <div class="field ${miss('range')}"><span class="lab">Posted at${req('range')}</span><div class="seg">${['Division HQ', 'Range'].map(x => `<button type="button" data-act="at" data-v="${x}" class="${at === x ? 'on' : ''}" ${dis}>${x}</button>`).join('')}</div>${at !== 'Range' ? was('range') : ''}</div>
           ${at === 'Range' ? `<div class="two">${field('range', rangeCtl('data-f="range"', ranges, d.range, dr.newRange, dis), newNote(L, L && L.ranges, d.range && L ? L.canon(d.range) : ''))}
@@ -660,8 +670,8 @@
     w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(ui.div)} — ${what}</title><style>body{font:12px Arial,sans-serif;margin:24px}h1{font-size:17px;margin:0}
       table{border-collapse:collapse;width:100%;margin-top:12px}th,td{border:1px solid #999;padding:4px 6px;text-align:left;vertical-align:top}th{background:#eee}.sig{margin-top:40px;text-align:right}</style></head><body>
       <h1>${what} of ${esc(ui.div)} division (${esc(list[0] ? list[0].circle : '')} circle)</h1><div>Directorate of Forests, West Bengal · ${list.length} people</div>
-      <table><tr><th>#</th><th>Name</th><th>Mode</th><th>Engaged</th><th>District</th><th>Range</th><th>Beat</th><th>Place of work</th><th>Main duty</th><th>Other duties</th><th>Pay (Rs)</th><th>Remarks</th></tr>
-      ${list.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.name)}</td><td>${esc(p.mode)}</td><td>${esc(p.date)}</td><td>${esc(p.district)}</td><td>${esc(p.range)}</td><td>${esc(p.beat)}</td><td>${esc(placeLabel(p.place))}${p.placeName ? ' (' + esc(p.placeName) + ')' : ''}</td><td>${esc(p.duty)}${p.details ? ': ' + esc(p.details) : ''}</td><td>${esc((p.other || []).join(', '))}</td><td>${p.pay != null ? p.pay : ''}</td><td>${esc(p.remarks)}</td></tr>`).join('')}</table>
+      <table><tr><th>#</th><th>Name</th><th>Mode</th><th>Engaged</th><th>District</th><th>${flatL() ? 'Range / Office' : 'Range'}</th>${flatL() ? '' : '<th>Beat</th>'}<th>Place of work</th><th>Main duty</th><th>Other duties</th><th>Pay (Rs)</th><th>Remarks</th></tr>
+      ${list.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.name)}</td><td>${esc(p.mode)}</td><td>${esc(p.date)}</td><td>${esc(p.district)}</td><td>${esc(p.range)}</td>${flatL() ? '' : `<td>${esc(p.beat)}</td>`}<td>${esc(placeLabel(p.place))}${p.placeName ? ' (' + esc(p.placeName) + ')' : ''}</td><td>${esc(p.duty)}${p.details ? ': ' + esc(p.details) : ''}</td><td>${esc((p.other || []).join(', '))}</td><td>${p.pay != null ? p.pay : ''}</td><td>${esc(p.remarks)}</td></tr>`).join('')}</table>
       <div class="sig">Certified on ${esc(cert ? cert.on : '')}<br><br><b>${esc(cert ? cert.name : '')}</b><br>${esc(cert ? cert.desig : '')}</div><script>print()<\/script></body></html>`);
     w.document.close();
   }

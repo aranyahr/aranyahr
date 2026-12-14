@@ -174,8 +174,9 @@
         <div class="dhead"><div><h2>Add a ${what}</h2><div class="sub">It goes into the Posting places of ${esc(L.division)} and is chosen for this person.</div></div><button class="x" aria-label="Close">×</button></div>
         <div class="dbody"><form class="form lp-form" novalidate autocomplete="off">
           <div class="lp-path"><span>Division</span><b>${esc(L.division)}</b></div>
-          ${level !== 'Range' ? `<label>Range<select name="range">${X.ranges.map(r => `<option ${r.range === f.range ? 'selected' : ''}>${esc(r.range)}</option>`).join('')}</select></label>` : ''}
-          ${level === 'Place' ? `<label>Beat<select name="beat"><option value="">At the Range Office (no beat)</option>${X.beatsOf(f.range).map(b => `<option ${X_k(b.beat) === X_k(f.beat) ? 'selected' : ''}>${esc(b.beat)}</option>`).join('')}</select></label>
+          ${level !== 'Range' ? `<label>${L.flat ? 'Range / Office' : 'Range'}<select name="range">${X.ranges.map(r => `<option ${r.range === f.range ? 'selected' : ''}>${esc(r.range)}</option>`).join('')}</select></label>` : ''}
+          ${level === 'Place' && L.flat ? `<label>Kind of place<select name="type">${types.map(t => `<option ${t === f.type ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : ''}
+          ${level === 'Place' && !L.flat ? `<label>Beat<select name="beat"><option value="">At the Range Office (no beat)</option>${X.beatsOf(f.range).map(b => `<option ${X_k(b.beat) === X_k(f.beat) ? 'selected' : ''}>${esc(b.beat)}</option>`).join('')}</select></label>
             <label>Kind of place<select name="type">${types.map(t => `<option ${t === f.type ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : ''}
           <label>Name of the ${what}<input name="name" value="${esc(f.name)}" placeholder="${level === 'Place' ? 'e.g. Rohini Protection Camp' : level === 'Beat' ? 'e.g. Rohini Beat' : 'e.g. Sukna Range'}"></label>
           <div class="lp-sim" aria-live="polite">${f.name.trim() && sim.length ? `<div class="lp-simh">${exact ? '⚠️ This looks already listed' : 'Similar names already in ' + esc(L.division)}: is it one of these?</div>
@@ -218,7 +219,7 @@
   }
 
   /* ================= compact variants (same value, same "＋ Add" pop-up, same similar-name check) ================= */
-  const TITLE = (v, L) => v.at === 'hq' ? (v.name || L.hqName) : v.at === 'rangehq' ? 'Range Office' : v.at === 'beatoffice' ? 'Beat office' : v.name;
+  const TITLE = (v, L) => v.at === 'hq' ? (v.name || L.hqName) : v.at === 'rangehq' ? (L.isOffice && L.isOffice(v.range) ? L.canon(v.range) : 'Range Office') : v.at === 'beatoffice' ? 'Beat office' : v.name;
   const pickFns = (cfg) => {
     const L = cfg.L, v = cfg.value, rg = () => L.canon(v.range);
     return {
@@ -232,7 +233,8 @@
   };
   const doneLine = cfg => {
     const v = cfg.value; if (!done(v)) return '';
-    const where = v.at === 'hq' ? cfg.L.division : [v.beat || (v.at === 'place' ? 'Range Office' : ''), cfg.L.canon(v.range)].filter(Boolean).join(', ');
+    const off = cfg.L.isOffice && cfg.L.isOffice(v.range);
+    const where = v.at === 'hq' ? cfg.L.division : off ? (v.at === 'rangehq' ? cfg.L.division : cfg.L.canon(v.range)) : [v.beat || (v.at === 'place' && !cfg.L.flat ? 'Range Office' : ''), cfg.L.canon(v.range)].filter(Boolean).join(', ');
     return `<div class="lpc-done"><span class="lp-ok" aria-hidden="true">✓</span><b>${esc(TITLE(v, cfg.L))}</b>${v.type ? `<span class="lp-type">${esc(v.type)}</span>` : ''}<span class="lpc-where">${esc(where)}</span>${cfg.kind ? `<span class="lpc-kind">Place of work: <b>${esc(cfg.kind)}</b></span>` : ''}</div>`;
   };
 
@@ -249,6 +251,7 @@
     const rangeOwn = v.at !== 'hq' && v.range && !X.ranges.some(r => lc(r.range) === lc(rg)) ? own(false, v.range, 'r:') : '';
     const beatOwn = v.beat && !X.beatsOf(rg).some(b => X_k(b.beat) === X_k(v.beat)) ? own(false, v.beat, 'b:') : '';
     const placeOwn = v.at === 'place' && v.name && !(v.beat ? places : hqp).some(p => lc(p.name) === lc(v.name)) ? own(false, v.name, 'p:') : '';
+    if (L.flat) { mountFlat(el, cfg, X, P, rg, dis, add, own, s1, s2, hqp, rangeOwn, placeOwn); return; }
     el.innerHTML = `<div class="lpc lpa ${cfg.missing ? 'lp-miss' : ''}">
       <div class="lpa-row">
         <label><span>Posted at</span><select data-a="1" ${dis}><option value="">— Choose —</option><option value="__hq" ${s1 === '__hq' ? 'selected' : ''}>🏢 ${esc(L.hqName)}</option>
@@ -265,6 +268,29 @@
       if (x === '__hq') P.hq(); else if (x === '__rhq') P.rangehq(); else if (x === '__bo') P.beatoffice();
       else if (x.startsWith('r:')) P.range(x.slice(2)); else if (x.startsWith('b:')) P.beat(x.slice(2));
       else if (x.startsWith('p:')) P.place((n === '2' ? hqp : places).find(p => p.name === x.slice(2)) || { range: rg, beat: v.beat, name: x.slice(2), type: v.type });
+    });
+  }
+
+  /* A division of offices and ranges with no Division HQ and no beats (APM / GDD): Posted at (an office or a range) → Place */
+  function mountFlat(el, cfg, X, P, rg, dis, add, own, s1, s2, hqp, rangeOwn, placeOwn) {
+    const L = cfg.L, v = cfg.value, off = L.isOffice(v.range);
+    const offices = X.ranges.filter(r => L.isOffice(r.range)), ranges = X.ranges.filter(r => !L.isOffice(r.range));
+    const opt = r => `<option value="r:${esc(r.range)}" ${s1 === 'r:' + r.range ? 'selected' : ''}>${esc(r.range)}</option>`;
+    el.innerHTML = `<div class="lpc lpa ${cfg.missing ? 'lp-miss' : ''}">
+      <div class="lpa-row">
+        <label><span>Posted at</span><select data-a="1" ${dis}><option value="">— Choose —</option>
+          ${offices.length ? `<optgroup label="Offices">${offices.map(opt).join('')}</optgroup>` : ''}
+          ${ranges.length ? `<optgroup label="Ranges">${ranges.map(opt).join('')}</optgroup>` : ''}${rangeOwn}</select></label>
+        ${v.range && v.at !== 'hq' ? `<label><span>Place</span><select data-a="2" ${dis}><option value="">— Choose —</option>
+          <option value="__rhq" ${s2 === '__rhq' ? 'selected' : ''}>🏢 ${off ? esc(L.canon(v.range)) + ' (the office itself)' : 'Range Office'}</option>
+          ${hqp.map(p => `<option value="p:${esc(p.name)}" ${s2 === 'p:' + p.name ? 'selected' : ''}>${esc(p.name)} — ${esc(p.type)}</option>`).join('')}${placeOwn}${add('Place', 'Add a place')}</select></label>` : ''}
+      </div>${doneLine(cfg)}</div>`;
+    el.querySelectorAll('select[data-a]').forEach(sel => sel.onchange = () => {
+      const x = sel.value; if (!x) return;
+      if (x === '__add') { addDialog(cfg, 'Place'); sel.value = ''; return; }
+      if (x === '__rhq') P.rangehq();
+      else if (x.startsWith('r:')) { const r = x.slice(2); cfg.pick({ at: 'rangehq', range: r, beat: '', name: '', type: '' }); }   // an office or range: its own office first
+      else if (x.startsWith('p:')) P.place(hqp.find(p => p.name === x.slice(2)) || { range: rg, beat: '', name: x.slice(2), type: v.type });
     });
   }
 
