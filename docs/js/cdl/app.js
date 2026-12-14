@@ -43,6 +43,8 @@
   const remember = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* fine */ } };
   const isBS = () => ui.cadre === 'BS';
   const direct = () => ui.cadre !== 'CDL';   // added by the division
+  // who certifies a list (14-12-2026): in a division the DFO / DCF; in a Circle HQ the CF / CCF or the DFO / DCF
+  const isChq = d => /Circle HQ$/i.test(d || ''), certBy = d => isChq(d) ? 'CF / CCF or DFO / DCF' : 'DFO / DCF';
   const people = n => NAMES[ui.cadre][n === 1 ? 0 : 1];
   // DL / CDL | Ban Sahayak tabs; inScope picks the divisions counted (all, one circle, one division)
   function tabs(inScope) {
@@ -183,7 +185,7 @@
           : '<div class="step"><b><span class="n">1</span>Pick a range</b>Work one range at a time.</div>'}
         <div class="step"><b><span class="n">2</span>Fill what is orange</b>Press ✎ (or the name) to open the form, fill it, then Save.</div>
         <div class="step"><b><span class="n">3</span>Verify</b>Press Verify on the row. It works once everything is filled.</div>
-        <div class="step"><b><span class="n">4</span>Certify</b>When everyone is verified, the approving officer (DFO / DCF; in a Circle HQ the CF / CCF or DFO / DCF) certifies the list. <a href="#" data-act="hide-steps">Hide tips</a></div></div>` : ''}
+        <div class="step"><b><span class="n">4</span>Certify</b>When everyone is verified, the ${certBy(div)} certifies the list. <a href="#" data-act="hide-steps">Hide tips</a></div></div>` : ''}
       <div class="tools">
         <select data-act="range" aria-label="Range"><option value="">All ranges (${c.all})</option>${ranges.map(r => `<option ${r === ui.range ? 'selected' : ''} value="${esc(r)}">${esc(hqShow(r))} (${all.filter(p => p.range === r).length})</option>`).join('')}</select>
         ${modeSel}
@@ -604,7 +606,7 @@
       <li><b>Someone no longer working?</b> Open them and “Mark as not working”; the admin approves it. <b>A DL / CDL missing?</b> “Add a person”; the admin approves it too. Ban Sahayaks you add count straight away.</li>
       <li><b>Track changes</b> (DL / CDL tab) colours every cell changed from the return.</li>
       <li><b>Problem</b> (red) means a possible double entry. Say whether they are different people.</li>
-      <li><b>Certify.</b> When everyone is verified, the approving officer (DFO / DCF; in a Circle HQ the CF / CCF or DFO / DCF) certifies the list and it is locked.</li></ol>
+      <li><b>Certify.</b> When everyone is verified, the ${certBy(ui.div || S.user.division)} certifies the list and it is locked.</li></ol>
       <div class="acts"><button class="btn primary" data-act="mclose">OK</button></div>`);
   }
   // not working in the division (07-12-2026): released (out for now) or removed (out for good), both approved by the admin; or a red mark, staying in the list
@@ -660,9 +662,9 @@
     const c = S.counts(S.people(ui.div, ui.cadre));
     openModal(`<h2>Certify ${esc(ui.div)} — ${direct() ? NAMES[ui.cadre][1] : 'DLs / CDLs'}</h2><p class="muted">${c.confirmed} ${people(c.confirmed)} verified. After this the list is locked; only the admin can reopen it.</p>
       <div class="field"><label>Name of the approving officer <span class="req">*</span></label><input type="text" id="cName">
-        <div class="faint" style="margin-top:4px">In a Division: the DFO / DCF. In a Circle HQ: the CF / CCF or DFO / DCF.</div></div>
-      <div class="field"><label>Designation <span class="req">*</span></label><input type="text" id="cDesig" placeholder="${/Circle HQ$/i.test(ui.div) ? 'e.g. CF, ' + esc(ui.div.replace(/\s*HQ$/i, '')) : 'e.g. DFO, ' + esc(ui.div)}"></div>
-      <label class="check"><input type="checkbox" id="cOk"> I certify that the details of the ${direct() ? NAMES[ui.cadre][1] : 'DLs / CDLs'} of this ${/Circle HQ$/i.test(ui.div) ? 'Circle HQ' : 'division'} are correct.</label>
+        <div class="faint" style="margin-top:4px">${isChq(ui.div) ? 'The CF / CCF or the DFO / DCF of the Circle HQ.' : 'The DFO / DCF of the division.'}</div></div>
+      <div class="field"><label>Designation <span class="req">*</span></label><input type="text" id="cDesig" placeholder="${isChq(ui.div) ? 'e.g. CF, ' + esc(ui.div.replace(/\s*HQ$/i, '')) : 'e.g. DFO, ' + esc(ui.div)}"></div>
+      <label class="check"><input type="checkbox" id="cOk"> I certify that the details of the ${direct() ? NAMES[ui.cadre][1] : 'DLs / CDLs'} of this ${isChq(ui.div) ? 'Circle HQ' : 'division'} are correct.</label>
       <div class="acts"><button class="btn" data-act="mclose">Cancel</button><button class="btn good" data-act="cert-ok">Certify</button></div>`);
   }
   function printList() {

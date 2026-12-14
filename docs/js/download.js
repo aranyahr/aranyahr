@@ -1,5 +1,5 @@
 // AranyaHR — a division's staff list as one PDF, for the cadres the person picks:
-//   page 1: summary, range-wise abstract, posting places, and three blocks to sign: data entered by, verified by (preferably the ADFO or Head Clerk), approved by (DFO / DCF in a division; CF / CCF or DFO / DCF in a Circle HQ), designation left blank;
+//   page 1: summary, range-wise abstract, posting places, and three blocks to sign: data entered by, verified by (preferably the ADFO or Head Clerk), approved by (the DFO / DCF of a division; the CF / CCF or DFO / DCF of a Circle HQ: only the one that applies is printed), designation left blank;
 //   every page: lines for the three initials (entered by, verified by, approved by) at the foot;
 //   FR, DR/Fr, FG/HFG: an information sheet per officer, three to a page (portrait);
 //   FV, DL/CDL (direct and through an agency), Ban Sahayak, Aranya Sathi, DEO: a table each with every detail, grouped by range (landscape).
@@ -84,7 +84,7 @@
       p && (p.ranges + p.beats + p.places) ? [sec(++n, 'Posting places'), { text: placesLine(p), fontSize: 8.5, margin: [0, 0, 0, 10] }] : '',
       { unbreakable: true, stack: [sec(++n, 'Entered, verified and approved by'),
         { text: [`The details of all ${tot} persons of `, { text: D.division, bold: true }, ` division in this document${p ? ', and the list of its posting places,' : ''} are correct as on ${today()}.`], fontSize: 8.8, margin: [0, 0, 0, 6] },
-        { columns: [signer('Data entered by'), signer('Data verified by', '(preferably by the ADFO\nor the Head Clerk)'), signer('Data approved by', '(in a Division: by the DFO / DCF\nin a Circle HQ: by the CF / CCF or DFO / DCF)')], columnGap: 18 }] },
+        { columns: [signer('Data entered by'), signer('Data verified by', '(preferably by the ADFO\nor the Head Clerk)'), signer('Data approved by', /Circle HQ$/i.test(D.division) ? '(by the CF / CCF\nor the DFO / DCF)' : '(by the DFO / DCF)\n ')], columnGap: 18 }] },
     ];
   }
 
