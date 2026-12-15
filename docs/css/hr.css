@@ -932,3 +932,7 @@ main.hr-wide { max-width: none; padding-left: 28px; padding-right: 28px; }
 .ld-strip .sp { flex: 1; } .ld-ic { font-size: 16px; }
 .ld-link { border: 0; background: none; padding: 0; color: var(--link); font: inherit; cursor: pointer; text-decoration: underline; }
 .ld-res { margin: 0 0 12px; } .ld-res + .tablecard { margin-bottom: 12px; }
+
+/* a place to check (15-12-2026): marked on its tile, the question under the beat's places */
+.pa-pt.check { border-color: #f1d9a6; background: #fffcf4; } .pa-pt .ck { font-size: 9.5px; font-weight: 700; color: #8a5a00; background: #fff0cc; border-radius: 6px; padding: 1px 5px; margin-top: 2px; white-space: nowrap; }
+.pa-why.pl { margin-top: 8px; }

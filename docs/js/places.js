@@ -67,6 +67,8 @@
   const isHq = b => / HQ Beat$/.test(b.beat) || /^The range's HQ beat/.test(b.note || '');
   const toCheck = r => /please check|from the staff lists|not in the location mapping|officers' list|staff are posted here/i.test(r.note || '');
   const nameOf = r => r.level === 'Range' ? r.range : r.level === 'Beat' ? r.beat : r.name;
+  // places to check count too (15-12-2026): a range or beat with one is marked, and the place shows the question
+  const plCheck = (rg, bt) => rows().some(o => o.level === 'Place' && o.range === rg && (bt === undefined || o.beat === bt) && toCheck(o));
   // offices as units of their own (APM / GDD): a Range row of kind "Office"; a division with them has no Division HQ and no beats
   const isOfc = r => !!r && r.level === 'Range' && r.type === 'Office';
   const flat = () => ranges().some(isOfc);
@@ -113,26 +115,33 @@
     const q = P.q.trim().toLowerCase(), m = r => !q || [nameOf(r), r.aliases, r.type].join(' ').toLowerCase().includes(q);
     const pass = (r, n) => (P.f === 'all' || (P.f === 'check' && toCheck(r)) || (P.f === 'empty' && !n)) && m(r);
     const filtering = !!q || P.f !== 'all', out = [];
+    const chk = P.f === 'check' && !q, plHit = p => (q && m(p)) || (P.f === 'check' && toCheck(p) && m(p));
+    const plShow = (p, up) => chk ? toCheck(p) : (!q || m(p) || m(up));
     const node = (id, lv, name, sub, extra) => `<div class="pa-n lv${lv} ${P.sel === id ? 'sel' : ''}" data-sel="${esc(id)}">${extra.car != null ? `<span class="pa-car" data-tog="${esc(id)}">${extra.car}</span>` : '<span class="pa-car"></span>'}
       ${extra.ico ? `<span class="pa-ico">${extra.ico}</span>` : ''}<span class="nm">${esc(name)}</span>${extra.check ? '<span class="pa-dot" title="To check"></span>' : ''}${extra.hq ? '<span class="pa-pill hq">HQ</span>' : ''}<span class="pa-sub">${sub}</span></div>`;
     const hqPl = placesAt('', '');
     const noHq = flat() && !hqPl.length && !hqStaff();
-    if (!noHq && (!filtering || (P.f === 'empty' && !hqStaff() && !q) || hqPl.some(p => m(p)))) out.push(node('hq', 1, 'Division HQ', plural(hqPl.length, 'place', 'places'), { car: hqPl.length ? (P.open.hq ? '▾' : '▸') : null }));
-    if (P.open.hq || (q && hqPl.some(m))) hqPl.filter(p => !q || m(p)).forEach(p => out.push(node(p.id, 2, p.name, '', { ico: ICON[p.type] || '•' })));
+    const hqOpen = P.open.hq || hqPl.some(plHit);
+    if (!noHq && (chk ? hqPl.some(toCheck) : (!filtering || (P.f === 'empty' && !hqStaff() && !q) || hqPl.some(p => m(p))))) out.push(node('hq', 1, 'Division HQ', plural(hqPl.length, 'place', 'places'), { car: hqPl.length ? (hqOpen ? '▾' : '▸') : null, check: hqPl.some(toCheck) }));
+    if (hqOpen) hqPl.filter(p => chk ? toCheck(p) : !q || m(p)).forEach(p => out.push(node(p.id, 2, p.name, '', { ico: ICON[p.type] || '•', check: toCheck(p) })));
     rs.forEach(rg => {
       const bs = beatsOf(rg.range), roPl = placesAt(rg.range, '');
-      const kids = bs.filter(b => pass(b, at(rg.range, b.beat)) || placesAt(rg.range, b.beat).some(p => q && m(p)));
-      const self = pass(rg, inRange(rg.range)), any = bs.some(toCheck);
-      if (filtering && !self && !kids.length && !(q && roPl.some(m))) return;
-      const open = P.open[rg.id] || (filtering && (kids.length || (q && roPl.some(m))));
+      const kids = bs.filter(b => pass(b, at(rg.range, b.beat)) || placesAt(rg.range, b.beat).some(plHit));
+      const self = pass(rg, inRange(rg.range)), any = bs.some(toCheck) || plCheck(rg.range);
+      if (filtering && !self && !kids.length && !roPl.some(plHit)) return;
+      const open = P.open[rg.id] || (filtering && (kids.length || roPl.some(plHit)));
       out.push(node(rg.id, 1, rg.range, flat() ? (isOfc(rg) ? 'Office' : 'Range') + ' · ' + plural(roPl.length, 'place', 'places') : plural(bs.length, 'beat', 'beats'), { ico: flat() ? (isOfc(rg) ? '🏢' : '🌳') : '', car: bs.length || roPl.length ? (open ? '▾' : '▸') : null, check: toCheck(rg) || any }));
       if (!open) return;
-      if (flat() && !bs.length) { roPl.filter(p => !q || m(p) || m(rg)).forEach(p => out.push(node(p.id, 2, p.name, '', { ico: ICON[p.type] || '•' }))); return; }
-      if (roPl.length && (!filtering || roPl.some(p => q && m(p)))) out.push(node('ro:' + rg.id, 2, 'Range office', plural(roPl.length, 'place', 'places'), { ico: '🏢' }));
+      if (flat() && !bs.length) { roPl.filter(p => plShow(p, rg)).forEach(p => out.push(node(p.id, 2, p.name, '', { ico: ICON[p.type] || '•', check: toCheck(p) }))); return; }
+      if (roPl.length && (!filtering || roPl.some(plHit))) {
+        const ro = P.open['ro:' + rg.id] || roPl.some(plHit);
+        out.push(node('ro:' + rg.id, 2, 'Range office', plural(roPl.length, 'place', 'places'), { ico: '🏢', check: roPl.some(toCheck), car: chk && roPl.some(toCheck) ? '▾' : null }));
+        if (chk && ro) roPl.filter(toCheck).forEach(p => out.push(node(p.id, 3, p.name, '', { ico: ICON[p.type] || '•', check: true })));
+      }
       (filtering ? kids : bs).forEach(b => {
-        const pl = placesAt(rg.range, b.beat), bo = P.open[b.id] || (q && pl.some(m));
-        out.push(node(b.id, 2, b.beat, plural(pl.length, 'place', 'places'), { car: pl.length ? (bo ? '▾' : '▸') : null, check: toCheck(b), hq: isHq(b) }));
-        if (bo) pl.filter(p => !q || m(p) || m(b)).forEach(p => out.push(node(p.id, 3, p.name, '', { ico: ICON[p.type] || '•' })));
+        const pl = placesAt(rg.range, b.beat), bo = P.open[b.id] || pl.some(plHit);
+        out.push(node(b.id, 2, b.beat, plural(pl.length, 'place', 'places'), { car: pl.length ? (bo ? '▾' : '▸') : null, check: toCheck(b) || pl.some(toCheck), hq: isHq(b) }));
+        if (bo) pl.filter(p => plShow(p, b)).forEach(p => out.push(node(p.id, 3, p.name, '', { ico: ICON[p.type] || '•', check: toCheck(p) })));
       });
     });
     return out.join('') || '<p class="faint pa-none">Nothing matches.</p>';
@@ -159,7 +168,7 @@
     const v = view(), D = P.data;
     if (!v.rg && flat() && !placesAt('', '').length && !hqStaff()) {
       const rs = ranges(), tiles = l => l.map(rg => { const np = rows().filter(o => o.level === 'Place' && o.range === rg.range).length;
-        return `<button class="pa-rt ${toCheck(rg) ? 'check' : ''}" data-sel="${esc(rg.id)}"><b>${esc(rg.range)}</b><span>${plural(np, 'place', 'places')}</span><small>${nStaff(inRange(rg.range))}</small></button>`; }).join('');
+        return `<button class="pa-rt ${toCheck(rg) || plCheck(rg.range) ? 'check' : ''}" data-sel="${esc(rg.id)}"><b>${esc(rg.range)}</b><span>${plural(np, 'place', 'places')}</span><small>${nStaff(inRange(rg.range))}</small></button>`; }).join('');
       return `<div class="pa-kick">Division</div><div class="pa-name"><h2>${esc(D.division)}</h2></div><div class="pa-path">${unitsTxt(rs)}</div>
         <h4 class="pa-h4">Offices</h4><div class="pa-rgs">${tiles(rs.filter(isOfc)) || '<span class="faint">No offices yet.</span>'}</div>
         <h4 class="pa-h4">Ranges</h4><div class="pa-rgs">${tiles(rs.filter(r => !isOfc(r))) || '<span class="faint">No ranges yet.</span>'}</div>`;
@@ -170,7 +179,7 @@
         <p class="pa-staff">${staffTxt(hqStaff())} at the Division HQ</p>
         <h4 class="pa-h4">Places at the Division HQ</h4><div class="pa-bt office">${placesHtml('', '', edit, v.hi)}</div>
         <h4 class="pa-h4">Ranges</h4><div class="pa-rgs">${rs.map(rg => { const bs = beatsOf(rg.range), np = rows().filter(o => o.level === 'Place' && o.range === rg.range).length;
-          return `<button class="pa-rt ${toCheck(rg) || bs.some(toCheck) ? 'check' : ''}" data-sel="${esc(rg.id)}"><b>${esc(rg.range)}</b><span>${plural(bs.length, 'beat', 'beats')} · ${plural(np, 'place', 'places')}</span><small>${nStaff(inRange(rg.range))}</small></button>`; }).join('') || '<span class="faint">No ranges yet.</span>'}</div>`;
+          return `<button class="pa-rt ${toCheck(rg) || bs.some(toCheck) || plCheck(rg.range) ? 'check' : ''}" data-sel="${esc(rg.id)}"><b>${esc(rg.range)}</b><span>${plural(bs.length, 'beat', 'beats')} · ${plural(np, 'place', 'places')}</span><small>${nStaff(inRange(rg.range))}</small></button>`; }).join('') || '<span class="faint">No ranges yet.</span>'}</div>`;
     }
     const r = v.rg, bs = beatsOf(r.range), np = rows().filter(o => o.level === 'Place' && o.range === r.range).length, n = inRange(r.range);
     return `<div class="pa-rh"><div><div class="pa-kick">${isOfc(r) ? 'Office' : 'Range'} · ${esc(D.division)}</div><div class="pa-name"><h2>${esc(r.range)}</h2>${toCheck(r) ? '<span class="pa-pill c">To check</span>' : ''}</div>
@@ -186,7 +195,7 @@
   }
   function beatTile(r, b, edit, hi) {
     const bt = b ? b.beat : '', pl = placesAt(r.range, bt), n = at(r.range, bt), id = b ? b.id : 'ro:' + r.id;
-    return `<div class="pa-bt ${b ? '' : 'office'} ${b && toCheck(b) ? 'check' : ''} ${hi === id ? 'hi' : ''}" data-tile="${esc(id)}">
+    return `<div class="pa-bt ${b ? '' : 'office'} ${(b && toCheck(b)) || pl.some(toCheck) ? 'check' : ''} ${hi === id ? 'hi' : ''}" data-tile="${esc(id)}">
       <div class="pa-bh"><span class="pa-bi">${b ? '🌳' : '🏢'}</span><span class="pa-bn" ${b ? `data-sel="${esc(b.id)}"` : ''}><b>${esc(b ? b.beat : isOfc(r) ? r.range + ' (the office itself)' : 'Range office')}</b>${b && isHq(b) ? ' <span class="pa-pill hq">HQ</span>' : ''}${b && toCheck(b) ? ' <span class="pa-pill c">To check</span>' : ''}
         <small>${plural(pl.length, 'place', 'places')} · ${nStaff(n)}</small></span>${b && edit ? `<button class="pa-mm" data-menu="${esc(b.id)}" title="Rename, move, join to a duplicate or remove" aria-label="${esc(b.beat)}: options">⋯</button>` : ''}</div>
       ${b ? checkBox(b, edit, beatsOf(r.range).filter(o => o !== b), true) : ''}
@@ -194,20 +203,22 @@
   }
   function placesHtml(rg, bt, edit, hi) {
     const pl = placesAt(rg, bt), k = 'pl|' + rg + '|' + bt;
+    const peers = p => rows().filter(o => o.level === 'Place' && o.range === rg && o !== p);
     return `<div class="pa-pls">${pl.map(p => placeTile(p, edit, hi)).join('')}${!edit ? (pl.length ? '' : '<span class="pa-np">No places listed</span>')
       : P.adding === k ? `<div class="pa-pt form">${addRow('Place', 'Name of the place', { range: rg, beat: bt })}<button class="pa-x" data-addoff title="Close">✕</button></div>`
-      : `<button class="pa-pt add" data-adding="${esc(k)}"><span>＋</span>Add a place</button>`}</div>`;
+      : `<button class="pa-pt add" data-adding="${esc(k)}"><span>＋</span>Add a place</button>`}</div>${pl.filter(toCheck).map(p => checkBox(p, edit, peers(p), true)).join('')}`;
   }
   function placeTile(p, edit, hi) {
     const n = atPlace(p);
-    return `<button class="pa-pt ${hi === p.id ? 'hi' : ''}" ${edit ? `data-menu="${esc(p.id)}"` : `data-sel="${esc(p.id)}"`} data-tile="${esc(p.id)}" title="${esc(p.name)} · ${esc(p.type || 'Place')} · ${nStaff(n)}${edit ? ' · click for options' : ''}"
-      aria-label="${esc(p.name)}${edit ? ': options' : ''}"><span class="ic" style="--bg:${TINT[p.type] || '#f1f3ef'}">${ICON[p.type] || '📍'}</span><span class="nm">${esc(p.name)}</span><span class="ty">${esc(SHORT[p.type] || p.type || '')}</span>${edit ? '<span class="dots" aria-hidden="true">⋯</span><span class="hint">Rename · move · merge</span>' : ''}</button>`;
+    return `<button class="pa-pt ${hi === p.id ? 'hi' : ''} ${toCheck(p) ? 'check' : ''}" ${edit ? `data-menu="${esc(p.id)}"` : `data-sel="${esc(p.id)}"`} data-tile="${esc(p.id)}" title="${esc(p.name)} · ${esc(p.type || 'Place')} · ${nStaff(n)}${edit ? ' · click for options' : ''}"
+      aria-label="${esc(p.name)}${edit ? ': options' : ''}"><span class="ic" style="--bg:${TINT[p.type] || '#f1f3ef'}">${ICON[p.type] || '📍'}</span><span class="nm">${esc(p.name)}</span><span class="ty">${esc(SHORT[p.type] || p.type || '')}</span>${toCheck(p) ? '<span class="ck">To check</span>' : ''}${edit ? '<span class="dots" aria-hidden="true">⋯</span><span class="hint">Rename · move · merge</span>' : ''}</button>`;
   }
   // "to check": Yes, it's a separate beat / Duplicate beat, same as … (the likely ones first)
   function checkBox(r, edit, others, mini) {
     if (!toCheck(r)) return '';
     const what = r.level.toLowerCase(), sorted = others.slice().sort((a, b) => alike(r, b) - alike(r, a));
-    return `<div class="pa-why ${mini ? 'mini' : ''}"><div><b>Is it a separate ${what}?</b></div>
+    const place = r.level === 'Place';
+    return `<div class="pa-why ${mini ? 'mini' : ''}${place ? ' pl' : ''}"><div><b>${place ? `Is “${esc(r.name)}” (${esc(r.type || 'place')}) a separate place?` : `Is it a separate ${what}?`}</b>${place ? '<div style="margin-top:2px">It came from the staff lists. If its name or type is wrong, click it above to rename it or change its type.</div>' : ''}</div>
       ${edit ? `<div class="pa-wa"><button class="btn sm primary" data-ok="${esc(r.id)}">Yes, it’s a separate ${what}</button>
         <select class="hr-select" data-merge="${esc(r.id)}"><option value="">Duplicate ${what}, same as…</option>${sorted.map(o => `<option value="${esc(o.id)}">${esc(nameOf(o))}${alike(r, o) ? '  · looks alike' : ''}</option>`).join('')}</select></div>` : '<div class="faint" style="margin-top:6px">The division will answer this.</div>'}</div>`;
   }
