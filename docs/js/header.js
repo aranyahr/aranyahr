@@ -19,9 +19,9 @@
     document.documentElement.classList.toggle('hr-subbed', !!sub);
     const viewer = u && (u.isAdmin || u.level !== 'Division');
     const on = (cond) => cond ? ' on' : '';
-    const dashOn = here === 'index' ? /^#\/(dash|progress|wbfs|placesdash)/.test(hash) : here !== 'index';
+    const dashOn = here === 'index' ? /^#\/(dash|progress|wbfs|placesdash|outs)/.test(hash) : here !== 'index';
     const items = u ? [
-      `<a class="hr-link${on(here === 'index' && !/^#\/(dash|progress|wbfs|placesdash|approvals|changes|users|ranges|places|explore)/.test(hash))}" href="index.html#/">Home</a>`,
+      `<a class="hr-link${on(here === 'index' && !/^#\/(dash|progress|wbfs|placesdash|outs|approvals|changes|users|ranges|places|explore)/.test(hash))}" href="index.html#/">Home</a>`,
       `<a class="hr-link${on(here === 'index' && /^#\/explore/.test(hash))}" href="index.html#/explore">Explorer</a>`,
       viewer ? `<a class="hr-link${on(here === 'index' && /^#\/places(?!dash)/.test(hash))}" href="index.html#/places">Posting places</a>` : '',
       viewer ? `<div class="hr-dd"><button class="hr-link${on(dashOn)}" data-hr-dd aria-haspopup="true" aria-expanded="false">Dashboard <span aria-hidden="true">▾</span></button>
@@ -29,6 +29,7 @@
           <a role="menuitem" href="index.html#/dash" class="${here === 'index' && /^#\/dash(?!.*by=cadre)/.test(hash) ? 'on' : ''}"><b>Division wise</b></a>
           ${u.isAdmin ? `<a role="menuitem" href="index.html#/progress" class="${here === 'index' && /^#\/progress/.test(hash) ? 'on' : ''}"><b>Task progress</b></a>` : ''}
           ${u.isAdmin ? `<a role="menuitem" href="index.html#/placesdash" class="${here === 'index' && /^#\/placesdash/.test(hash) ? 'on' : ''}"><b>Posting places</b></a>` : ''}
+          ${u.isAdmin ? `<a role="menuitem" href="index.html#/outs" class="${here === 'index' && /^#\/outs/.test(hash) ? 'on' : ''}"><b>Released / removed</b></a>` : ''}
           ${u.isAdmin ? `<a role="menuitem" href="index.html#/wbfs" class="${here === 'index' && /^#\/wbfs/.test(hash) ? 'on' : ''}"><b>WBFS officers</b></a>` : ''}
           <div class="hr-mh">Cadre wise</div>
           ${CADRE_PAGES.map(([t, dash, list, k]) => `<a role="menuitem" href="${u.isAdmin ? dash : list}" class="hr-sub-item${here === k ? ' on' : ''}">${esc(t)}</a>`).join('')}
