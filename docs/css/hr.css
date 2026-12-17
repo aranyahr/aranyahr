@@ -937,6 +937,6 @@ main.hr-wide { max-width: none; padding-left: 28px; padding-right: 28px; }
 .pa-pt.check { border-color: #f1d9a6; background: #fffcf4; } .pa-pt .ck { font-size: 9.5px; font-weight: 700; color: #8a5a00; background: #fff0cc; border-radius: 6px; padding: 1px 5px; margin-top: 2px; white-space: nowrap; }
 .pa-why.pl { margin-top: 8px; }
 
-/* Task progress: staff verified as a number, sorted by verified or not verified (17-12-2026) */
-.tp-num { white-space: nowrap; } .tp-num b { font-size: 14px; } .tp-num small { display: block; font-size: 11px; color: var(--text-subtle); margin-top: 2px; }
+/* Task progress: staff verified in one column, sorted by %, verified or not verified (17-12-2026) */
+.tp-ver small { white-space: nowrap; } .tp-c.tp-ver small.tp-un { color: #8a5a00; }
 .tp-numh { white-space: nowrap; } .tp-numh div { margin-top: 3px; font-weight: 500; font-size: 11px; } .tp-sk2 { padding: 1px 2px; border-radius: 4px; } .tp-sk2:hover { background: #eef2ec; }

@@ -139,10 +139,8 @@
 
   // total staff of a division (or of the divisions in view), with how many are verified
   const staffCell = (all, ver) => `<td class="r tp-st"><b>${n(all)}</b>${all ? '' : '<small>no staff listed</small>'}</td>`;
-  // verified of the total staff, every cadre together, with % and a bar (07-12-2026)
-  const verCell = (all, ver) => !all ? '<td class="tp-c none">·</td>' : `<td class="tp-c tp-ver"><b>${pct(ver, all)}%</b><span class="tp-bar"><i style="width:${pct(ver, all)}%"></i></span><small>${n(ver)} / ${n(all)}</small></td>`;
-  // the number verified and the number not yet verified, every cadre together (17-12-2026); sorts by either
-  const numCell = (all, ver) => !all ? '<td class="tp-c none">·</td>' : `<td class="r tp-num"><b>${n(ver)}</b><small>${n(all - ver)} not verified</small></td>`;
+  // staff verified, every cadre together, in one column (17-12-2026): the %, a bar, verified of all, and how many are not yet verified
+  const verCell = (all, ver) => !all ? '<td class="tp-c none">·</td>' : `<td class="tp-c tp-ver"><b>${pct(ver, all)}%</b><span class="tp-bar"><i style="width:${pct(ver, all)}%"></i></span><small>${n(ver)} / ${n(all)} verified</small><small class="tp-un">${n(all - ver)} not verified</small></td>`;
   // the last row: every division in view taken together
   function totalRow(list) {
     const T = list.map(tally), sum = f => list.reduce((a, r, i) => a + f(r, T[i]), 0);
@@ -150,7 +148,7 @@
     const withLists = T.filter(t => t.ks.length).length, mailOk = T.filter(t => t.mail.done).length;
     const cad = k => { const tot = sum(r => has(r, k) ? r.c[k].total : 0), dn = sum(r => has(r, k) ? r.c[k].done : 0), marked = list.filter(r => has(r, k) && doneOf(r, k, 'ver')).length, of = list.filter(r => has(r, k)).length;
       return !tot ? '<td class="tp-c none">·</td>' : `<td class="tp-c"><b>${pct(dn, tot)}%</b><span class="tp-bar"><i style="width:${pct(dn, tot)}%"></i></span><small>${n(dn)} / ${n(tot)}</small><small>${marked} / ${of} done</small></td>`; };
-    return `<tfoot><tr class="tp-tot"><td class="tn"><b class="tp-dn">Total</b><div class="faint">${list.length} division${list.length === 1 ? '' : 's'}${F.circle ? ' · ' + esc(F.circle) : ''}</div></td>${staffCell(sum(staffOf), sum(verOf))}${verCell(sum(staffOf), sum(verOf))}${numCell(sum(staffOf), sum(verOf))}
+    return `<tfoot><tr class="tp-tot"><td class="tn"><b class="tp-dn">Total</b><div class="faint">${list.length} division${list.length === 1 ? '' : 's'}${F.circle ? ' · ' + esc(F.circle) : ''}</div></td>${staffCell(sum(staffOf), sum(verOf))}${verCell(sum(staffOf), sum(verOf))}
       <td class="tp-p"><b>${signed} / ${list.length}</b><small>signed up</small></td><td class="tp-p"><b>${plDone} / ${withPl}</b><small>confirmed</small></td>${CADRES.map(([k]) => cad(k)).join('')}
       <td class="tp-p"><b>${mailOk} / ${withLists}</b><small>approved</small></td><td class="r num"><b>${sum((r, t) => t.done)}</b><small> / ${sum((r, t) => t.all)}</small></td>${FU().admins.map(() => '<td></td>').join('')}</tr></tfoot>`;
   }
@@ -177,9 +175,9 @@
   const sth = (k, label, cls) => { const on = F.sk === k, arrow = !on ? '⇅' : (k === 'div' ? (F.sd === 1 ? '▲' : '▼') : (F.sd === 1 ? '▼' : '▲'));
     return `<th class="tp-sorth${on ? ' on' : ''}${cls ? ' ' + cls : ''}" data-sk="${esc(k)}" title="Sort by ${esc(sortName(k))}">${esc(label)} <span class="tp-arr">${arrow}</span></th>`; };
 
-  // one heading, two sorts: by the number verified, or the number not verified
-  const sthNum = () => { const a = k => { const on = F.sk === k; return `<span class="tp-sorth tp-sk2${on ? ' on' : ''}" data-sk="${k}" title="Sort by ${esc(sortName(k))}">${k === 'vn' ? 'Verified' : 'Not verified'} <span class="tp-arr">${!on ? '⇅' : F.sd === 1 ? '▼' : '▲'}</span></span>`; };
-    return `<th class="r tp-numh">Staff verified (number)<div>${a('vn')} · ${a('un')}</div></th>`; };
+  // one heading, three sorts: by the % verified, the number verified, or the number not verified
+  const sthVer = () => { const a = (k, l) => { const on = F.sk === k; return `<span class="tp-sorth tp-sk2${on ? ' on' : ''}" data-sk="${k}" title="Sort by ${esc(sortName(k))}">${l} <span class="tp-arr">${!on ? '⇅' : F.sd === 1 ? '▼' : '▲'}</span></span>`; };
+    return `<th class="tp-numh">Staff verified<div>${a('ver', '%')} · ${a('vn', 'Verified')} · ${a('un', 'Not verified')}</div></th>`; };
 
   function draw() {
     const rows = data.rows, circles = [...new Set(rows.map(r => r.circle))];
@@ -216,9 +214,9 @@
         <span class="tp-legend"><b class="tp-lg vdone">✓</b> verification done: all verified, or marked done by the division</span>
       </div>
       ${F.edit && API.user.isSuper ? fuEditor() : ''}
-      <div class="tablecard"><div class="tscroll"><table class="hr-table tp-table"><thead><tr>${sth('div', 'Division')}${sth('staff', 'Total staff', 'r')}${sth('ver', 'Staff verified (%)')}${sthNum()}${sth('signed', 'Signed up')}${sth('places', 'Posting places')}${CADRES.map(([k, l]) => sth('c:' + k, l)).join('')}${sth('mail', 'Mail to APCCF, PMC')}${sth('done', 'Done', 'r')}${FU().admins.map(a => sth('fu:' + a.slot, 'Admin ' + a.slot + ' · ' + a.name, 'tp-fuh')).join('')}</tr></thead><tbody>
-        ${list.map(r => { const t = tally(r); return `<tr data-div="${esc(r.division)}" tabindex="0"><td class="tn"><b class="tp-dn">${esc(r.division)}</b><div class="faint">${esc(r.circle)}</div><button type="button" class="tp-ct" data-ct title="DFO and ADFO: call, WhatsApp, e-mail">☎ Contact</button></td>${staffCell(staffOf(r), verOf(r))}${verCell(staffOf(r), verOf(r))}${numCell(staffOf(r), verOf(r))}${signedCell(r)}${placesCell(r)}${CADRES.map(([k]) => cell(r, k)).join('')}${mailCell(r)}
-          <td class="r num"><b class="${t.all && t.done === t.all ? 'tp-all' : ''}">${t.done}</b><small> / ${t.all}</small></td>${FU().admins.map(a => fuCell(r, a)).join('')}</tr>`; }).join('') || `<tr><td colspan="${CADRES.length + 8 + FU().admins.length}" class="faint" style="padding:22px">No division here with this filter.</td></tr>`}
+      <div class="tablecard"><div class="tscroll"><table class="hr-table tp-table"><thead><tr>${sth('div', 'Division')}${sth('staff', 'Total staff', 'r')}${sthVer()}${sth('signed', 'Signed up')}${sth('places', 'Posting places')}${CADRES.map(([k, l]) => sth('c:' + k, l)).join('')}${sth('mail', 'Mail to APCCF, PMC')}${sth('done', 'Done', 'r')}${FU().admins.map(a => sth('fu:' + a.slot, 'Admin ' + a.slot + ' · ' + a.name, 'tp-fuh')).join('')}</tr></thead><tbody>
+        ${list.map(r => { const t = tally(r); return `<tr data-div="${esc(r.division)}" tabindex="0"><td class="tn"><b class="tp-dn">${esc(r.division)}</b><div class="faint">${esc(r.circle)}</div><button type="button" class="tp-ct" data-ct title="DFO and ADFO: call, WhatsApp, e-mail">☎ Contact</button></td>${staffCell(staffOf(r), verOf(r))}${verCell(staffOf(r), verOf(r))}${signedCell(r)}${placesCell(r)}${CADRES.map(([k]) => cell(r, k)).join('')}${mailCell(r)}
+          <td class="r num"><b class="${t.all && t.done === t.all ? 'tp-all' : ''}">${t.done}</b><small> / ${t.all}</small></td>${FU().admins.map(a => fuCell(r, a)).join('')}</tr>`; }).join('') || `<tr><td colspan="${CADRES.length + 7 + FU().admins.length}" class="faint" style="padding:22px">No division here with this filter.</td></tr>`}
       </tbody>${list.length ? totalRow(list) : ''}</table></div><div class="tfoot"><span class="faint">${list.length} division${list.length === 1 ? '' : 's'} · point at a cell for the numbers, when and by whom · click a division to open it</span></div></div>`;
     app.querySelector('#tpRefresh').onclick = () => render(app, true);
     app.querySelector('#tpCsv').onclick = () => csv(list);
