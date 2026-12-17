@@ -26,10 +26,10 @@
       viewer ? `<a class="hr-link${on(here === 'index' && /^#\/places(?!dash)/.test(hash))}" href="index.html#/places">Posting places</a>` : '',
       viewer ? `<div class="hr-dd"><button class="hr-link${on(dashOn)}" data-hr-dd aria-haspopup="true" aria-expanded="false">Dashboard <span aria-hidden="true">▾</span></button>
         <div class="hr-menu" role="menu">
-          <a role="menuitem" href="index.html#/dash" class="${here === 'index' && /^#\/dash(?!.*by=cadre)/.test(hash) ? 'on' : ''}"><b>Division wise</b><small>State, circle and division: progress and people</small></a>
-          ${u.isAdmin ? `<a role="menuitem" href="index.html#/progress" class="${here === 'index' && /^#\/progress/.test(hash) ? 'on' : ''}"><b>Task progress</b><small>Each division: posting places, and each cadre’s verification, sheet, signature and mail</small></a>` : ''}
-          ${u.isAdmin ? `<a role="menuitem" href="index.html#/placesdash" class="${here === 'index' && /^#\/placesdash/.test(hash) ? 'on' : ''}"><b>Posting places</b><small>Every office: confirmed, to check, places by type, staff whose range matches none</small></a>` : ''}
-          ${u.isAdmin ? `<a role="menuitem" href="index.html#/wbfs" class="${here === 'index' && /^#\/wbfs/.test(hash) ? 'on' : ''}"><b>WBFS officers</b><small>DFO and ADFO of each division, circle wise, with phone and e-mail</small></a>` : ''}
+          <a role="menuitem" href="index.html#/dash" class="${here === 'index' && /^#\/dash(?!.*by=cadre)/.test(hash) ? 'on' : ''}"><b>Division wise</b></a>
+          ${u.isAdmin ? `<a role="menuitem" href="index.html#/progress" class="${here === 'index' && /^#\/progress/.test(hash) ? 'on' : ''}"><b>Task progress</b></a>` : ''}
+          ${u.isAdmin ? `<a role="menuitem" href="index.html#/placesdash" class="${here === 'index' && /^#\/placesdash/.test(hash) ? 'on' : ''}"><b>Posting places</b></a>` : ''}
+          ${u.isAdmin ? `<a role="menuitem" href="index.html#/wbfs" class="${here === 'index' && /^#\/wbfs/.test(hash) ? 'on' : ''}"><b>WBFS officers</b></a>` : ''}
           <div class="hr-mh">Cadre wise</div>
           ${CADRE_PAGES.map(([t, dash, list, k]) => `<a role="menuitem" href="${u.isAdmin ? dash : list}" class="hr-sub-item${here === k ? ' on' : ''}">${esc(t)}</a>`).join('')}
           <a role="menuitem" href="index.html#/dash?by=cadre" class="hr-sub-item hr-faint${/by=cadre/.test(hash) ? ' on' : ''}">All cadres at a glance</a>
